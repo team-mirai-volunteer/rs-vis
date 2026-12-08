@@ -12,6 +12,7 @@
  *   - 落札価格がそのまま RS の金額と一致（税込で落札した契約）
  *   - 税込で 0.1% 以内（端数処理の差）。ただし差が 1,000 円を超えるものは件名も似ていること
  *   落札決定年度は執行年度とその前年度。同じ額の候補が複数あれば、件名が似ている順・執行年度の順に割り当てる。
+ *   件名の頭の年度が両方にあって重ならないものは一致にもしない（毎年同額の同名契約の前年度分）。
  *   （「2〜3 件の落札の合計が一致」は件名の関係ない組み合わせばかり拾ったので入れない）
  * 推定（estimated）: 同じ契約である可能性が高いが確かめられない
  *   - 件名が似ていて（文字 2-gram の Dice 係数 0.6 以上）、RS の金額が税込の落札価格より小さい
@@ -66,24 +67,42 @@ export const NEAR_ABSOLUTE_YEN = 1000;
 /** 推定で見る落札決定年度の幅（執行年度から何年前まで） */
 export const ESTIMATED_YEARS_BACK = 3;
 
-const ERA = '(令和|平成|R)?(\\d{1,2}|元)';
-/** 件名の頭の年度: 令和７年度 / R7年度 / 2025年度 / ７年度 / 令和6・7年度 / 令和6年度～令和8年度 */
-const TITLE_YEAR = new RegExp(`^(?:(20\\d{2})|${ERA}(?:年度)?(?:[・~〜\\-－](?:${ERA}))?)年度(分)?`);
-/** NFKC・空白除去のうえ、調達ポータルの案件名の頭に付く番号（07-0049-0018 など）と括弧を除く */
-const cleanTitle = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').replace(/^\d{2}-\d{4}-\d{4}/, '').replace(/^[「『（(【]/, '');
+/**
+ * 年度の数字: 西暦 4 桁 / 元号つき 1〜2 桁 / 元号なしは 1 桁だけ（令和とみなす）。
+ * 元号なしの 2 桁（「25年度」）は西暦の下 2 桁か平成か決められないので読まない
+ */
+const YEAR = '(20\\d{2}|(?:令和|平成|R)(?:\\d{1,2}|元)|\\d(?!\\d))';
+/** 件名の頭の年度: 令和７年度 / R7年度 / 2025年度 / ７年度 / 令和6・7年度 / 令和6年度～令和8年度 / 2024～2026年度 */
+const TITLE_YEAR = new RegExp(`^${YEAR}(?:年度)?(?:[・~〜\\-－]${YEAR})?年度(分)?`);
+/** 頭の括弧: 【再公告】のような年度を含まないものは外し、（令和7年度）のように年度を含むものは中身だけ残す */
+const LEADING_BRACKET = /^[【[(「『〔]([^】\])」』〕]*)[】\])」』〕]/;
 
-const toWestern = (era: string | undefined, n: string): number => {
+/** NFKC・空白除去のうえ、調達ポータルの案件名の頭に付く番号（07-0049-0018 など）と括弧を除く */
+function cleanTitle(s: string): string {
+  let t = s.normalize('NFKC').replace(/\s+/g, '').replace(/^\d{2}-\d{4}-\d{4}/, '');
+  for (let i = 0; i < 3; i++) {
+    const m = t.match(LEADING_BRACKET);
+    if (!m) break;
+    t = (m[1]!.includes('年度') ? m[1]! : '') + t.slice(m[0].length);
+  }
+  return t;
+}
+
+function toWestern(token: string, eraOf?: string): number {
+  if (/^20\d{2}$/.test(token)) return Number(token);
+  const era = token.match(/^(令和|平成|R)/)?.[1] ?? eraOf;
+  const n = token.replace(/^(令和|平成|R)/, '');
   const v = n === '元' ? 1 : Number(n);
-  return era === '平成' ? 1988 + v : 2018 + v; // 元号の無い「７年度」は令和とみなす
-};
+  return era === '平成' ? 1988 + v : 2018 + v;
+}
 
 /** 件名の頭の年度の幅。無ければ null */
 export function titleYears(s: string): TitleYears | null {
   const m = cleanTitle(s).match(TITLE_YEAR);
   if (!m) return null;
-  if (m[1]) return { from: Number(m[1]), to: Number(m[1]) };
-  const from = toWestern(m[2], m[3]!);
-  const to = m[5] ? toWestern(m[4] ?? m[2], m[5]) : from;
+  const era = m[1]!.match(/^(令和|平成|R)/)?.[1];
+  const from = toWestern(m[1]!);
+  const to = m[2] ? toWestern(m[2], era) : from;
   return { from: Math.min(from, to), to: Math.max(from, to) };
 }
 
@@ -124,6 +143,7 @@ export function matchContracts(contracts: readonly MatchableContract[], candidat
     if (!(amount > 0)) return;
     for (const a of candidates) {
       if (a.year !== execYear && a.year !== execYear - 1) continue;
+      if (yearsDisjoint(c.titleYears, a.titleYears)) continue; // 毎年同額の同名契約の、前年度分の落札を取らない
       const tax = taxOf.get(a.id)!;
       const score = dice(c.grams, a.grams);
       if (tax === amount) exactPairs.push({ ci, a, rule: 'tax', score });

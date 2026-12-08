@@ -295,10 +295,20 @@ export function restrictAwards(view: UnifiedViewGraph): UnifiedViewGraph {
     .filter(n => (n.details.column === 'program' || n.details.column === 'program-spending') && n.details.projectId !== undefined)
     .map(n => n.details.projectId!));
   const byId = new Map(view.nodes.map(n => [n.id, n]));
+  // 落札へ流れ込んでいる支出先の名前（支出先名で絞ったとき、外れた支出先の契約を落とすため）
+  const feeders = new Map<string, Set<string>>();
+  for (const l of view.links) {
+    const src = byId.get(l.source);
+    if (src?.details.column !== 'recipient') continue;
+    (feeders.get(l.target) ?? feeders.set(l.target, new Set()).get(l.target)!).add(nfkc(src.name));
+  }
   const nodes = view.nodes.map(n => {
     const a = n.details.award;
     if (n.details.column !== 'award' || !a?.contracts.length) return n;
-    const contracts = a.contracts.filter(c => liveProjects.has(c.projectId));
+    const names = feeders.get(n.id);
+    // 名前の表記ゆれで契約の支出先名がどれも当たらないときは、支出先では絞らない
+    const byName = !!names && a.contracts.some(c => names.has(nfkc(c.recipientName)));
+    const contracts = a.contracts.filter(c => liveProjects.has(c.projectId) && (!byName || names!.has(nfkc(c.recipientName))));
     if (contracts.length === a.contracts.length) return n;
     const tier = contracts.every(c => c.tier === 'exact') ? 'exact' as const : contracts.every(c => c.tier === 'estimated') ? 'estimated' as const : 'mixed' as const;
     return { ...n, details: { ...n.details, award: { ...a, contracts, tier } } };
@@ -589,13 +599,18 @@ export function collapseColumns(view: UnifiedViewGraph, visible: UnifiedColumn[]
       const ins = inBy.get(h) ?? [];
       let outs = outBy.get(h) ?? [];
       if (ins.length === 0 || outs.length === 0) continue; // 起点・終端は落とす
+      // 落札へは契約の事業から直接つなぐ。直接つないだ分は流入の帯から差し引き、残りで按分する
+      const consumed = new Map<SankeyLink, number>();
+      if (byId) outs = outs.filter(o => !reconnectAward(byId, h, ins, o, push, consumed));
+      if (outs.length === 0) continue;
+      const rest = (i: SankeyLink) => Math.max(0, i.value - (consumed.get(i) ?? 0));
       const outTotal = outs.reduce((s, o) => s + o.value, 0);
-      if (byId) outs = outs.filter(o => !reconnectAward(byId, h, ins, o, push));
       // 支出先 → 落札 は支出先のうち落札と照合できた分だけが流れる（部分流出）。流出で割ると
       // 支出先の流入がすべて落札へ流れたことになるので、支出先だけは max(流入, 流出) で割る
-      const total = col === 'recipient' ? Math.max(outTotal, ins.reduce((s, i) => s + i.value, 0)) : outTotal;
+      const total = col === 'recipient' ? Math.max(outTotal, ins.reduce((s, i) => s + rest(i), 0)) : outTotal;
+      if (total <= 0) continue;
       // 繋ぎ直した帯は、流入・流出のどちらかが推定ならその推定方法を引き継ぐ
-      for (const i of ins) for (const o of outs) push(i.source, o.target, (i.value * o.value) / total, i.inferred ?? o.inferred);
+      for (const i of ins) for (const o of outs) push(i.source, o.target, (rest(i) * o.value) / total, i.inferred ?? o.inferred);
     }
     // 同じ辺（s→t）が畳み込み前から存在していれば合流させる
     for (const l of kept) push(l.source, l.target, l.value, l.inferred);
@@ -620,7 +635,7 @@ export function collapseColumns(view: UnifiedViewGraph, visible: UnifiedColumn[]
  * 流入元に契約の事業が 1 つも無ければ false（呼び出し側で比例配分する）
  */
 function reconnectAward(byId: Map<string, UnifiedViewNode>, recipientId: string, ins: SankeyLink[], out: SankeyLink,
-  push: (s: string, t: string, v: number, inferred: SankeyLink['inferred']) => void): boolean {
+  push: (s: string, t: string, v: number, inferred: SankeyLink['inferred']) => void, consumed: Map<SankeyLink, number>): boolean {
   const contracts = byId.get(out.target)?.details.award?.contracts;
   if (!contracts?.length) return false;
   const name = nfkc(byId.get(recipientId)?.name ?? '');
@@ -637,7 +652,11 @@ function reconnectAward(byId: Map<string, UnifiedViewNode>, recipientId: string,
     const share = (out.value * byPid.get(pid)!) / pidTotal;
     const fromPid = matched.filter(i => byId.get(i.source)!.details.projectId === pid);
     const inTotal = fromPid.reduce((s, i) => s + i.value, 0);
-    for (const i of fromPid) push(i.source, out.target, Math.min(share, inTotal) * (i.value / inTotal), i.inferred ?? out.inferred);
+    for (const i of fromPid) {
+      const v = Math.min(share, inTotal) * (i.value / inTotal);
+      push(i.source, out.target, v, i.inferred ?? out.inferred);
+      consumed.set(i, (consumed.get(i) ?? 0) + v);
+    }
   }
   return true;
 }

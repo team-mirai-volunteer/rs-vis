@@ -1235,7 +1235,7 @@ function UnifiedLinkTooltip({ link, x, y, contractSheetYear }: { link: MOFLayout
         ? <div className="mt-1 text-xs text-stance-neutral">推定の対応を含む：法人番号・府省が同じで件名が似ており、RS の支出額が落札価格（税込）より小さい契約を含みます（複数年契約の当年度払い・分割払いなど）。その分は金額では同じ契約と確かめられていません。</div>
         : link.inferred
           ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：レビューシートの項・目が空欄のため、{INFERRED_LABELS[link.inferred]}で予算書の目に結びつけています。</div>
-          : link.target.details?.column === 'award' && <div className="mt-1 text-xs text-mirai-text-subtle">落札と一致：法人番号・府省が同じで、RS の支出額が落札価格（税込）と一致する契約を含みます。</div>}
+          : link.target.details?.column === 'award' && <div className="mt-1 text-xs text-mirai-text-subtle">落札と一致：法人番号・府省が同じで、RS の支出額が落札価格の税込額（税込で落札したものは落札価格そのもの）と一致、または税込で 0.1% 以内の契約です。</div>}
       {contractPid !== undefined && contractSheetYear !== null && (
         <RecipientContractSummary className="mt-1.5 border-t border-border pt-1.5" year={contractSheetYear} name={link.target.name} pids={[contractPid]} />
       )}

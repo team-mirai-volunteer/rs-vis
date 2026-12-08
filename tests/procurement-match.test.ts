@@ -176,3 +176,48 @@ test('落札を選んだときの関連は、照合した契約の事業とそ�
   const ancestors = ancestorsByColumn(view.nodes, view.links, 'aw-a');
   assert.deepEqual(ancestors.get('ministry')?.map(n => [n.id, n.value]), [['min-b', 30]]);
 });
+
+test('件名の頭の括弧・西暦の複数年度・元号なし 2 桁', () => {
+  assert.deepEqual(titleYears('【再公告】令和7年度庁舎清掃業務'), { from: 2025, to: 2025 });
+  assert.deepEqual(titleYears('(令和7年度)庁舎清掃業務'), { from: 2025, to: 2025 });
+  assert.deepEqual([...bigrams('(R7年度)清掃業務')], [...bigrams('令和7年度清掃業務')]);
+  assert.deepEqual(titleYears('2024～2026年度ネットワーク保守'), { from: 2024, to: 2026 });
+  assert.equal(titleYears('25年度庁舎清掃'), null);
+});
+
+test('件名の頭の年度が重ならなければ、同額でも一致にしない（毎年同額の同名契約の前年度分）', () => {
+  assert.equal(matchContract(contract(1_100_000, '令和7年度定期保守業務'), [award('a', 2024, 1_000_000, '令和6年度定期保守業務')], 2025), null);
+});
+
+test('推定は件名の似ている順に、落札の枠に収まるものを割り当てる', () => {
+  const rs = matchContracts([contract(600_000, '庁舎清掃業務一式'), contract(600_000, '庁舎清掃業務（本館）'), contract(500_000, '庁舎清掃業務')],
+    [award('a', 2023, 1_000_000, '庁舎清掃業務')], 2025);
+  // 最も似ている 50 万（完全一致）→ 次の 60 万で 110 万の枠が埋まる
+  assert.equal(rs[2]?.tier, 'estimated');
+  assert.equal(rs.filter(Boolean).length, 2);
+});
+
+test('支出先名で絞ったら、外れた支出先の契約を落札から外す', () => {
+  const view: UnifiedViewGraph = {
+    nodes: [
+      node('project-spending-1', 'program-spending', 10, { projectId: 1, kind: 'rs' }),
+      node('r-1', 'recipient', 5),
+      node('aw-a', 'award', 5, { award: awardInfo([c(1, 5), { ...c(1, 5, 'estimated'), recipientName: 'r-2' }]) }),
+    ],
+    links: [{ source: 'project-spending-1', target: 'r-1', value: 5 }, { source: 'r-1', target: 'aw-a', value: 5 }],
+  };
+  const aw = restrictAwards(view).nodes.find(n => n.id === 'aw-a')!;
+  assert.deepEqual(aw.details.award?.contracts.map(x => x.recipientName), ['r-1']);
+  assert.equal(aw.details.award?.tier, 'exact');
+});
+
+test('支出先を畳むとき、落札へ直接つないだ分は別の落札の按分から差し引く', () => {
+  const base = sharedRecipient();
+  const view: UnifiedViewGraph = {
+    nodes: [...base.nodes, node('aw-x', 'award', 1000, { award: awardInfo([c(99, 1000, 'estimated')]) })],
+    links: [...base.links, { source: 'r-1', target: 'aw-x', value: 1000, inferred: 'procurement' }],
+  };
+  const links = collapseColumns(view, ['ministry', 'program-spending', 'award']).links;
+  const out2 = links.filter(l => l.source === 'project-spending-2').reduce((s, l) => s + l.value, 0);
+  assert.ok(out2 <= 100 + 1e-9, `事業 2 から出る合計 ${out2} が流入 100 を超えない`);
+});
