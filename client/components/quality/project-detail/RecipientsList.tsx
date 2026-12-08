@@ -21,7 +21,7 @@ function CorporateNumber({ value }: { value: string | undefined }) {
   if (!links) {
     return (
       <span className="tabular-nums text-[11px] lg:text-xs text-status-warn font-bold" title={`法人番号の形式が不正（誤記載の疑い）: ${cn}`}>
-        {cn}<span className="ml-0.5">⚠</span>
+        {cn}<span className="ml-0.5">⚠ 形式不正</span>
       </span>
     );
   }
@@ -38,7 +38,7 @@ function CorporateNumber({ value }: { value: string | undefined }) {
   );
 }
 
-type Sort = 'amount' | 'chain';
+export type RecipientSort = 'amount' | 'chain';
 /** 一度に並べる行数。残りは「残りを表示」で出す（数千件の事業で描画が重くならないように） */
 const PAGE = 100;
 
@@ -51,7 +51,7 @@ const chainLabel = (row: RecipientRow) => {
   return chain.includes('→') ? `委託 ${chain}` : `ブロック ${chain}`;
 };
 
-function sortRows(rows: RecipientRow[], sort: Sort): RecipientRow[] {
+function sortRows(rows: RecipientRow[], sort: RecipientSort): RecipientRow[] {
   const byAmount = (a: RecipientRow, b: RecipientRow) => (b.a2 ?? -1) - (a.a2 ?? -1);
   return [...rows].sort(sort === 'amount' ? byAmount : (a, b) => chainText(a).localeCompare(chainText(b), 'ja', { numeric: true }) || byAmount(a, b));
 }
@@ -64,11 +64,14 @@ function shareOf(amount: number | null, total: number): { label: string; ratio: 
 }
 
 /** 行に出す確認状況のバッジ。OK・行政機関・補助辞書は大半の行に付くので行には出さず、開いた詳細に回す */
+const OPAQUE_DESC = '支出先名が「その他」「〇〇等」など、相手を特定できない書き方にあたります（キーワードに一致）。';
+
 function RowBadge({ row }: { row: RecipientRow }) {
-  if (row.o) return <span className="shrink-0 rounded-md bg-status-warn-bg px-1.5 py-0.5 text-[10px] font-bold text-status-warn-fg" title="支出先名が「その他」「〇〇等」など、相手を特定できない書き方にあたります（キーワードに一致）">個別記載なし</span>;
+  // 説明は行を開いた詳細（名称の確認）に出す。title を付けるとホバーカードとブラウザのツールチップが重なる
+  if (row.o) return <span className="shrink-0 rounded-md bg-status-warn-bg px-1.5 py-0.5 text-[10px] font-bold text-status-warn-fg">個別記載なし</span>;
   if (row.s !== 'invalid' && row.s !== 'unknown') return null;
   const sm = STATUS_META[row.s];
-  return <span className={`shrink-0 cursor-help rounded-md px-1.5 py-0.5 text-[10px] font-bold ${sm.cls}`} title={sm.desc}>{sm.label}</span>;
+  return <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${sm.cls}`}>{sm.label}</span>;
 }
 
 /** 行を開いたときの詳細（委託チェーン・役割・契約・法人番号・名称の確認） */
@@ -86,7 +89,9 @@ function RecipientFacts({ row, othersNote }: { row: RecipientRow; othersNote: st
     </span>]);
   }
   facts.push(['法人番号', <CorporateNumber key="c" value={row.cn} />]);
-  if (!row.o) facts.push(['名称の確認', <span key="s"><span className={`mr-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${sm.cls}`}>{sm.label}</span>{sm.desc}</span>]);
+  facts.push(['名称の確認', row.o
+    ? <span key="s"><span className="mr-1.5 rounded-md bg-status-warn-bg px-1.5 py-0.5 text-[10px] font-bold text-status-warn-fg">個別記載なし</span>{OPAQUE_DESC}</span>
+    : <span key="s"><span className={`mr-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${sm.cls}`}>{sm.label}</span>{sm.desc}</span>]);
   return (
     <dl className="grid grid-cols-[5rem_minmax(0,1fr)] sm:grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs leading-relaxed">
       {facts.map(([label, value]) => (
@@ -105,7 +110,7 @@ function RecipientFacts({ row, othersNote }: { row: RecipientRow; othersNote: st
  * 絞り込み（ブロック・検索語）は親が済ませた行を受け取る。toolbar（検索欄・ブロックの切り替え）は
  * 列見出しと一緒に上へ貼りつけ、一覧を読み進めても絞り込みと並び替えに手が届くようにする。
  */
-export function RecipientsList({ rows: filtered, rowId, total, spendNetTotal, showChain, toolbar, notes }: {
+export function RecipientsList({ rows: filtered, rowId, total, spendNetTotal, showChain, sort, onSortChange, emptyMessage, toolbar, notes }: {
   rows: RecipientRow[];
   /** 行の安定した識別子（元の一覧での位置）。並び替え・絞り込みで開いた行がずれないように使う */
   rowId: (row: RecipientRow) => number;
@@ -114,11 +119,15 @@ export function RecipientsList({ rows: filtered, rowId, total, spendNetTotal, sh
   spendNetTotal: number;
   /** 行に委託の段（A、A→B など）を添える。複数ブロックを混ぜて並べるとき、同名の行を見分けるため */
   showChain?: boolean;
+  /** 並び順は親が持つ（タブを行き来しても戻らないように） */
+  sort: RecipientSort;
+  onSortChange: (sort: RecipientSort) => void;
+  /** 0件のときの文言（既定は「該当する支出先はありません。」） */
+  emptyMessage?: string;
   toolbar?: React.ReactNode;
   /** 一覧の下に置く補足（絞り込んだブロックの委託元・差額）。見出しと行の間に挟むと表が分断されるため下に置く */
   notes?: React.ReactNode;
 }) {
-  const [sort, setSort] = useState<Sort>('amount');
   const [openId, setOpenId] = useState<number | null>(null);
   const [limit, setLimit] = useState(PAGE);
   // カードの座標はカード側が持つ（ここで state にすると、マウスが動くたびに全行を描き直す）
@@ -141,7 +150,7 @@ export function RecipientsList({ rows: filtered, rowId, total, spendNetTotal, sh
     <div className={`items-center gap-2 px-1 py-1.5 text-[11px] lg:text-xs text-mirai-text-muted ${cls}`}>
       <span className="flex flex-1 items-center gap-1" role="group" aria-label="並び順">
         {([['amount', '金額順'], ['chain', '委託順']] as const).map(([key, label]) => (
-          <Button key={key} variant="ghost" size="xs" aria-pressed={sort === key} onClick={() => setSort(key)}
+          <Button key={key} variant="ghost" size="xs" aria-pressed={sort === key} onClick={() => onSortChange(key)}
             title={key === 'chain' ? '委託チェーン（A→B→C）の順。同じ段の中は金額の大きい順' : '金額の大きい順'}
             className={`h-auto min-h-7 px-2 py-1 text-[11px] lg:min-h-0 lg:py-0.5 lg:text-xs ${sort === key ? 'bg-mirai-surface font-bold text-mirai-text' : 'font-normal text-mirai-text-muted'}`}>
             {label}
@@ -164,7 +173,7 @@ export function RecipientsList({ rows: filtered, rowId, total, spendNetTotal, sh
         {header('hidden sm:flex')}
       </div>
       {header('flex border-b border-border sm:hidden')}
-      {rows.length === 0 && <p className="py-2 text-xs lg:text-sm text-mirai-text-muted">該当する支出先はありません。</p>}
+      {rows.length === 0 && <p className="py-2 text-xs lg:text-sm text-mirai-text-muted">{emptyMessage ?? '該当する支出先はありません。'}</p>}
       <ul className="m-0 list-none p-0">
         {shown.map(row => {
           const id = rowId(row);
@@ -192,7 +201,7 @@ export function RecipientsList({ rows: filtered, rowId, total, spendNetTotal, sh
                   <span className={`shrink-0 text-[10px] text-mirai-text-placeholder transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true">▶</span>
                   <span className="truncate text-mirai-text-secondary">{label}</span>
                   {showChain && chainText(row) && (
-                    <span className="shrink-0 rounded bg-mirai-surface px-1 text-[10px] tabular-nums text-mirai-text-muted" title={chainLabel(row)}>{chainText(row)}</span>
+                    <span className="shrink-0 rounded bg-card px-1 text-[10px] tabular-nums text-mirai-text-muted ring-1 ring-inset ring-mirai-border">{chainText(row)}</span>
                   )}
                   <RowBadge row={row} />
                 </span>

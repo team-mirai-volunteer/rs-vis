@@ -99,6 +99,15 @@ export function DetailNav({ nav, variant }: { nav: ReturnType<typeof useDetailNa
     observer.observe(bar);
     return () => { observer.disconnect(); host.style.removeProperty('--detail-nav-h'); };
   }, [variant]);
+  // 目次バーは横に流れるので、いま読んでいる節の項目が見える位置まで横に送る（縦のスクロールは動かさない）
+  useEffect(() => {
+    const bar = barRef.current;
+    const item = bar?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!bar || !item) return;
+    const left = item.offsetLeft; // 目次バーは sticky（位置指定あり）なので項目の位置はバーの左端から
+    if (left < bar.scrollLeft) bar.scrollTo({ left: left - 16, behavior: 'smooth' });
+    else if (left + item.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: left + item.offsetWidth - bar.clientWidth + 16, behavior: 'smooth' });
+  }, [nav.active]);
   if (variant === 'bar') {
     return (
       <nav ref={barRef} aria-label="この事業の目次" className="sticky top-0 z-20 flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-mirai-border bg-card px-4 py-2">

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { pct } from '@/client/components/quality/score-format';
 import { ScoreBlockChips, ScoreBlockFilterChip, ScoreBlockFilterNotes, ScoreProjectStructure } from '../ScoreProjectStructure';
 import { DetailSection } from './DetailSection';
-import { RecipientsList, RecipientsStatus } from './RecipientsList';
+import { RecipientsList, RecipientsStatus, type RecipientSort } from './RecipientsList';
 
 type Tab = 'recipients' | 'blocks';
 
@@ -31,6 +31,7 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
   const [tab, setTab] = useState<Tab>('recipients');
   const [blockFilter, setBlockFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<RecipientSort>('amount');
   const searchRef = useRef<HTMLInputElement>(null);
 
   // 検索は全角・半角や（株）/(株) の違いを吸収して照合する
@@ -50,8 +51,8 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
 
   // 構造の要点（数え方は一覧の列と同じ）
   const facts: string[] = [];
-  if (recipientsAvailable && recipients) facts.push(`支出先 ${recipients.length}件`);
-  facts.push(`ブロック ${item.blockCount}件`);
+  if (recipientsAvailable && recipients) facts.push(`支出先 ${recipients.length.toLocaleString()}件`);
+  facts.push(`ブロック ${item.blockCount.toLocaleString()}件`);
   if (item.hasRedelegation) facts.push(`再委託の深さ ${item.redelegationDepth}`);
   if (item.opaqueRatio !== null && item.opaqueRatio > 0) facts.push(`個別記載なし ${pct(item.opaqueRatio)}`);
 
@@ -71,7 +72,7 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
             {label}
             {key === 'recipients' && recipients && (
               <span className="ml-1.5 font-normal tabular-nums text-mirai-text-muted">
-                {filtered.length !== recipients.length ? `${filtered.length} / ${recipients.length}件` : `${recipients.length}件`}
+                {filtered.length !== recipients.length ? `${filtered.length.toLocaleString()} / ${recipients.length.toLocaleString()}件` : `${recipients.length.toLocaleString()}件`}
               </span>
             )}
           </Button>
@@ -82,7 +83,8 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
         <div className="max-w-4xl py-2">
           {!recipientsAvailable && <p className="my-2 text-xs text-mirai-text-muted">以下は{fiscalYearLabel(sourceYear)}の値です。{fiscalYearLabel(year)}の委託構造ではありません。</p>}
           <ScoreProjectStructure key={`${sourceYear}-${item.pid}`} pid={item.pid} year={sourceYear} tab="blocks"
-            onSelectBlock={blockId => { setBlockFilter(blockId); setTab('recipients'); }} />
+            // 検索欄の見えないタブから来るので、残っていた検索語は消す（見えない条件で0件にならないように）
+            onSelectBlock={blockId => { setBlockFilter(blockId); setSearch(''); setTab('recipients'); }} />
         </div>
       )}
 
@@ -97,7 +99,8 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
               <RecipientsStatus recipients={recipients} error={recipientsError} />
               {recipients && recipients.length > 0 && (
                 <RecipientsList rows={filtered} rowId={r => ids.get(r) ?? -1} total={recipients.length} spendNetTotal={item.spendNetTotal}
-                  showChain={!blockFilter && blockCounts.length >= 2}
+                  showChain={!blockFilter && blockCounts.length >= 2} sort={sort} onSortChange={setSort}
+                  emptyMessage={blockFilter && !search.trim() ? 'このブロックに支出先の記載はありません。' : undefined}
                   toolbar={<div className="space-y-1.5">
                     <div className="relative">
                       <input ref={searchRef} type="text" placeholder="支出先名で検索..." value={search} onChange={e => setSearch(e.target.value)} aria-label="支出先名で検索"
