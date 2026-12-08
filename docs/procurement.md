@@ -83,6 +83,23 @@ npm run test:procurement
   - 少額のオープンカウンタのうち、個人事業主の落札
 - RS の支出先との照合（法人番号）は**まだ行っていない**。照合するなら、先に一致率を測る
 
+## 画面（支出先パネル）
+
+新しいページは作らない。支出先の説明（`client/components/unified-budget/UnifiedRecipientProfile.tsx`）の中に、「調達ポータルの落札実績」の段を足した（`RecipientProcurement.tsx`）。サンキー図の支出先パネルと、バブル図の支出先パネルの両方に出る。法人番号のある支出先だけが対象。
+
+- API: `GET /api/procurement/vendor?cn=法人番号`（`app/api/procurement/vendor/route.ts`）。中身は `app/lib/procurement.ts` の `buildVendorProcurement`
+- 段の中身:
+  - 落札年度ごとの件数と、落札価格の単純合計
+  - 落札の一覧（新しい順、最大 30 件）
+  - 切り替えで「RSの契約と一致」した落札だけの一覧
+- **RS の契約と一致**とみなす条件（`docs/tasks/20261208_1451_調達ポータルとRS支出先の一致率.md`）。3 つがすべてそろうときだけ、その事業へのリンクを付ける:
+  - 法人番号が同じ
+  - 親府省が同じ（外局は親府省に寄せる。`topMinistry`）
+  - 落札価格 × 1.1（円未満切り捨て）が、RS の契約金額（契約方式データ `contract-methods-{2024,2025,2026}`）と 1 円単位で一致する
+  - 落札年度 Y の落札は、シート年度 Y+1・Y+2 の RS とだけ照合する
+- 件名が似ているだけの候補は出さない
+- 年度ファイルはプロセス内で 1 度だけ読む。サーバー関数には、ほかの `.gz` と同じく `data/server/` 経由で同梱される（約 5 MB）
+
 ## 利用条件と出典
 
 調達ポータルの「ご利用にあたって」（https://www.p-portal.go.jp/pps-web-biz/resources/app/html/sitepolicy.html）は、政府標準利用規約（第 2.0 版）に準拠している。

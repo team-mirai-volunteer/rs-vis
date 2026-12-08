@@ -24,19 +24,9 @@ import { gunzipSync } from 'node:zlib';
 import type { ProcurementYearData } from '../types/procurement';
 import { parseCsv } from './procurement-build';
 import codeTables from './data/p-portal-code-tables.json';
+import { topMinistry, withConsumptionTax } from '../app/lib/procurement';
 
 const MINISTRY_NAME = new Map((codeTables.ministries as [string, string][]));
-/** 外局・委員会の名前 → 親府省。RS と落札実績で、外局をどちらの名前で載せるかが揃っていないため、親府省の単位で比べる */
-const PARENT_BY_NAME: Record<string, string> = {
-  宮内庁: '内閣府', 公正取引委員会: '内閣府', 国家公安委員会: '内閣府', 警察庁: '内閣府', 金融庁: '内閣府', 消費者庁: '内閣府', 個人情報保護委員会: '内閣府',
-  カジノ管理委員会: '内閣府', こども家庭庁: '内閣府', サイバー通信情報監理委員会: '内閣府', 防災庁: '内閣府',
-  公害等調整委員会: '総務省', 消防庁: '総務省', 検察庁: '法務省', 公安審査委員会: '法務省', 公安調査庁: '法務省', 出入国在留管理庁: '法務省',
-  国税庁: '財務省', 文化庁: '文部科学省', スポーツ庁: '文部科学省', 中央労働委員会: '厚生労働省', 林野庁: '農林水産省', 水産庁: '農林水産省',
-  資源エネルギー庁: '経済産業省', 特許庁: '経済産業省', 中小企業庁: '経済産業省', 運輸安全委員会: '国土交通省', 観光庁: '国土交通省', 気象庁: '国土交通省',
-  海上保安庁: '国土交通省', 原子力規制委員会: '環境省', 原子力安全庁: '環境省', 国家公務員倫理審査会: '人事院',
-};
-/** 府省名を親府省にそろえる。RS の「国土交通省　海上保安庁」のような全角空白区切りは先頭の語を使う */
-export const topMinistry = (name: string): string => { const n = name.trim().split(/[\s　]+/)[0] ?? ''; return PARENT_BY_NAME[n] ?? n; };
 const ministryNames = (code: string): string[] => [topMinistry(MINISTRY_NAME.get(code) ?? code)];
 
 /** RS の契約方式（2025 年版は日本語、2026 年版 API は英語の列挙値）を共通の区分にする */
@@ -116,7 +106,7 @@ const dice = (a: Set<string>, b: Set<string>): number => {
 };
 export const NAME_SIMILARITY = 0.5;
 /** 落札価格は税抜、RS の金額は税込（10%）とみられる。円未満は切り捨て */
-const withTax = (cents: number): number => Math.floor((cents * 11) / 1000);
+const withTax = (cents: number): number => withConsumptionTax(cents / 100);
 function loadAwards(years: number[]): { byCorp: Map<string, Award[]>; perYear: Map<number, ProcurementYearData> } {
   const byCorp = new Map<string, Award[]>();
   const perYear = new Map<number, ProcurementYearData>();
