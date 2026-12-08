@@ -70,3 +70,20 @@ test('名前の正規化は空白・全角括弧・中黒の違いだけを吸�
   const index = indexRequestRecords(dataset);
   assert.equal(index.byKouMoku.size, 3);
 });
+
+test('勘定のある特別会計は [会計, 勘定, 項, …] の 3 段目を項として引き、勘定全体の目を合算しない', () => {
+  const special = (id: string, codes: string[], name: string, request: number, parentId: string | null): BudgetRequestRecord =>
+    ({ ...record(id, codes, name, request, request, parentId), ministry: '厚生労働省', department: null as unknown as string, account: '労働保険特別会計', subaccount: '雇用勘定' });
+  const data: BudgetRequestDataset = { ...dataset, records: [
+    special('s-acc', ['05'], '労働保険', 3_000_000_000_000, null),
+    special('s-sub', ['05', '2'], '雇用勘定', 2_000_000_000_000, 's-acc'),
+    special('s-kou1', ['05', '2', '100'], '高齢者等雇用安定・促進費', 100_000_000_000, 's-sub'),
+    special('s-m1', ['05', '2', '100', '10-08', '08085-129-06-0110'], '諸謝金', 7_000_000_000, 's-kou1'),
+    special('s-kou2', ['05', '2', '240'], '地域雇用機会創出等対策費', 50_000_000_000, 's-sub'),
+    special('s-m2', ['05', '2', '240', '05-08', '08085-129-06-0110'], '諸謝金', 11_000_000_000, 's-kou2'),
+  ] };
+  const result = buildLinks(data, [{ pid: '341', ministry: '厚生労働省', organization: '雇用勘定', kou: '高齢者等雇用安定・促進費', moku: '諸謝金', budgetYen: 1, nextRequestYen: 1 }], 2025);
+  const [item] = result.byPid['341'].items;
+  assert.equal(item.matchedBy, 'kou-moku');
+  assert.equal(item.requestYen, 7_000_000_000);
+});

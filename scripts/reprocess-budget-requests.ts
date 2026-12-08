@@ -41,7 +41,7 @@ export async function reprocessBudgetRequests(data: BudgetRequestDataset, cacheD
       const types = [...new Set(result.records.map(record => record.documentType))];
       if (types.length === 1) doc.documentType = types[0];
       Object.assign(doc, { status: result.status, recordCount: result.records.length, error: null,
-        validation: [...doc.validation.filter(note => /同一URL|リダイレクト|再発見|今回未取得/.test(note)), ...result.validation] });
+        validation: [...doc.validation.filter(note => /同一URL|リダイレクト|再発見|今回未取得|^手動取得/.test(note)), ...result.validation] });
     } catch (error) {
       const retained = (records.get(doc.id) ?? []).filter(record => record.provenance.hash === doc.hash);
       records.set(doc.id, retained);

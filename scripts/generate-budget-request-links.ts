@@ -51,10 +51,13 @@ export function indexRequestRecords(data: BudgetRequestDataset): PdfIndex {
   const byId = new Map(data.records.map(record => [record.id, record]));
   const docs = new Map(data.documents.map(document => [document.id, document]));
   const kouOf = (record: BudgetRequestRecord): string | null => {
-    if (record.itemCodes.length < 2 || !KOU_CODE.test(record.itemCodes[1])) return null;
+    // 一般会計: [組織, 項, …]。勘定のある特別会計: [会計, 勘定(1〜2桁), 項, …]（例 05/2/240 = 労働保険/雇用勘定/項）。
+    // 勘定の段を 項 と取り違えると、項 が空になって勘定全体の 目 を合算してしまう
+    const depth = /^\d{1,2}$/.test(record.itemCodes[1] ?? '') && KOU_CODE.test(record.itemCodes[2] ?? '') ? 3 : 2;
+    if (record.itemCodes.length < depth || !KOU_CODE.test(record.itemCodes[depth - 1])) return null;
     let current = record.parentId ? byId.get(record.parentId) : undefined;
     while (current) {
-      if (current.itemCodes.length === 2) return current.projectName;
+      if (current.itemCodes.length === depth) return current.projectName;
       current = current.parentId ? byId.get(current.parentId) : undefined;
     }
     return null;

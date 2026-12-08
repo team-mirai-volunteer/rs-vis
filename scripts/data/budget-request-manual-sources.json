@@ -1,0 +1,13 @@
+{
+  "note": "公開元が自動取得（rs-vis-budget-requests の UA）を HTTP 403 で拒否する府省の概算要求資料。ブラウザで保存したファイルを data/budget-requests/manual/ に置き、npm run import:budget-requests-manual で取り込む。UA の偽装はしない。URL は各府省の掲載ページと igomuni/nihon-no-yosan の取得先一覧（MIT）で確認したもの。",
+  "sources": [
+    { "ministry": "経済産業省", "requestedFY": 2027, "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html", "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/ippan_o.pdf", "title": "令和9年度概算要求書（一般会計）", "account": "一般会計", "documentType": "accounting_table" },
+    { "ministry": "経済産業省", "requestedFY": 2027, "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html", "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/eneju_o.pdf", "title": "令和9年度概算要求書（エネルギー対策特別会計）", "account": "エネルギー対策特別会計", "documentType": "accounting_table" },
+    { "ministry": "経済産業省", "requestedFY": 2027, "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html", "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/eneden_o.pdf", "title": "令和9年度概算要求書（エネルギー対策特別会計）", "account": "エネルギー対策特別会計", "documentType": "accounting_table" },
+    { "ministry": "経済産業省", "requestedFY": 2027, "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html", "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/enegen_o.pdf", "title": "令和9年度概算要求書（エネルギー対策特別会計）", "account": "エネルギー対策特別会計", "documentType": "accounting_table" },
+    { "ministry": "経済産業省", "requestedFY": 2027, "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html", "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/enesen_o.pdf", "title": "令和9年度概算要求書（エネルギー対策特別会計）", "account": "エネルギー対策特別会計", "documentType": "accounting_table" },
+    { "ministry": "経済産業省", "requestedFY": 2027, "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html", "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/fukko_o.pdf", "title": "令和9年度概算要求書（東日本大震災復興特別会計）", "account": "東日本大震災復興特別会計", "documentType": "accounting_table" },
+    { "ministry": "経済産業省", "requestedFY": 2027, "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html", "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/tokkyo_o.pdf", "title": "令和9年度概算要求書（特許特別会計）", "account": "特許特別会計", "documentType": "accounting_table" },
+    { "ministry": "公正取引委員会", "requestedFY": 2027, "parentUrl": "https://www.jftc.go.jp/soshiki/kyotsukoukai/yosan/yosankessan/r9.html", "url": "https://www.jftc.go.jp/soshiki/kyotsukoukai/yosan/yosankessan/r9/r9sandanhyou.pdf", "title": "令和9年度概算要求 三段表", "account": "一般会計", "documentType": "accounting_table" }
+  ]
+}
