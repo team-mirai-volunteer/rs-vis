@@ -15,7 +15,8 @@ export interface ProjectContentHit {
 export type ProjectContentSearchState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; hits: ProjectContentHit[] }
+  /** totalHits は内容だけに一致した事業の総数（hits は予算の大きい順の上位 LIMIT 件まで） */
+  | { status: 'ready'; hits: ProjectContentHit[]; totalHits: number }
   | { status: 'error' };
 
 const DEBOUNCE_MS = 300;
@@ -31,14 +32,12 @@ export function useProjectContentSearch(query: string, year: number | null): Pro
     if (!key || year === null) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      const url = `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&scope=details&limit=${LIMIT}`;
+      const url = `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&scope=details&only=details&limit=${LIMIT}`;
       fetch(url, { signal: ctrl.signal })
         .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((body: { items?: Array<{ pid: string; matchedIn: string; excerpt?: string }> }) => {
-          const hits = (body.items ?? [])
-            .filter(i => i.matchedIn === 'details')
-            .map(i => ({ pid: String(i.pid), excerpt: i.excerpt ?? '' }));
-          setState({ key, value: { status: 'ready', hits } });
+        .then((body: { metadata?: { totalHits?: number }; items?: Array<{ pid: string; excerpt?: string }> }) => {
+          const hits = (body.items ?? []).map(i => ({ pid: String(i.pid), excerpt: i.excerpt ?? '' }));
+          setState({ key, value: { status: 'ready', hits, totalHits: body.metadata?.totalHits ?? hits.length } });
         })
         .catch(e => {
           if ((e as Error).name !== 'AbortError') setState({ key, value: { status: 'error' } });

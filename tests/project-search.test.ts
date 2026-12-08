@@ -33,3 +33,24 @@ test('buildExcerpt centers on the match and marks cut ends', () => {
   const ex = buildExcerpt(text, 'emaff', 10);
   assert.equal(ex, `…${'あ'.repeat(10)}ｅＭＡＦＦ${'い'.repeat(10)}…`);
 });
+
+test('detailsOnly drops name matches and counts only content matches', () => {
+  const { totalHits, items: hits } = searchProjects(items, 'emaff', { limit: 10, offset: 0, sortBy: 'budget', scope: 'details', projectDetails: details, detailsOnly: true });
+  assert.equal(totalHits, 2);
+  assert.deepEqual(hits.map(h => h.item.pid), ['2', '1']);
+});
+
+test('short alphanumeric terms match content only at word boundaries', () => {
+  const d = {
+    '1': { purpose: 'FIT制度とITER計画、Habitatへの拠出。' },
+    '2': { overview: '中小企業のIT化を支援する。' },
+    '3': { overview: 'IT 人材を育てる。' },
+  } as unknown as ProjectDetailsData;
+  const its = [item('1', '再エネ', 30), item('2', '中小企業', 20), item('3', '人材', 10)];
+  const { items: hits } = searchProjects(its, 'it', { limit: 10, offset: 0, sortBy: 'budget', scope: 'details', projectDetails: d });
+  assert.deepEqual(hits.map(h => h.item.pid), ['2', '3']);
+  assert.match(hits[0].excerpt ?? '', /IT化/);
+  // 4 文字以上は従来どおり部分一致
+  const { items: long } = searchProjects(its, 'iter', { limit: 10, offset: 0, sortBy: 'budget', scope: 'details', projectDetails: d });
+  assert.deepEqual(long.map(h => h.item.pid), ['1']);
+});

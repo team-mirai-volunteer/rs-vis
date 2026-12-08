@@ -24,6 +24,11 @@ export function buildExcerpt(text: string, normalizedQuery: string, radius = 60)
   }
   const matchStart = origIndex[idx];
   const matchEnd = origIndex[Math.min(idx + normalizedQuery.length - 1, origIndex.length - 1)] + 1;
+  return sliceAround(text, matchStart, matchEnd, radius);
+}
+
+/** text の [matchStart, matchEnd) の前後各 radius 字を抜き出し、切った側に … を付ける */
+export function sliceAround(text: string, matchStart: number, matchEnd: number, radius = 60): string {
   const start = Math.max(0, matchStart - radius);
   const end = Math.min(text.length, matchEnd + radius);
   const prefix = start > 0 ? '…' : '';

@@ -123,6 +123,8 @@ export function UnifiedSearch({
 
   const results: ResultRow[] = useMemo(() => [...nameResults.map(node => ({ node })), ...contentResults], [nameResults, contentResults]);
   const contentPending = searchable && content.status === 'loading';
+  /** 内容だけに一致した事業の総数（図に無い事業も含む） */
+  const contentTotal = content.status === 'ready' ? content.totalHits : 0;
 
   const choose = (id: string) => {
     onSelect(id);
@@ -199,7 +201,9 @@ export function UnifiedSearch({
           {results.map(({ node: n, excerpt }, i) => (
             <div key={n.id}>
               {i === nameResults.length && (
-                <div className="px-2 pb-0.5 pt-1.5 text-[10px] font-medium text-mirai-text-muted">事業の内容に一致</div>
+                <div className="px-2 pb-0.5 pt-1.5 text-[10px] font-medium text-mirai-text-muted">
+                  事業の内容に一致（{contentTotal.toLocaleString()}件{contentTotal > contentResults.length && `・予算の大きい順に${contentResults.length}件`}）
+                </div>
               )}
               <Button
                 variant="ghost"

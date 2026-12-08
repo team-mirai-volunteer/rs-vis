@@ -34,7 +34,9 @@ export async function GET(req: Request) {
 
     const { items: allItems } = loadQualityScores(year);
     const projectDetails = scope === 'details' ? loadProjectDetails(year) : undefined;
-    const { totalHits, items } = searchProjects(allItems, q, { limit, offset, sortBy, scope, projectDetails });
+    // only=details: 事業名に一致した事業を除き、内容だけに一致した事業を返す（サンキー図の検索が名前の一致を自前で引くため）
+    const detailsOnly = scope === 'details' && url.searchParams.get('only') === 'details';
+    const { totalHits, items } = searchProjects(allItems, q, { limit, offset, sortBy, scope, projectDetails, detailsOnly });
 
     const nextOffset = offset + limit < totalHits ? offset + limit : null;
     const body = {
@@ -58,7 +60,7 @@ export async function GET(req: Request) {
       })),
       links: {
         next: nextOffset != null
-          ? `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}&sort=${sortBy}&scope=${scope}`
+          ? `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}&sort=${sortBy}&scope=${scope}${detailsOnly ? '&only=details' : ''}`
           : null,
       },
     };
