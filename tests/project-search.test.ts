@@ -54,3 +54,25 @@ test('short alphanumeric terms match content only at word boundaries', () => {
   const { items: long } = searchProjects(its, 'iter', { limit: 10, offset: 0, sortBy: 'budget', scope: 'details', projectDetails: d });
   assert.deepEqual(long.map(h => h.item.pid), ['1']);
 });
+
+test('relevance ranks word-aligned, frequent, overview matches above incidental ones', () => {
+  const d = {
+    big: { currentIssues: '東京都の事例を参考にする。' },             // 単語の途中（東京都）・重みの軽い欄
+    kyoto: { overview: '京都府の文化財を保存する。京都の観光と連携。' }, // 概要で 2 回・単語どおり
+    once: { purpose: '京都で会議を開く。' },                          // 目的で 1 回・単語どおり
+  } as unknown as ProjectDetailsData;
+  const its = [item('big', 'A', 1000), item('kyoto', 'B', 1), item('once', 'C', 10)];
+  const opts = { limit: 10, offset: 0, scope: 'details' as const, projectDetails: d, detailsOnly: true };
+  const byRelevance = searchProjects(its, '京都', { ...opts, sortBy: 'relevance' }).items;
+  assert.deepEqual(byRelevance.map(h => h.item.pid), ['kyoto', 'once', 'big']);
+  assert.ok((byRelevance[0].score ?? 0) > (byRelevance[2].score ?? 0));
+  // 予算順は従来どおり
+  assert.deepEqual(searchProjects(its, '京都', { ...opts, sortBy: 'budget' }).items.map(h => h.item.pid), ['big', 'once', 'kyoto']);
+});
+
+test('excerpt prefers a word-aligned match over an earlier mid-word one', () => {
+  const d = { x: { overview: `東京都の${'あ'.repeat(80)}京都府の取組。` } } as unknown as ProjectDetailsData;
+  const [hit] = searchProjects([item('x', 'X', 1)], '京都', { limit: 1, offset: 0, sortBy: 'relevance', scope: 'details', projectDetails: d }).items;
+  assert.match(hit.excerpt ?? '', /京都府/);
+  assert.doesNotMatch(hit.excerpt ?? '', /東京都/);
+});

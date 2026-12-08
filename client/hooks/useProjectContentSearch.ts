@@ -15,7 +15,7 @@ export interface ProjectContentHit {
 export type ProjectContentSearchState =
   | { status: 'idle' }
   | { status: 'loading' }
-  /** totalHits は内容だけに一致した事業の総数（hits は予算の大きい順の上位 LIMIT 件まで） */
+  /** totalHits は内容だけに一致した事業の総数（hits は関連度の高い順の上位 LIMIT 件まで） */
   | { status: 'ready'; hits: ProjectContentHit[]; totalHits: number }
   | { status: 'error' };
 
@@ -32,7 +32,7 @@ export function useProjectContentSearch(query: string, year: number | null): Pro
     if (!key || year === null) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
-      const url = `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&scope=details&only=details&limit=${LIMIT}`;
+      const url = `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&scope=details&only=details&sort=relevance&limit=${LIMIT}`;
       fetch(url, { signal: ctrl.signal })
         .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then((body: { metadata?: { totalHits?: number }; items?: Array<{ pid: string; excerpt?: string }> }) => {

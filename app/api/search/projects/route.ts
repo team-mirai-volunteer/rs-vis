@@ -21,7 +21,8 @@ export async function GET(req: Request) {
     }
     const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(url.searchParams.get('limit') ?? '', 10) || DEFAULT_LIMIT));
     const offset = Math.max(0, parseInt(url.searchParams.get('offset') ?? '', 10) || 0);
-    const sortBy = url.searchParams.get('sort') === 'spending' ? 'spending' : 'budget';
+    const sortParam = url.searchParams.get('sort');
+    const sortBy = sortParam === 'spending' || sortParam === 'relevance' ? sortParam : 'budget';
 
     const scopeParam = url.searchParams.get('scope') ?? 'name';
     if (!PROJECT_SEARCH_SCOPES.includes(scopeParam as ProjectSearchScope)) {
