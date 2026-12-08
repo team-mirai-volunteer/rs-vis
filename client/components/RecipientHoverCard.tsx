@@ -7,7 +7,7 @@
  * 横は既定でポインタの右、画面右端に置いたパネルでは side="left" で左に出す。
  * 横は画面端で内側へ寄せ、上端に届くほど高いときだけ上端に合わせる。
  */
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { RecipientContractSummary } from './RecipientContractSummary';
@@ -90,6 +90,14 @@ export const RecipientHoverLayer = forwardRef<RecipientHoverHandle, { side?: 'le
       move: (x, y) => setHover(prev => (prev && (prev.x !== x || prev.y !== y) ? { ...prev, x, y } : prev)),
       hide: () => setHover(null),
     }), []);
+    // スクロールするとポインタの下の行が入れ替わるのに mouseleave が来ないことがあるので、スクロールで消す
+    const visible = hover !== null;
+    useEffect(() => {
+      if (!visible) return;
+      const hide = () => setHover(null);
+      window.addEventListener('scroll', hide, { capture: true, passive: true });
+      return () => window.removeEventListener('scroll', hide, { capture: true });
+    }, [visible]);
     return <RecipientHoverCard hover={enabled ? hover : null} side={side} />;
   },
 );

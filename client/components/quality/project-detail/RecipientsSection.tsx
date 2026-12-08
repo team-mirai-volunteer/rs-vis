@@ -7,11 +7,13 @@ import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
 import { fiscalYear, fiscalYearLabel, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { Button } from '@/components/ui/button';
 import { pct } from '@/client/components/quality/score-format';
-import { ScoreBlockFilterChip, ScoreBlockFilterNotes, ScoreProjectStructure } from '../ScoreProjectStructure';
+import { ScoreBlockChips, ScoreBlockFilterChip, ScoreBlockFilterNotes, ScoreProjectStructure } from '../ScoreProjectStructure';
 import { DetailSection } from './DetailSection';
 import { RecipientsList, RecipientsStatus } from './RecipientsList';
 
 type Tab = 'recipients' | 'blocks';
+
+const normalizeName = (s: string) => s.normalize('NFKC').toLowerCase();
 
 /**
  * 「支出先と委託構造」節。支出先一覧とブロック（再委託）をタブで切り替える。
@@ -30,12 +32,20 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
   const [blockFilter, setBlockFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
+  // 検索は全角・半角や（株）/(株) の違いを吸収して照合する
+  const names = useMemo(() => (recipients ?? []).map(r => normalizeName(r.n)), [recipients]);
+  const ids = useMemo(() => new Map((recipients ?? []).map((r, i) => [r, i])), [recipients]);
   const filtered = useMemo(() => {
     if (!recipients) return [];
-    const q = search.trim().toLowerCase();
-    return recipients.filter(r => (!blockFilter || r.b === blockFilter) && (!q || r.n.toLowerCase().includes(q)));
-  }, [recipients, blockFilter, search]);
-  const byBlock = useMemo(() => (recipients && blockFilter ? recipients.filter(r => r.b === blockFilter) : recipients ?? []), [recipients, blockFilter]);
+    const q = normalizeName(search.trim());
+    return recipients.filter((r, i) => (!blockFilter || r.b === blockFilter) && (!q || names[i].includes(q)));
+  }, [recipients, names, blockFilter, search]);
+  // 一覧に現れるブロック（記号順）と件数。2つ以上あるときだけ切り替えを出す
+  const blockCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of recipients ?? []) if (r.b) counts.set(r.b, (counts.get(r.b) ?? 0) + 1);
+    return [...counts].sort(([a], [b]) => a.localeCompare(b, 'ja', { numeric: true }));
+  }, [recipients]);
 
   // 構造の要点（数え方は一覧の列と同じ）
   const facts: string[] = [];
@@ -53,7 +63,7 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
       }>
       <p className="text-xs lg:text-sm text-mirai-text-secondary tabular-nums">{facts.join(' / ')}</p>
 
-      <div role="tablist" aria-label="支出先と委託構造" className="mt-3 flex items-end gap-1 border-b border-mirai-border">
+      <div role="tablist" aria-label="支出先と委託構造" className="mt-3 flex max-w-4xl items-end gap-1 border-b border-mirai-border">
         {([['recipients', '支出先一覧'], ['blocks', 'ブロック・再委託']] as const).map(([key, label]) => (
           <Button key={key} variant="ghost" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`h-auto rounded-none border-b-2 px-2 py-1.5 lg:px-3 lg:py-2 text-xs lg:text-sm font-bold hover:bg-transparent ${tab === key ? 'border-primary text-primary-accent' : 'border-transparent text-mirai-text-muted hover:text-mirai-text-subtle'}`}>
@@ -68,7 +78,7 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
       </div>
 
       {tab === 'blocks' && (
-        <div className="py-2">
+        <div className="max-w-4xl py-2">
           {!recipientsAvailable && <p className="my-2 text-xs text-mirai-text-muted">以下は{fiscalYearLabel(sourceYear)}の値です。{fiscalYearLabel(year)}の委託構造ではありません。</p>}
           <ScoreProjectStructure key={`${sourceYear}-${item.pid}`} pid={item.pid} year={sourceYear} tab="blocks"
             onSelectBlock={blockId => { setBlockFilter(blockId); setTab('recipients'); }} />
@@ -83,17 +93,24 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
             </p>
           ) : (
             <>
-              {recipients && recipients.length > 0 && (
-                // 検索欄と絞り込みの札は、一覧を下へ読み進めても上に残す（狭い画面は目次バー 41px の下）
-                <div className="sticky top-[41px] z-10 -mx-1 mb-1 flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-1.5 bg-card px-1 py-1.5 lg:top-0">
-                  <input type="text" placeholder="支出先名で検索..." value={search} onChange={e => setSearch(e.target.value)} aria-label="支出先名で検索"
-                    className="min-w-[12rem] flex-1 px-3 py-1 lg:py-1.5 text-xs lg:text-sm border border-mirai-border rounded-md bg-card text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40" />
-                  {blockFilter && <ScoreBlockFilterChip pid={item.pid} year={sourceYear} blockId={blockFilter} onClear={() => setBlockFilter(null)} />}
-                </div>
-              )}
-              {blockFilter && <div className="max-w-4xl"><ScoreBlockFilterNotes pid={item.pid} year={sourceYear} blockId={blockFilter} /></div>}
               <RecipientsStatus recipients={recipients} error={recipientsError} />
-              {recipients && recipients.length > 0 && <RecipientsList key={blockFilter ?? 'all'} recipients={byBlock} spendNetTotal={item.spendNetTotal} search={search} />}
+              {recipients && recipients.length > 0 && (
+                <RecipientsList rows={filtered} rowId={r => ids.get(r) ?? -1} spendNetTotal={item.spendNetTotal}
+                  toolbar={<div className="space-y-1.5">
+                    <div className="relative">
+                      <input type="text" placeholder="支出先名で検索..." value={search} onChange={e => setSearch(e.target.value)} aria-label="支出先名で検索"
+                        className="w-full px-3 py-1 pr-8 lg:py-1.5 text-xs lg:text-sm border border-mirai-border rounded-md bg-card text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40" />
+                      {search && (
+                        <Button variant="ghost" size="icon-sm" onClick={() => setSearch('')} aria-label="検索語を消す"
+                          className="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-mirai-text-muted hover:text-mirai-text">✕</Button>
+                      )}
+                    </div>
+                    {blockCounts.length >= 2
+                      ? <ScoreBlockChips pid={item.pid} year={sourceYear} counts={blockCounts} total={recipients.length} value={blockFilter} onChange={setBlockFilter} />
+                      : blockFilter && <ScoreBlockFilterChip pid={item.pid} year={sourceYear} blockId={blockFilter} onClear={() => setBlockFilter(null)} />}
+                  </div>}
+                  notes={blockFilter && <ScoreBlockFilterNotes pid={item.pid} year={sourceYear} blockId={blockFilter} />} />
+              )}
             </>
           )}
         </div>

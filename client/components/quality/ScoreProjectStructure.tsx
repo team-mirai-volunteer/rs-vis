@@ -53,3 +53,41 @@ export function ScoreBlockFilterNotes({ pid, year, blockId }: { pid: string; yea
     {block.recipients.length === 0 && <p className="py-2 text-xs text-mirai-text-muted">このブロックに支出先の記載はありません。</p>}
   </>;
 }
+
+/**
+ * 支出先一覧の上に並べるブロックの切り替え（すべて｜A｜B…）。ブロックのタブへ行き来せずに絞り込める。
+ * 選んでいるブロックをもう一度押すか「すべて」で解除する
+ */
+export function ScoreBlockChips({ pid, year, counts, total, value, onChange }: {
+  pid: string; year: string;
+  /** 一覧に現れるブロックと、その支出先の件数（記号順） */
+  counts: readonly (readonly [string, number])[];
+  total: number;
+  value: string | null;
+  onChange: (blockId: string | null) => void;
+}) {
+  const graph = useProjectBlocks(Number(pid), Number(year));
+  const chip = (id: string | null, label: string, count: number, title?: string) => {
+    const selected = value === id;
+    return (
+      <Button key={id ?? '*'} variant="ghost" size="xs" aria-pressed={selected} title={title}
+        onClick={() => onChange(selected && id !== null ? null : id)}
+        className={`h-auto max-w-[16rem] shrink-0 gap-1 rounded-full px-2.5 py-0.5 text-[11px] lg:text-xs ${selected
+          ? 'bg-primary/10 font-bold text-primary-accent hover:bg-primary/15'
+          : 'bg-mirai-surface font-normal text-mirai-text-muted hover:text-mirai-text'}`}>
+        <span className="truncate">{label}</span>
+        <span className="tabular-nums opacity-70">{count.toLocaleString()}</span>
+        {selected && id !== null && <span aria-hidden="true">✕</span>}
+      </Button>
+    );
+  };
+  return (
+    <div role="group" aria-label="ブロックで絞り込む" className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+      {chip(null, 'すべて', total)}
+      {counts.map(([id, n]) => {
+        const name = graph?.blocks.find(b => b.blockId === id)?.blockName;
+        return chip(id, name ? `${id} ${name}` : `ブロック ${id}`, n, name ? `ブロック ${id} ${name}` : undefined);
+      })}
+    </div>
+  );
+}

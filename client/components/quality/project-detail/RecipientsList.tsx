@@ -100,49 +100,58 @@ function RecipientFacts({ row, othersNote }: { row: RecipientRow; othersNote: st
 /**
  * 事業詳細の支出先一覧。サンキー図の詳細パネルと同じく「支出先名｜金額」の1行を金額の大きい順に並べ、
  * マウスを載せると契約の概要をカードで出す。行を押すと委託チェーン・役割・契約・法人番号をその場で開く。
- * 絞り込み（ブロック・検索語）は親が持ち、ここでは渡された行を並べるだけ。
+ * 絞り込み（ブロック・検索語）は親が済ませた行を受け取る。toolbar（検索欄・ブロックの切り替え）は
+ * 列見出しと一緒に上へ貼りつけ、一覧を読み進めても絞り込みと並び替えに手が届くようにする。
  */
-export function RecipientsList({ recipients, spendNetTotal, search }: {
-  recipients: RecipientRow[];
+export function RecipientsList({ rows: filtered, rowId, spendNetTotal, toolbar, notes }: {
+  rows: RecipientRow[];
+  /** 行の安定した識別子（元の一覧での位置）。並び替え・絞り込みで開いた行がずれないように使う */
+  rowId: (row: RecipientRow) => number;
   spendNetTotal: number;
-  search: string;
+  toolbar?: React.ReactNode;
+  /** 貼りつく見出しの下、一覧の上に置く補足（絞り込んだブロックの委託元など） */
+  notes?: React.ReactNode;
 }) {
   const [sort, setSort] = useState<Sort>('amount');
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
   const [limit, setLimit] = useState(PAGE);
   // カードの座標はカード側が持つ（ここで state にすると、マウスが動くたびに全行を描き直す）
   const hoverCard = useRef<RecipientHoverHandle>(null);
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return sortRows(q ? recipients.filter(r => r.n.toLowerCase().includes(q)) : recipients, sort);
-  }, [recipients, search, sort]);
+  const rows = useMemo(() => sortRows(filtered, sort), [filtered, sort]);
+  // 絞り込みや並びが変わったら「残りを表示」で広げた件数を戻す
+  const [limitFor, setLimitFor] = useState(rows);
+  if (limitFor !== rows) { setLimitFor(rows); setLimit(PAGE); }
   const maxRatio = useMemo(() => Math.max(0, ...rows.map(r => shareOf(r.a2, spendNetTotal)?.ratio ?? 0)), [rows, spendNetTotal]);
   const shown = rows.slice(0, limit);
-
-  if (rows.length === 0) return <p className="py-2 text-xs lg:text-sm text-mirai-text-muted">該当する支出先はありません。</p>;
 
   return (
     // 横に広い画面で名前と金額が離れすぎないよう、行の幅を抑える
     <div className="max-w-4xl text-xs lg:text-sm">
-      <div className="flex items-center gap-2 border-b border-mirai-border pb-1.5 text-[11px] lg:text-xs text-mirai-text-muted">
-        <span className="flex-1" role="group" aria-label="並び順">
-          {([['amount', '金額順'], ['chain', '委託順']] as const).map(([key, label]) => (
-            <Button key={key} variant="ghost" size="xs" aria-pressed={sort === key} onClick={() => setSort(key)}
-              title={key === 'chain' ? '委託チェーン（A→B→C）の順。同じ段の中は金額の大きい順' : '金額の大きい順'}
-              className={`h-auto px-1.5 py-0.5 text-[11px] lg:text-xs ${sort === key ? 'bg-mirai-surface font-bold text-mirai-text' : 'font-normal text-mirai-text-muted'}`}>
-              {label}
-            </Button>
-          ))}
-        </span>
-        <span className="hidden w-44 shrink-0 sm:block">契約方式</span>
-        <span className="shrink-0 text-right sm:w-20 lg:w-24">金額</span>
-        <span className="hidden w-16 shrink-0 text-right sm:block" title="実質支出額（再委託を除く支出）に対する割合">支出比</span>
+      {/* 狭い画面では目次バー（高さは --detail-nav-h）の下に貼りつく */}
+      <div className="sticky top-[var(--detail-nav-h,0px)] z-10 -mx-1 border-b border-mirai-border bg-card px-1 pt-1.5">
+        {toolbar}
+        <div className="flex items-center gap-2 py-1.5 text-[11px] lg:text-xs text-mirai-text-muted">
+          <span className="flex-1" role="group" aria-label="並び順">
+            {([['amount', '金額順'], ['chain', '委託順']] as const).map(([key, label]) => (
+              <Button key={key} variant="ghost" size="xs" aria-pressed={sort === key} onClick={() => setSort(key)}
+                title={key === 'chain' ? '委託チェーン（A→B→C）の順。同じ段の中は金額の大きい順' : '金額の大きい順'}
+                className={`h-auto px-1.5 py-0.5 text-[11px] lg:text-xs ${sort === key ? 'bg-mirai-surface font-bold text-mirai-text' : 'font-normal text-mirai-text-muted'}`}>
+                {label}
+              </Button>
+            ))}
+          </span>
+          <span className="hidden w-36 shrink-0 sm:block">契約方式</span>
+          <span className="shrink-0 text-right sm:w-20 lg:w-24">金額</span>
+          <span className="hidden w-[5.5rem] shrink-0 text-right sm:block" title="実質支出額（再委託を除く支出）に対する割合">支出比</span>
+        </div>
       </div>
+      {notes}
+      {rows.length === 0 && <p className="py-2 text-xs lg:text-sm text-mirai-text-muted">該当する支出先はありません。</p>}
       <ul className="m-0 list-none p-0">
-        {shown.map((row, i) => {
-          const key = `${row.b}-${row.n}-${i}`;
-          const open = openKey === key;
+        {shown.map(row => {
+          const id = rowId(row);
+          const open = openId === id;
           const othersCount = row.oc !== undefined && row.ot !== undefined ? { n: row.oc, t: row.ot } : null;
           const isOthers = isOthersRowName(row.n);
           const label = isOthers ? othersLabel(row.n, othersCount) : row.n;
@@ -154,30 +163,32 @@ export function RecipientsList({ recipients, spendNetTotal, search }: {
             lines: contractLines([{ text: row.cc, m: row.m, mt: row.mt, ap: row.ap }]), year: null, pids: [],
           });
           return (
-            <li key={key} className={`border-b border-border ${open ? 'bg-mirai-surface' : ''}`}>
+            <li key={id} className={`border-b border-border ${open ? 'bg-mirai-surface' : ''}`}>
               <button type="button" aria-expanded={open}
-                onClick={() => { hoverCard.current?.hide(); setOpenKey(open ? null : key); }}
-                onPointerEnter={e => { if (e.pointerType === 'mouse' && !open) hoverCard.current?.show(hoverAt(e.clientX, e.clientY)); }}
+                onClick={() => { hoverCard.current?.hide(); setOpenId(open ? null : id); }}
+                // 開いた詳細を読んでいる間はカードを出さない（下の行のカードが詳細の上にかぶさるため）
+                onPointerEnter={e => { if (e.pointerType === 'mouse' && openId === null) hoverCard.current?.show(hoverAt(e.clientX, e.clientY)); }}
                 onPointerMove={e => { if (e.pointerType === 'mouse') hoverCard.current?.move(e.clientX, e.clientY); }}
                 onPointerLeave={() => hoverCard.current?.hide()}
-                className={`flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-mirai-surface ${open ? 'rounded-b-none' : ''}`}>
+                className="flex w-full items-center gap-2 px-1 py-1.5 text-left transition-colors hover:bg-mirai-surface">
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
                   <span className={`shrink-0 text-[10px] text-mirai-text-placeholder transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true">▶</span>
                   <span className="truncate text-mirai-text-secondary">{label}</span>
                   <RowBadge row={row} />
                 </span>
-                <span className="hidden w-44 shrink-0 sm:flex">
+                <span className="hidden w-36 shrink-0 sm:flex">
                   {row.m && <ContractMethodBadge method={row.m} text={row.mt} applicants={row.ap} bidRate={row.br} />}
                 </span>
                 <span className="shrink-0 text-right tabular-nums text-mirai-text sm:w-20 lg:w-24">
                   {row.a2 === null ? <span className="text-mirai-text-placeholder">—</span> : formatBudgetFromYen(row.a2)}
                 </span>
-                <span className="hidden w-16 shrink-0 items-center justify-end gap-1.5 tabular-nums text-mirai-text-muted sm:flex">
+                <span className="hidden w-[5.5rem] shrink-0 items-center justify-end gap-1.5 tabular-nums text-mirai-text-muted sm:flex">
                   {share && <>
-                    <span className="h-1.5 w-6 overflow-hidden rounded-full bg-mirai-surface" aria-hidden="true">
-                      <span className="block h-full rounded-full bg-primary/60" style={{ width: `${maxRatio > 0 ? Math.max(4, (share.ratio / maxRatio) * 100) : 0}%` }} />
+                    {/* 背景は行の地（開いた行・ホバー）と別の色にして、どの行でも棒の長さが読めるようにする */}
+                    <span className="h-1.5 w-10 overflow-hidden rounded-full bg-mirai-border/60" aria-hidden="true">
+                      <span className="block h-full rounded-full bg-primary/70" style={{ width: `${maxRatio > 0 ? Math.max(4, (share.ratio / maxRatio) * 100) : 0}%` }} />
                     </span>
-                    {share.label}
+                    <span className="w-8 text-right">{share.label}</span>
                   </>}
                 </span>
               </button>

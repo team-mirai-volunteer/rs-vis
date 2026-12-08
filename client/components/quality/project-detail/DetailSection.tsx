@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -87,9 +87,21 @@ export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: re
 
 /** デスクトップ: 左の縦の目次。狭い画面: 上に貼りつく横並びの目次 */
 export function DetailNav({ nav, variant }: { nav: ReturnType<typeof useDetailNav>; variant: 'side' | 'bar' }) {
+  const barRef = useRef<HTMLElement>(null);
+  // 上に貼りつく目次バーの高さを --detail-nav-h として兄弟の領域へ渡す（節の中で貼りつく見出しがその下に付く）
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const host = bar?.parentElement;
+    if (!bar || !host) return;
+    const update = () => host.style.setProperty('--detail-nav-h', `${bar.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    return () => { observer.disconnect(); host.style.removeProperty('--detail-nav-h'); };
+  }, [variant]);
   if (variant === 'bar') {
     return (
-      <nav aria-label="この事業の目次" className="sticky top-0 z-20 flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-mirai-border bg-card px-4 py-2">
+      <nav ref={barRef} aria-label="この事業の目次" className="sticky top-0 z-20 flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-mirai-border bg-card px-4 py-2">
         {nav.items.map(i => (
           <button key={i.id} type="button" onClick={() => nav.jump(i.id)} aria-current={nav.active === i.id ? 'true' : undefined}
             className={cn('shrink-0 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap',
