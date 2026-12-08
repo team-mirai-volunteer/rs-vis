@@ -39,14 +39,31 @@ export function ProjectDescription({ detail, showSourceLink = true, sheetYear, s
     </div>
     {detail.rsPolicies && detail.rsPolicies.length > 0 && <ProjectRsPolicies policies={detail.rsPolicies} />}
     </div>
-    {[
-      { label: '目的', text: detail.purpose },
-      { label: '現状・課題', text: detail.currentIssues },
-      { label: '概要', text: detail.overview },
-    ].map(({ label, text }) => text ? <div key={label}>
-      <div className="mb-1 font-bold text-mirai-text-secondary">{label}</div>
-      <div className="whitespace-pre-wrap break-words leading-relaxed text-mirai-text-subtle">{formatProjectText(text)}</div>
-    </div> : null)}
+    {/* large（詳細ダイアログのデスクトップ）は 1 行が長くなりすぎないよう、目的・現状課題｜概要 の 2 列にする */}
+    <div className={large && detail.overview && (detail.purpose || detail.currentIssues) ? 'grid gap-x-10 gap-y-4 lg:grid-cols-2' : 'space-y-3'}>
+      {(detail.purpose || detail.currentIssues) && <div className={large ? 'space-y-4' : 'space-y-3'}>
+        <TextBlock label="目的" text={detail.purpose} />
+        <TextBlock label="現状・課題" text={detail.currentIssues} />
+      </div>}
+      <TextBlock label="概要" text={detail.overview} />
+    </div>
+  </div>;
+}
+
+/** 行頭が「・」「○」などの短い行は、本文の中の小見出し（概要の事業名など）として少し濃く出す */
+const ITEM_HEAD = /^\s*[・●○■◆◇□▶◎]/;
+
+function TextBlock({ label, text }: { label: string; text: string | null | undefined }) {
+  if (!text) return null;
+  const lines = formatProjectText(text).split('\n');
+  return <div>
+    <div className="mb-1 font-bold text-mirai-text-secondary">{label}</div>
+    <div className="break-words leading-relaxed text-mirai-text-subtle">
+      {lines.map((line, i) => {
+        const head = ITEM_HEAD.test(line) && line.length <= 80;
+        return <p key={i} className={`m-0 whitespace-pre-wrap ${head ? `font-medium text-mirai-text-secondary${i > 0 ? ' mt-2' : ''}` : ''}`}>{line || ' '}</p>;
+      })}
+    </div>
   </div>;
 }
 
