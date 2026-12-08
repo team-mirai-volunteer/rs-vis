@@ -6,6 +6,7 @@ import { fiscalYear, fiscalYearLabel, rsSheetLabel } from '@/app/lib/rs-fiscal-y
 import React, { useDeferredValue, useEffect, useState, useMemo, useRef } from 'react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { SectionScoreTable } from '@/client/components/quality/SectionScoreTable';
+import { RsPolicyTable } from '@/client/components/quality/RsPolicyTable';
 import { YearSelect } from '@/components/navigation/YearSelect';
 import { SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -426,9 +427,9 @@ ${normalize(i.division)}`]));
   const header = (
     <AppHeader fiscalYear={fiscalYear(year)} current="/quality">
       <QualityHelp sheetYear={Number(year)} />
-      {/* 表示単位: 事業 / 項（予算書の項ごとに配下事業の評価を金額加重平均） */}
+      {/* 表示単位: 事業 / 項（予算書の項ごとに配下事業の評価を金額加重平均） / 施策（府省の政策体系ごと。試作） */}
       <div role="group" aria-label="表示単位" className="flex overflow-hidden rounded-full border border-mirai-border bg-card shadow-xs">
-        {([['project', '事業'], ['section', '項']] as const).map(([m, label]) => (
+        {([['project', '事業'], ['section', '項'], ['policy', '施策']] as const).map(([m, label]) => (
           <Button
             key={m}
             variant="ghost"
@@ -507,6 +508,24 @@ ${normalize(i.division)}`]));
             </details>
           </div>
           <SectionScoreTable year={year} onOpenProject={openDetail} />
+        </>
+      )}
+      {mode === 'policy' && (
+        <>
+          <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-mirai-border bg-card px-3 py-2">
+            <h1 className="text-sm font-bold text-mirai-text">施策別（府省の政策体系）<span className="ml-1 rounded bg-mirai-surface px-1 text-[10px] font-normal text-mirai-text-muted">試作</span></h1>
+            <details className="text-xs text-mirai-text-muted">
+              <summary className="cursor-pointer">集計方法</summary>
+              <ul className="mt-1 max-w-3xl list-disc space-y-0.5 pl-4 leading-relaxed">
+                <li>府省 › 政策 › 施策は、各府省がレビューシートで事業ごとに選んだ分類です。府省の政策評価の結果（評定）ではありません。</li>
+                <li>複数の施策に属する事業は、それぞれの施策に全額を数えています（按分していません）。施策ごとの金額は足し合わせられません。政策・府省の段では同じ事業を重複して数えていません。</li>
+                <li>他府省の施策に属する事業は、施策の側の府省に数えています。</li>
+                <li>AI総合点は rs-vis の AI 評価（独自基準・試行）を{isRequestYear ? '要求額' : '執行額'}で加重平均したものです。</li>
+                {isRequestYear && <li>2026年度要求額ベースです（施策の紐づけと AI 評価は2025年版レビューシート）。</li>}
+              </ul>
+            </details>
+          </div>
+          <RsPolicyTable key={year} year={year} isRequestYear={isRequestYear} onOpenProject={openDetail} />
         </>
       )}
       {mode === 'project' && (<>

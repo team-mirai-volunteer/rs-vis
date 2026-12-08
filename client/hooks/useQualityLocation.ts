@@ -5,14 +5,15 @@ import { type QualityYear } from '@/app/lib/api/quality-year';
 
 import { fiscalYear, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
 
-type QualityLocation = { year: QualityYear; mode: 'project' | 'section'; detailPid: string | null };
+export type QualityMode = 'project' | 'section' | 'policy';
+type QualityLocation = { year: QualityYear; mode: QualityMode; detailPid: string | null };
 const INITIAL: QualityLocation = { year: '2025', mode: 'project', detailPid: null };
 
 function readLocation(): QualityLocation {
   const params = new URLSearchParams(window.location.search);
   return {
     year: sheetYearFromParams(params, 'year', true) as QualityYear,
-    mode: params.get('mode') === 'section' ? 'section' : 'project',
+    mode: params.get('mode') === 'section' ? 'section' : params.get('mode') === 'policy' ? 'policy' : 'project',
     detailPid: params.get('detail') || null,
   };
 }
@@ -35,7 +36,7 @@ export function useQualityLocation() {
     // 旧共有URLはそのまま読める。新規リンクは実績年度を明示する。
     if (url.searchParams.has('year') && !url.searchParams.has('fiscalYear')) url.searchParams.set('year', next.year);
     else { url.searchParams.delete('year'); url.searchParams.set('fiscalYear', String(fiscalYear(next.year))); }
-    if (next.mode === 'section') url.searchParams.set('mode', next.mode);
+    if (next.mode !== 'project') url.searchParams.set('mode', next.mode);
     else url.searchParams.delete('mode');
     if (next.detailPid) url.searchParams.set('detail', next.detailPid);
     else url.searchParams.delete('detail');
