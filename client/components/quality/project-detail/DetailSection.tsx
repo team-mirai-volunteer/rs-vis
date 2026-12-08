@@ -89,7 +89,7 @@ export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: re
 export function DetailNav({ nav, variant }: { nav: ReturnType<typeof useDetailNav>; variant: 'side' | 'bar' }) {
   if (variant === 'bar') {
     return (
-      <nav aria-label="この事業の目次" className="sticky top-0 z-20 flex gap-1 overflow-x-auto border-b border-mirai-border bg-card px-4 py-2">
+      <nav aria-label="この事業の目次" className="sticky top-0 z-20 flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-mirai-border bg-card px-4 py-2">
         {nav.items.map(i => (
           <button key={i.id} type="button" onClick={() => nav.jump(i.id)} aria-current={nav.active === i.id ? 'true' : undefined}
             className={cn('shrink-0 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap',

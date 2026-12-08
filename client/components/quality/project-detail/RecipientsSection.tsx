@@ -4,12 +4,12 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { RecipientRow } from '@/app/lib/api/quality-recipients-loader';
 import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
-import { fiscalYearLabel, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { Button } from '@/components/ui/button';
 import { pct } from '@/client/components/quality/score-format';
-import { ScoreBlockFilterHeader, ScoreProjectStructure } from '../ScoreProjectStructure';
+import { ScoreBlockFilterChip, ScoreBlockFilterNotes, ScoreProjectStructure } from '../ScoreProjectStructure';
 import { DetailSection } from './DetailSection';
-import { RecipientsStatus, RecipientsTable } from './RecipientsTable';
+import { RecipientsList, RecipientsStatus } from './RecipientsList';
 
 type Tab = 'recipients' | 'blocks';
 
@@ -79,17 +79,21 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
         <div className="pt-2">
           {!recipientsAvailable ? (
             <p className="py-2 text-xs lg:text-sm text-mirai-text-muted">
-              {year}年度の支出先・執行実績は未収録です。予算要求の段階のため、この年度の支出先一覧は表示できません。
+              {fiscalYear(year)}年度の支出先・執行実績は未収録です。予算要求の段階のため、この年度の支出先一覧は表示できません。
             </p>
           ) : (
             <>
-              {blockFilter && <ScoreBlockFilterHeader pid={item.pid} year={sourceYear} blockId={blockFilter} onClear={() => setBlockFilter(null)} />}
               {recipients && recipients.length > 0 && (
-                <input type="text" placeholder="支出先名で検索..." value={search} onChange={e => setSearch(e.target.value)} aria-label="支出先名で検索"
-                  className="mb-2 w-full px-3 py-1 lg:py-1.5 text-xs lg:text-sm border border-mirai-border rounded-md bg-card text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40" />
+                // 検索欄と絞り込みの札は、一覧を下へ読み進めても上に残す（狭い画面は目次バー 41px の下）
+                <div className="sticky top-[41px] z-10 -mx-1 mb-1 flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-1.5 bg-card px-1 py-1.5 lg:top-0">
+                  <input type="text" placeholder="支出先名で検索..." value={search} onChange={e => setSearch(e.target.value)} aria-label="支出先名で検索"
+                    className="min-w-[12rem] flex-1 px-3 py-1 lg:py-1.5 text-xs lg:text-sm border border-mirai-border rounded-md bg-card text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40" />
+                  {blockFilter && <ScoreBlockFilterChip pid={item.pid} year={sourceYear} blockId={blockFilter} onClear={() => setBlockFilter(null)} />}
+                </div>
               )}
+              {blockFilter && <div className="max-w-4xl"><ScoreBlockFilterNotes pid={item.pid} year={sourceYear} blockId={blockFilter} /></div>}
               <RecipientsStatus recipients={recipients} error={recipientsError} />
-              {recipients && recipients.length > 0 && <RecipientsTable recipients={byBlock} spendNetTotal={item.spendNetTotal} search={search} />}
+              {recipients && recipients.length > 0 && <RecipientsList key={blockFilter ?? 'all'} recipients={byBlock} spendNetTotal={item.spendNetTotal} search={search} />}
             </>
           )}
         </div>
