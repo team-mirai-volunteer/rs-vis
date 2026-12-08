@@ -4,6 +4,8 @@ export interface ProjectBudgetHistoryPoint {
   initialBudget: number | null;
   totalBudget: number | null;
   executedAmount: number | null;
+  /** その行にある翌年度要求額（= fiscalYear+1 の要求額）。古い生成物には無い */
+  nextYearRequest?: number | null;
 }
 
 export interface ProjectBudgetHistorySource {

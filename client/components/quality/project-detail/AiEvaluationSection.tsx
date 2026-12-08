@@ -61,16 +61,18 @@ export function AiEvaluationSection({ id, item, policy, policyError, policyExpec
 
       {policy && <>
         {/* 点数と推奨。総合点と 5 軸は同じ大きさで並べる（総合点だけ大きいと見出しに見えて読みにくかった） */}
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-          <div className="flex flex-wrap items-center gap-4 lg:gap-6">
-            <div className="text-center cursor-help" title={COL_DESC.総合点}>
-              <div className={`text-xl lg:text-3xl font-bold tabular-nums leading-none ${scoreColor(policy.overallScore)}`}>{policy.overallScore ?? '—'}</div>
+        {/* 6 つを同じ幅の列に割り付け、半分の幅でも 1 行に収める（狭い画面は 3 列 2 段）。総合点は右の区切り線で分ける */}
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-y-3 sm:grid-cols-6">
+            <div className="text-center cursor-help sm:border-r sm:border-mirai-border" title={COL_DESC.総合点}>
+              <div className={`text-xl lg:text-2xl xl:text-3xl font-bold tabular-nums leading-none ${scoreColor(policy.overallScore)}`}>{policy.overallScore ?? '—'}</div>
               <div className="mt-1 text-[11px] lg:text-xs text-mirai-text-muted">総合点</div>
             </div>
-            <div className="w-px h-8 lg:h-10 bg-mirai-border shrink-0" aria-hidden="true" />
             {AXIS_META.map(a => (
-              <div key={a.key} className="text-center cursor-help" title={`${a.label}（総合点への重み ${a.weight}）\n\n${a.desc}`}>
-                <div className={`text-xl lg:text-3xl font-bold tabular-nums leading-none ${scoreColor(policy[a.key])}`}>{policy[a.key] ?? '—'}</div>
+              <div key={a.key} className="min-w-0 text-center cursor-help" title={`${a.label}（総合点への重み ${a.weight}）
+
+${a.desc}`}>
+                <div className={`text-xl lg:text-2xl xl:text-3xl font-bold tabular-nums leading-none ${scoreColor(policy[a.key])}`}>{policy[a.key] ?? '—'}</div>
                 <div className="mt-1 text-[11px] lg:text-xs text-mirai-text-muted whitespace-nowrap">{a.label}</div>
               </div>
             ))}
