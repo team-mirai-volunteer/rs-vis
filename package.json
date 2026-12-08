@@ -74,7 +74,10 @@
     "fetch:budget-requests": "node --import tsx scripts/fetch-budget-requests.ts --year 2027",
     "validate:budget-requests": "node --import tsx scripts/validate-budget-requests.ts 2027",
     "test:budget-requests": "node --import tsx --test tests/budget-requests*.test.ts",
-    "reprocess:budget-requests": "node --import tsx scripts/reprocess-budget-requests.ts 2027"
+    "reprocess:budget-requests": "node --import tsx scripts/reprocess-budget-requests.ts 2027",
+    "fetch:procurement": "tsx scripts/fetch-procurement.ts",
+    "generate:procurement": "tsx scripts/generate-procurement.ts",
+    "test:procurement": "tsx --test tests/procurement.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",
