@@ -87,3 +87,23 @@ test('勘定のある特別会計は [会計, 勘定, 項, …] の 3 段目を�
   assert.equal(item.matchedBy, 'kou-moku');
   assert.equal(item.requestYen, 7_000_000_000);
 });
+
+test('復興特会 [会計, 所管, 組織, 項, 事項, …] は事項の手前を項とし、RS の組織欄が空なら府省名で引く', () => {
+  const fukko = (id: string, codes: string[], name: string, request: number, parentId: string | null): BudgetRequestRecord =>
+    ({ ...record(id, codes, name, request, request, parentId), ministry: '経済産業省', department: null as unknown as string, account: '東日本大震災復興特別会計' });
+  const data: BudgetRequestDataset = { ...dataset, records: [
+    fukko('f-acc', ['01'], '東日本大震災復興', 0, null),
+    fukko('f-sho', ['01', '31'], '復興庁', 0, 'f-acc'),
+    fukko('f-org', ['01', '31', '010'], '復興庁', 0, 'f-sho'),
+    fukko('f-kou1', ['01', '31', '010', '640'], '経済・産業及エネルギー安定供給確保等復興政策費', 0, 'f-org'),
+    fukko('f-jiko1', ['01', '31', '010', '640', '15-60'], '中小企業政策の推進に必要な経費', 0, 'f-kou1'),
+    fukko('f-m1', ['01', '31', '010', '640', '15-60', '60161-0912-16-0101'], '職員旅費', 3_000_000, 'f-jiko1'),
+    fukko('f-kou2', ['01', '31', '010', '641'], '経済・産業及エネルギー安定供給確保等復興事業費', 0, 'f-org'),
+    fukko('f-jiko2', ['01', '31', '010', '641', '05-60'], '中小企業政策の推進に必要な経費', 0, 'f-kou2'),
+    fukko('f-m2', ['01', '31', '010', '641', '05-60', '60161-0912-16-0101'], '職員旅費', 5_000_000, 'f-jiko2'),
+  ] };
+  const result = buildLinks(data, [{ pid: '7', ministry: '国会、裁判所、経済産業省及び防衛省', organization: '', kou: '経済・産業及エネルギー安定供給確保等復興政策費', moku: '職員旅費', budgetYen: 1, nextRequestYen: 1 }], 2025);
+  const [item] = result.byPid['7'].items;
+  assert.equal(item.matchedBy, 'kou-moku');
+  assert.equal(item.requestYen, 3_000_000);
+});
