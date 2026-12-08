@@ -8,33 +8,8 @@
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
-import { loadProcurementMeta, loadProcurementYears } from '@/app/lib/api/procurement-loader';
-import { loadContractMethods, loadProjectLabels } from '@/app/lib/api/contract-methods-loader';
-import { HISTORY_SHEET_YEARS } from '@/app/lib/contract-history';
-import { buildVendorProcurement, type RsContractForMatch } from '@/app/lib/procurement';
-
-/** 法人番号 → RS の契約（金額のあるものだけ）。初回の呼び出しで全シート分を作る */
-let rsIndex: Map<string, RsContractForMatch[]> | null = null;
-function rsContractsByCn(): Map<string, RsContractForMatch[]> {
-  if (rsIndex) return rsIndex;
-  const index = new Map<string, RsContractForMatch[]>();
-  // 事業名・府省はシート年度の採点データから引く。シート 2026 の採点データは無いので、事業ID が年度をまたいで同じことを使い 2025 → 2024 の順に引く
-  const label = (sheet: string, pid: string) => loadProjectLabels(sheet)?.get(pid) ?? loadProjectLabels('2025')?.get(pid) ?? loadProjectLabels('2024')?.get(pid);
-  for (const sheet of HISTORY_SHEET_YEARS) {
-    const byPid = loadContractMethods(sheet);
-    if (!byPid) continue;
-    for (const [pid, entries] of Object.entries(byPid)) {
-      const l = label(sheet, pid);
-      for (const e of entries) {
-        if (!/^\d{13}$/.test(e.cn) || e.a === null || e.a <= 0) continue;
-        const list = index.get(e.cn) ?? index.set(e.cn, []).get(e.cn)!;
-        list.push({ sheetYear: Number(sheet), pid, amount: e.a, ministry: l?.ministry, projectName: l?.name });
-      }
-    }
-  }
-  rsIndex = index;
-  return index;
-}
+import { loadProcurementMeta, loadProcurementYears, rsContractsByCn } from '@/app/lib/api/procurement-loader';
+import { buildVendorProcurement } from '@/app/lib/procurement';
 
 export async function GET(req: NextRequest) {
   try {

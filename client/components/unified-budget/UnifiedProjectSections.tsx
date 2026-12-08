@@ -28,6 +28,7 @@ import { LABEL_FONT_PX_FULL_HD } from '@/app/lib/unified-budget/label-font';
 import { ProjectFunds } from './ProjectFunds';
 import { ProjectRelatedPages } from './ProjectRelatedPages';
 import { ProjectBudgetRequest } from './ProjectBudgetRequest';
+import { ProjectProcurement } from './ProjectProcurement';
 import { ProjectAgencySegments } from './ProjectAgencySegments';
 import { ProjectExternalReviewNote } from './ProjectExternalReviewNote';
 
@@ -130,10 +131,11 @@ export function UnifiedProjectSections({
       <div className="border-t border-border px-4">
         <ProjectBudgetHistory key={pid} pid={pid} scale={compact} />
       </div>
-      {/* 推移の下に、1 行ずつの補足（概算要求・外部の検査・基金）。区切り線は引かず、ひとまとまりに並べる。
+      {/* 推移の下に、1 行ずつの補足（概算要求・調達ポータルの該当案件・外部の検査・基金）。区切り線は引かず、ひとまとまりに並べる。
           概算要求は原資料の明細表の 目 ごとで、取得できていない府省では出ない。外部の検査は開くと政策評価の詳細と同じ一覧。基金の全文は基金一覧 */}
       {!isProvisional && <div className="pb-1">
         <ProjectBudgetRequest pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
+        <ProjectProcurement pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
         <ProjectExternalReviewNote pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
         <ProjectFunds pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
         <ProjectRelatedPages pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />

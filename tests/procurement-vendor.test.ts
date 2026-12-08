@@ -77,3 +77,25 @@ test('法人番号が落札実績に無ければ 0 件', () => {
   assert.deepEqual(r.awards, []);
   assert.deepEqual(r.years.map(y => y.count), [0, 0]);
 });
+
+test('事業側: 契約ごとに同じ契約とみなせる落札を添え、年度・金額の順に並べる', async () => {
+  const { buildProjectProcurement, isSameContract } = await import('../app/lib/procurement');
+  const award = { year: 2024, caseNo: '0000000000000422452', name: '生計費等調査', date: '2024-04-02', yen: 17520880, vendorName: 'A社', ministry: '外務省', method: '一般競争入札・総合評価' };
+  const twin = { ...award, caseNo: '0000000000000422453', date: '2024-05-01' };
+  const taxed = withConsumptionTax(award.yen);
+  assert.equal(isSameContract(award, { sheetYear: 2025, amount: taxed, ministry: '外務省' }), true);
+  assert.equal(isSameContract(award, { sheetYear: 2025, amount: taxed }), false);
+  assert.equal(isSameContract(award, { sheetYear: 2024, amount: taxed, ministry: '外務省' }), false);
+  const contracts: RsContractForMatch[] = [
+    { sheetYear: 2025, pid: '10', amount: taxed, ministry: '外務省', cn: CN, recipientName: 'A社', method: 'open-tendering-comprehensive-evaluation' },
+    { sheetYear: 2026, pid: '10', amount: 999, ministry: '外務省', cn: CN },
+    { sheetYear: 2025, pid: '10', amount: taxed, cn: CN },
+    { sheetYear: 2025, pid: '10', amount: taxed, ministry: '外務省' },
+  ];
+  const r = buildProjectProcurement('10', contracts, new Map([[CN, [award]]]), 'credit');
+  assert.equal(r.checked, 2);
+  assert.equal(r.matches.length, 1);
+  assert.deepEqual(r.matches[0]!.awards.map(a => a.caseNo), [award.caseNo]);
+  const amb = buildProjectProcurement('10', contracts.slice(0, 1), new Map([[CN, [award, twin]]]), 'credit');
+  assert.equal(amb.matches[0]!.awards.length, 2);
+});

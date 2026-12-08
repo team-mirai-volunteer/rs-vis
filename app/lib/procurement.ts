@@ -63,6 +63,34 @@ export interface RsContractForMatch {
   /** 事業の府省。分からなければ照合しない */
   ministry?: string;
   projectName?: string;
+  /** 以下は事業側の表示用（法人番号・支出先名・RS の契約方式コード） */
+  cn?: string;
+  recipientName?: string;
+  method?: string;
+}
+
+/** 照合・表示に使う落札 1 件（府省・入札方式は名前にしたもの） */
+export interface ProcurementAward {
+  year: number;
+  caseNo: string;
+  name: string;
+  date: string;
+  yen: number;
+  vendorName: string;
+  ministry: string;
+  method: string;
+}
+
+/**
+ * 落札と RS の契約が「同じ契約」とみなせるか。法人番号は呼び出し側でそろえておく。
+ *   - 落札年度 Y の落札は、RS の執行年度 Y・Y+1（シート年度 Y+1・Y+2）とだけ照合する
+ *   - 親府省が同じ（RS 側の府省が分からなければ照合しない）
+ *   - 落札価格 × 1.1（円未満切り捨て）が RS の契約金額と 1 円単位で一致する
+ */
+export function isSameContract(award: Pick<ProcurementAward, 'year' | 'yen' | 'ministry'>, rs: Pick<RsContractForMatch, 'sheetYear' | 'amount' | 'ministry'>): boolean {
+  return (rs.sheetYear === award.year + 1 || rs.sheetYear === award.year + 2)
+    && !!rs.ministry && topMinistry(rs.ministry) === topMinistry(award.ministry)
+    && withConsumptionTax(award.yen) === rs.amount;
 }
 
 export interface ProcurementYearSummary {
@@ -116,11 +144,9 @@ export function buildVendorProcurement(cn: string, years: readonly ProcurementYe
       if (!vendorIdx.has(v)) continue;
       count++; cents += Math.round(yen * 100);
       const mName = ministryName.get(ministry) ?? ministry;
-      const top = topMinistry(mName);
-      const taxed = withConsumptionTax(yen);
       const seen = new Set<string>();
-      const rs = (byAmount.get(taxed) ?? [])
-        .filter(c => (c.sheetYear === d.year + 1 || c.sheetYear === d.year + 2) && topMinistry(c.ministry!) === top)
+      const rs = (byAmount.get(withConsumptionTax(yen)) ?? [])
+        .filter(c => isSameContract({ year: d.year, yen, ministry: mName }, c))
         .filter(c => { const k = `${c.sheetYear}|${c.pid}`; if (seen.has(k)) return false; seen.add(k); return true; })
         .map(c => ({ sheetYear: c.sheetYear, pid: c.pid, projectName: c.projectName, amount: c.amount }));
       all.push({ year: d.year, caseNo, name, date, yen, ministry: mName, method: methodName.get(method) ?? method, ...(rs.length ? { rs } : {}) });
@@ -137,4 +163,41 @@ export function buildVendorProcurement(cn: string, years: readonly ProcurementYe
     matchedAwards: all.filter(a => a.rs).slice(0, PROCUREMENT_VENDOR_MAX_AWARDS),
     retrievedAt: meta.retrievedAt, specEdition: meta.specEdition, credit: meta.source.credit, notes: meta.notes,
   };
+}
+
+/** 事業の RS の契約 1 件と、同じ契約とみなせた落札 */
+export interface ProjectProcurementMatch {
+  sheetYear: number;
+  recipientName: string;
+  cn: string;
+  /** RS の契約金額（円、税込） */
+  amount: number;
+  /** RS の契約方式コード */
+  method?: string;
+  /** 同じ契約とみなせた落札。ふつうは 1 件。複数あるときは同額・同府省の落札が重なっている */
+  awards: ProcurementAward[];
+}
+
+export interface ProjectProcurementResponse {
+  pid: string;
+  /** 照合した RS の契約（法人番号と金額があり、府省が分かるもの）の件数 */
+  checked: number;
+  /** シート年度の新しい順、同じ年度の中は金額の大きい順 */
+  matches: ProjectProcurementMatch[];
+  credit: string;
+}
+
+/** 事業の RS の契約を、落札実績と照合する（基準は isSameContract） */
+export function buildProjectProcurement(pid: string, contracts: readonly RsContractForMatch[],
+  awardsByCn: ReadonlyMap<string, readonly ProcurementAward[]>, credit: string): ProjectProcurementResponse {
+  const matches: ProjectProcurementMatch[] = [];
+  let checked = 0;
+  for (const c of contracts) {
+    if (!c.cn || !c.ministry) continue;
+    checked++;
+    const awards = (awardsByCn.get(c.cn) ?? []).filter(a => isSameContract(a, c));
+    if (awards.length) matches.push({ sheetYear: c.sheetYear, recipientName: c.recipientName ?? '', cn: c.cn, amount: c.amount, method: c.method, awards: [...awards] });
+  }
+  matches.sort((a, b) => b.sheetYear - a.sheetYear || b.amount - a.amount);
+  return { pid, checked, matches, credit };
 }
