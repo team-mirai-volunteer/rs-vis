@@ -1,8 +1,6 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
-import { join } from 'node:path';
+/** 税負担・税収データ（tax-burden-* / tax-revenue-*）だけを .gz にする。判断の規則は compress-data.mjs と同じ */
+import { compressData, report, TAX_PATTERNS } from './compress-data.mjs';
 
-const directory = 'public/data';
-const names = readdirSync(directory).filter(name => /^(tax-burden-|tax-revenue-).*\.json$/.test(name));
-for (const name of names) writeFileSync(join(directory, `${name}.gz`), gzipSync(readFileSync(join(directory, name)), { level: 9 }));
-console.log(`Compressed ${names.length} tax-burden/revenue files.`);
+const force = process.argv.includes('--force');
+const dryRun = process.argv.includes('--dry-run');
+report(compressData(TAX_PATTERNS, { force, dryRun }), dryRun);

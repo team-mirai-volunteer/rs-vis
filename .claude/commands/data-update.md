@@ -68,7 +68,7 @@ RS System（rssystem.go.jp）のデータを更新する手順を実行する。
 
 7. **ファイルサイズ確認**: 生成された JSON の極端な小ささ（数百KB以下等）がないかユーザーに報告する。
 
-8. **圧縮**: `npm run compress-data` で `.json` から `.gz` を再生成する。
+8. **圧縮**: `npm run compress-data` で `.json` から `.gz` を再生成する（`scripts/compress-data.mjs`）。生 JSON が .gz より古いもの・Git 管理の未変更の生 JSON では上書きせず警告だけ出す。警告の内容を確かめ、意図した上書きなら `--force`。`--dry-run` で事前確認できる。
 
 9. **差分確認**: `git diff --stat public/data/*.gz` で変更があるか確認する。変更がない場合はユーザーに報告して終了する。
 
