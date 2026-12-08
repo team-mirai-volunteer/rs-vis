@@ -1,4 +1,4 @@
-import type { ProcurementMatchTier, ProcurementMatchResult } from '@/app/lib/procurement-match';
+import type { ProcurementMatchTier, ProcurementMatchRule } from '@/app/lib/procurement-match';
 
 /**
  * RS の契約と調達ポータルの落札の照合結果（procurement-links-{シート年度}.json.gz）。
@@ -33,7 +33,7 @@ export interface ProcurementLinkMatch {
   /** RS の契約金額（円） */
   amount: number;
   tier: ProcurementMatchTier;
-  rule: ProcurementMatchResult['rule'];
+  rule: ProcurementMatchRule;
   awards: { id: string; amount: number }[];
 }
 

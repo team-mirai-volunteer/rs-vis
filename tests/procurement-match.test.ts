@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bigrams, matchContract, titleYear, type MatchableAward } from '../app/lib/procurement-match';
-import { collapseColumns } from '../app/lib/unified-budget/transform';
+import { bigrams, matchContract, matchContracts, titleYears, type MatchableAward, type MatchableContract } from '../app/lib/procurement-match';
+import { applyTopN, collapseColumns, restrictAwards } from '../app/lib/unified-budget/transform';
+import { ancestorsByColumn, relatedNodeIds } from '../app/lib/unified-budget/focus';
+import type { UnifiedAward } from '../types/unified-budget';
 import type { UnifiedViewGraph, UnifiedViewNode } from '../types/unified-budget-view';
 
-const award = (id: string, year: number, yen: number, name = '庁舎清掃業務'): MatchableAward => ({ id, year, yen, grams: bigrams(name) });
-const contract = (amount: number, overview = '庁舎清掃業務') => ({ amount, grams: bigrams(overview) });
+const award = (id: string, year: number, yen: number, name = '庁舎清掃業務'): MatchableAward => ({ id, year, yen, grams: bigrams(name), titleYears: titleYears(name) });
+const contract = (amount: number, overview = '庁舎清掃業務'): MatchableContract => ({ amount, grams: bigrams(overview), titleYears: titleYears(overview) });
 
 test('税込額が 1 円単位で一致すれば一致', () => {
   const m = matchContract(contract(1_100_000), [award('a', 2025, 1_000_000)], 2025);
@@ -14,19 +16,38 @@ test('税込額が 1 円単位で一致すれば一致', () => {
 
 test('落札決定が執行年度の前年度でも一致を探す。2 年前は一致にしない', () => {
   assert.equal(matchContract(contract(1_100_000), [award('a', 2024, 1_000_000)], 2025)?.tier, 'exact');
-  // 2 年前は一致の対象外。件名が似ていても金額が同じ（RS が小さくない）なので推定にもならない
   assert.equal(matchContract(contract(1_100_000), [award('a', 2023, 1_000_000)], 2025), null);
 });
 
-test('税込で 0.1% 以内は一致（端数処理の差）', () => {
-  const m = matchContract(contract(1_100_500, '全く別の件名'), [award('a', 2025, 1_000_000)], 2025);
-  assert.equal(m?.rule, 'tax-near');
+test('税込で 0.1% 以内は一致。ただし差が 1,000 円を超えるなら件名も似ていること', () => {
+  assert.equal(matchContract(contract(1_100_500, '全く別の件名'), [award('a', 2025, 1_000_000)], 2025)?.rule, 'tax-near');
+  // 約 11 億円で 50 万円の差: 件名が違えば一致にしない、似ていれば一致
+  assert.equal(matchContract(contract(1_100_500_000, 'システム開発'), [award('a', 2025, 1_000_000_000, '庁舎の清掃')], 2025), null);
+  assert.equal(matchContract(contract(1_100_500_000, '庁舎清掃業務'), [award('a', 2025, 1_000_000_000, '庁舎清掃業務')], 2025)?.rule, 'tax-near');
 });
 
-test('2〜3 件の落札の税込の合計が一致すれば、落札ごとの税込額に分ける', () => {
-  const m = matchContract(contract(3_300_000, '別件'), [award('a', 2025, 1_000_000), award('b', 2025, 2_000_000), award('c', 2025, 5_000_000)], 2025);
-  assert.equal(m?.rule, 'sum');
-  assert.deepEqual(m?.awards, [{ id: 'a', amount: 1_100_000 }, { id: 'b', amount: 2_200_000 }]);
+test('複数の落札の合計では一致にしない（件名の関係ない組み合わせを拾うため）', () => {
+  assert.equal(matchContract(contract(3_300_000, '別件'), [award('a', 2025, 1_000_000), award('b', 2025, 2_000_000)], 2025), null);
+});
+
+test('同じ額の落札が複数あれば、件名の似ているものを選ぶ', () => {
+  const m = matchContract(contract(1_100_000, '令和７年度ネットワーク機器保守'), [
+    award('old', 2024, 1_000_000, '令和６年度複合機賃貸借'),
+    award('hit', 2025, 1_000_000, '令和７年度ネットワーク機器保守'),
+  ], 2025);
+  assert.equal(m?.awards[0]?.id, 'hit');
+});
+
+test('1 件の落札に一致するのは RS の契約 1 行だけ。件名の似ている契約が取る', () => {
+  const rs = matchContracts([contract(1_100_000, '複合機の保守'), contract(1_100_000, '庁舎清掃業務'), contract(1_100_000, '車両の購入')],
+    [award('a', 2025, 1_000_000, '庁舎清掃業務')], 2025);
+  assert.deepEqual(rs.map(r => r?.tier ?? null), [null, 'exact', null]);
+});
+
+test('推定は税込の落札価格を超えて割り当てない', () => {
+  const rs = matchContracts([contract(600_000), contract(500_000), contract(400_000)], [award('a', 2023, 1_000_000)], 2025);
+  // 税込 110 万円の枠: 60 万 + 50 万で埋まり、40 万は入らない
+  assert.deepEqual(rs.map(r => r?.tier ?? null), ['estimated', 'estimated', null]);
 });
 
 test('件名が似ていて RS が小さい（複数年契約の当年度払い）は推定。3 年前まで', () => {
@@ -35,12 +56,22 @@ test('件名が似ていて RS が小さい（複数年契約の当年度払い�
   assert.equal(matchContract(contract(500_000), [award('a', 2021, 3_000_000)], 2025), null);
 });
 
-test('件名の頭の年度が両方にあって違えば、毎年の同名契約の別年度分なので推定にしない', () => {
-  const withYear = (s: string) => ({ grams: bigrams(s), titleYear: titleYear(s) });
-  const c = { amount: 500_000, ...withYear('令和７年度庁舎清掃業務') };
-  assert.equal(titleYear('08-0049-0002　令和８年度庁舎清掃業務'), 2026);
-  assert.equal(matchContract(c, [{ id: 'a', year: 2025, yen: 3_000_000, ...withYear('08-0049-0002　令和８年度庁舎清掃業務') }], 2025), null);
-  assert.equal(matchContract(c, [{ id: 'a', year: 2025, yen: 3_000_000, ...withYear('令和７年度 庁舎清掃業務') }], 2025)?.tier, 'estimated');
+test('件名の頭の年度を読む（令和・R・西暦・元号なし・複数年度）', () => {
+  assert.deepEqual(titleYears('08-0049-0002　令和８年度庁舎清掃業務'), { from: 2026, to: 2026 });
+  assert.deepEqual(titleYears('Ｒ７年度庁舎清掃'), { from: 2025, to: 2025 });
+  assert.deepEqual(titleYears('2025年度庁舎清掃'), { from: 2025, to: 2025 });
+  assert.deepEqual(titleYears('７年度庁舎清掃'), { from: 2025, to: 2025 });
+  assert.deepEqual(titleYears('令和6・7年度庁舎清掃'), { from: 2024, to: 2025 });
+  assert.deepEqual(titleYears('令和6年度～令和8年度庁舎清掃'), { from: 2024, to: 2026 });
+  assert.deepEqual(titleYears('令和元年度庁舎清掃'), { from: 2019, to: 2019 });
+  assert.equal(titleYears('庁舎清掃（令和７年度）'), null);
+  // 年度の前置きは件名の比較から外す
+  assert.deepEqual([...bigrams('令和6・7年度庁舎')], ['庁舎']);
+});
+
+test('件名の頭の年度が重ならなければ、毎年の同名契約の別年度分なので推定にしない', () => {
+  assert.equal(matchContract(contract(500_000, 'R7年度庁舎清掃業務'), [award('a', 2025, 3_000_000, '08-0049-0002　令和８年度庁舎清掃業務')], 2025), null);
+  assert.equal(matchContract(contract(500_000, '令和７年度庁舎清掃業務'), [award('a', 2024, 3_000_000, '令和6～8年度 庁舎清掃業務')], 2025)?.tier, 'estimated');
 });
 
 test('件名が似ていても RS の方が大きければ推定にしない。件名が違えば推定にしない', () => {
@@ -48,18 +79,100 @@ test('件名が似ていても RS の方が大きければ推定にしない。�
   assert.equal(matchContract(contract(500_000, 'システム運用保守'), [award('a', 2025, 3_000_000)], 2025), null);
 });
 
-const node = (id: string, column: UnifiedViewNode['details']['column'], value: number): UnifiedViewNode => ({ id, name: id, value, type: column, details: { column } });
+// ---- 統合ビューの変換 ----
 
-test('支出先の列を畳んでも、落札へは照合できた分だけが流れる（支出先の流入を落札へ膨らませない）', () => {
+const node = (id: string, column: UnifiedViewNode['details']['column'], value: number, details: Partial<UnifiedViewNode['details']> = {}): UnifiedViewNode =>
+  ({ id, name: id, value, type: column, details: { column, ...details } });
+const awardInfo = (contracts: UnifiedAward['contracts']): UnifiedAward => ({
+  caseNo: '1', date: '2025-06-01', yen: 1, ministry: '厚生労働省', method: '一般競争入札', vendor: 'r-1', corporateNumber: '1',
+  tier: contracts.every(x => x.tier === 'exact') ? 'exact' : 'mixed', contracts,
+});
+const c = (projectId: number, amount: number, tier: 'exact' | 'estimated' = 'exact') =>
+  ({ projectId, recipientName: 'r-1', overview: '', amount, tier, rule: tier === 'exact' ? 'tax' as const : 'name-partial' as const });
+
+/** 事業 1（給付 900）と事業 2（システム 100、うち落札 A に 30 が一致）が同じ支出先 r-1 へ払う */
+const sharedRecipient = (): UnifiedViewGraph => ({
+  nodes: [
+    node('min-a', 'ministry', 900), node('min-b', 'ministry', 100),
+    node('project-spending-1', 'program-spending', 900, { projectId: 1, kind: 'rs' }),
+    node('project-spending-2', 'program-spending', 100, { projectId: 2, kind: 'rs' }),
+    node('r-1', 'recipient', 1000),
+    node('aw-a', 'award', 30, { award: awardInfo([c(2, 30)]) }),
+  ],
+  links: [
+    { source: 'min-a', target: 'project-spending-1', value: 900 },
+    { source: 'min-b', target: 'project-spending-2', value: 100 },
+    { source: 'project-spending-1', target: 'r-1', value: 900 },
+    { source: 'project-spending-2', target: 'r-1', value: 100 },
+    { source: 'r-1', target: 'aw-a', value: 30 },
+  ],
+});
+
+test('支出先の列を畳むと、落札は照合した契約の事業へ直接つながる（同じ支出先の別事業へ按分しない）', () => {
+  const collapsed = collapseColumns(sharedRecipient(), ['ministry', 'program-spending', 'award']);
+  const toAward = collapsed.links.filter(l => l.target === 'aw-a');
+  assert.deepEqual(toAward.map(l => [l.source, l.value]), [['project-spending-2', 30]]);
+});
+
+test('支出先の列を畳んでも、契約の事業が見えなければ max(流入, 流出) で按分し、落札を膨らませない', () => {
   const view: UnifiedViewGraph = {
-    nodes: [node('ps-1', 'program-spending', 100), node('r-1', 'recipient', 100), node('aw-1', 'award', 30)],
-    links: [
-      { source: 'ps-1', target: 'r-1', value: 100 },
-      { source: 'r-1', target: 'aw-1', value: 30, inferred: 'procurement' },
-    ],
+    nodes: [node('ps-x', 'program-spending', 100), node('r-1', 'recipient', 100), node('aw-1', 'award', 30, { award: awardInfo([c(9, 30, 'estimated')]) })],
+    links: [{ source: 'ps-x', target: 'r-1', value: 100 }, { source: 'r-1', target: 'aw-1', value: 30, inferred: 'procurement' }],
   };
-  const collapsed = collapseColumns(view, ['program-spending', 'award']);
-  const link = collapsed.links.find(l => l.source === 'ps-1' && l.target === 'aw-1');
+  const link = collapseColumns(view, ['program-spending', 'award']).links.find(l => l.target === 'aw-1');
   assert.equal(link?.value, 30);
   assert.equal(link?.inferred, 'procurement');
+});
+
+test('絞り込みで契約の事業が外れたら、その分を落札への帯と落札の契約一覧から外す', () => {
+  const base = sharedRecipient();
+  const both: UnifiedViewGraph = {
+    nodes: base.nodes.map(n => n.id === 'aw-a' ? { ...n, value: 80, details: { ...n.details, award: awardInfo([c(1, 50), c(2, 30, 'estimated')]) } } : n),
+    links: base.links.map(l => l.target === 'aw-a' ? { ...l, value: 80, inferred: 'procurement' as const } : l),
+  };
+  // 事業 2 を外した状態（所管 min-b で絞ったのと同じ）
+  const filtered: UnifiedViewGraph = {
+    nodes: both.nodes.filter(n => n.id !== 'project-spending-2' && n.id !== 'min-b'),
+    links: both.links.filter(l => l.source !== 'project-spending-2' && l.target !== 'project-spending-2'),
+  };
+  const out = restrictAwards(filtered);
+  const link = out.links.find(l => l.target === 'aw-a');
+  assert.equal(link?.value, 50);
+  assert.equal(link?.inferred, undefined); // 残った契約はすべて一致
+  const aw = out.nodes.find(n => n.id === 'aw-a')!;
+  assert.deepEqual(aw.details.award?.contracts.map(x => x.projectId), [1]);
+  assert.equal(aw.details.award?.tier, 'exact');
+  // 支出先は流入（900）のまま膨らまない
+  assert.equal(out.nodes.find(n => n.id === 'r-1')?.value, 900);
+});
+
+test('落札への帯は支出先への流入を超えない', () => {
+  const view: UnifiedViewGraph = {
+    nodes: [node('project-spending-2', 'program-spending', 10, { projectId: 2, kind: 'rs' }), node('r-1', 'recipient', 10), node('aw-a', 'award', 30, { award: awardInfo([c(2, 30)]) })],
+    links: [{ source: 'project-spending-2', target: 'r-1', value: 10 }, { source: 'r-1', target: 'aw-a', value: 30 }],
+  };
+  assert.equal(restrictAwards(view).links.find(l => l.target === 'aw-a')?.value, 10);
+});
+
+test('一致と推定の帯が集約で合流しても、推定の印は残す', () => {
+  const view: UnifiedViewGraph = {
+    nodes: [node('r-1', 'recipient', 105), node('aw-a', 'award', 90), node('aw-b', 'award', 10), node('aw-c', 'award', 5)],
+    links: [
+      { source: 'r-1', target: 'aw-a', value: 90 },
+      { source: 'r-1', target: 'aw-b', value: 10 },
+      { source: 'r-1', target: 'aw-c', value: 5, inferred: 'procurement' },
+    ],
+  };
+  // 落札は 1 件だけ表示 → aw-b（一致）と aw-c（推定）が「2件の落札」に合流する
+  const merged = applyTopN(view, { award: 1 }, {}).links.find(l => l.target !== 'aw-a');
+  assert.equal(merged?.value, 15);
+  assert.equal(merged?.inferred, 'procurement');
+});
+
+test('落札を選んだときの関連は、照合した契約の事業とその上流だけ', () => {
+  const view = sharedRecipient();
+  const related = relatedNodeIds(view.links, 'aw-a', view.nodes);
+  assert.deepEqual([...related].sort(), ['aw-a', 'min-b', 'project-spending-2', 'r-1']);
+  const ancestors = ancestorsByColumn(view.nodes, view.links, 'aw-a');
+  assert.deepEqual(ancestors.get('ministry')?.map(n => [n.id, n.value]), [['min-b', 30]]);
 });

@@ -18,6 +18,7 @@
 
 import type { BudgetBreakdownItem, BudgetSummary } from './sankey-svg';
 import type { MOFBudgetType } from './mof-jikou';
+import type { ProcurementMatchRule, ProcurementMatchTier } from '@/app/lib/procurement-match';
 import type { MofRsAmountKind } from './mof-rs-kou-moku-linkage';
 
 /** 列。左から右へ。ページ側は列単位で表示/非表示（畳み込み）できる */
@@ -172,9 +173,9 @@ export interface UnifiedAward {
   method: string;
   vendor: string;
   corporateNumber: string;
-  /** 照合した RS の契約（一致が 1 件でもあれば tier は exact） */
-  tier: 'exact' | 'estimated';
-  contracts: { projectId: number; recipientName: string; overview: string; amount: number; tier: 'exact' | 'estimated'; rule: string }[];
+  /** 照合した RS の契約がすべて一致なら exact、すべて推定なら estimated、混ざっていれば mixed */
+  tier: 'exact' | 'estimated' | 'mixed';
+  contracts: { projectId: number; recipientName: string; overview: string; amount: number; tier: ProcurementMatchTier; rule: ProcurementMatchRule }[];
 }
 
 export interface UnifiedEdge {

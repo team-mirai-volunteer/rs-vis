@@ -25,9 +25,36 @@ function projectSeeds(nodes: UnifiedViewNode[], links: SankeyLink[], selectedId:
 }
 
 export function relatedNodeIds(links: SankeyLink[], selectedId: string, nodes: UnifiedViewNode[] = []): Set<string> {
+  const award = awardRelated(links, selectedId, nodes);
+  if (award) return award;
   const related = new Set<string>();
   for (const seed of projectSeeds(nodes, links, selectedId)) {
     for (const id of relatedByLinks(links, seed)) related.add(id);
+  }
+  return related;
+}
+
+/**
+ * 落札を選んだときの関連: 落札・その支出先・照合した契約の事業と、その事業の上流だけ。
+ * 支出先から上へリンクで辿ると、同じ支出先へ払う無関係な事業・府省まで関連になるため
+ * （サイドパネルの ancestorsByColumn と同じ扱い）。契約の事業が図に無ければ null（リンクで辿る）
+ */
+function awardRelated(links: SankeyLink[], selectedId: string, nodes: UnifiedViewNode[]): Set<string> | null {
+  const contracts = nodes.find(n => n.id === selectedId)?.details.award?.contracts;
+  if (!contracts?.length) return null;
+  const pids = new Set(contracts.map(c => c.projectId));
+  const seeds = nodes.filter(n => (n.details.column === 'program' || n.details.column === 'program-spending')
+    && n.details.projectId !== undefined && pids.has(n.details.projectId)).map(n => n.id);
+  if (seeds.length === 0) return null;
+  const parentsOf = new Map<string, string[]>();
+  for (const l of links) parentsOf.set(l.target, [...(parentsOf.get(l.target) ?? []), l.source]);
+  const related = new Set<string>([selectedId, ...(parentsOf.get(selectedId) ?? [])]);
+  const stack = [...seeds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (related.has(id) && !seeds.includes(id)) continue;
+    related.add(id);
+    for (const p of parentsOf.get(id) ?? []) if (!related.has(p)) stack.push(p);
   }
   return related;
 }

@@ -656,8 +656,8 @@ function addAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: string, ta
     if (!prev || prev.value < n.value) recipientByNfkc.set(nameKey(n.name), n);
   }
   const awardNodes = new Map<string, UnifiedNode & { award: UnifiedAward }>();
-  // 支出先 → 落札 の帯（tier は一致が 1 件でも混ざれば exact）
-  const flows = new Map<string, { source: string; target: string; value: number; exact: boolean }>();
+  // 支出先 → 落札 の帯。すべて一致の契約なら実線、推定が 1 件でも混ざれば推定（inferred: 'procurement'）
+  const flows = new Map<string, { source: string; target: string; value: number; exact: boolean; exactYen: number }>();
   let missing = 0;
   for (const m of links.matches) {
     const r = recipientByName.get(m.recipientName.trim()) ?? recipientByNfkc.get(nameKey(m.recipientName));
@@ -675,11 +675,12 @@ function addAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: string, ta
         awardNodes.set(id, node);
       }
       node.award.contracts.push({ projectId: m.projectId, recipientName: m.recipientName, overview: m.overview, amount: a.amount, tier: m.tier, rule: m.rule });
-      if (m.tier === 'exact') node.award.tier = 'exact';
+      const tier = node.award.contracts.every(c => c.tier === 'exact') ? 'exact' : node.award.contracts.every(c => c.tier === 'estimated') ? 'estimated' : 'mixed';
+      node.award.tier = tier;
       const key = `${r.id}→${id}`;
-      const f = flows.get(key) ?? flows.set(key, { source: r.id, target: id, value: 0, exact: false }).get(key)!;
+      const f = flows.get(key) ?? flows.set(key, { source: r.id, target: id, value: 0, exact: true, exactYen: 0 }).get(key)!;
       f.value += a.amount;
-      if (m.tier === 'exact') f.exact = true;
+      if (m.tier === 'exact') f.exactYen += a.amount; else f.exact = false;
     }
   }
   // 支出先から出る額が支出先の値を超えないようにする（同じ落札を複数の事業の契約が指す場合など）
@@ -697,7 +698,8 @@ function addAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: string, ta
     if (f.value <= 0) continue;
     nodes.get(f.target)!.value += f.value;
     addEdge(f.source, f.target, f.value, f.exact ? undefined : { inferred: 'procurement' });
-    if (f.exact) exactYen += f.value; else estimatedYen += f.value;
+    const ex = Math.min(f.value, f.exactYen);
+    exactYen += ex; estimatedYen += f.value - ex;
   }
   for (const n of awardNodes.values()) if (n.value <= 0) nodes.delete(n.id);
   console.log(`  落札 ${awardNodes.size.toLocaleString()} 件 / 一致 ${(exactYen / 1e8).toFixed(0)} 億円・推定 ${(estimatedYen / 1e8).toFixed(0)} 億円（支出先が見つからない契約 ${missing.toLocaleString()} 行、支出先の値で抑えた帯 ${scaled.toLocaleString()} 本）`);

@@ -1098,7 +1098,7 @@ function nodeFactContent(details: UnifiedViewDetails) {
     rows.push(['府省', aw.ministry]);
     rows.push(['落札者', `${aw.vendor}（${aw.corporateNumber}）`]);
     rows.push(['調達案件番号', aw.caseNo]);
-    rows.push(['照合', aw.tier === 'exact' ? '一致（金額で確かめた契約を含む）' : '推定（件名が似ている契約だけ）']);
+    rows.push(['照合', AWARD_TIER_LABELS[aw.tier]]);
   }
   const hasNote = !!aw || details.kind === 'outside' || details.column === 'revenue' || details.revenueKind === 'internal-transfer'
     || (details.column === 'account' && details.revenueAmount !== undefined);
@@ -1139,7 +1139,7 @@ function NodeFacts({ details }: { details: UnifiedViewDetails }) {
         <div className="mt-2">
           <p className="text-[11px] text-mirai-text-muted">
             調達ポータルの落札実績です。ノードの金額は、この落札と照合できた RS の支出額の合計で、落札価格ではありません。
-            「一致」は法人番号・府省が同じで、RS の金額が落札価格の税込額（または 2〜3 件の合計）と一致したもの。
+            「一致」は法人番号・府省が同じで、RS の金額が落札価格の税込額（税込で落札したものは落札価格そのもの）と一致、または税込で 0.1% 以内のもの。
             「推定」は件名が似ていて RS の金額が税込の落札価格より小さいもの（複数年契約の当年度払い・分割払いなど）です。
           </p>
           <div className="mt-2 font-semibold text-mirai-text">照合した RS の契約</div>
@@ -1148,7 +1148,7 @@ function NodeFacts({ details }: { details: UnifiedViewDetails }) {
               <li key={i} className="border-l-2 pl-2" style={{ borderStyle: c.tier === 'exact' ? 'solid' : 'dashed' }}>
                 <div className="text-mirai-text">{c.overview || '（契約概要の記載なし）'}</div>
                 <div className="text-[11px] text-mirai-text-muted">
-                  {formatBudgetFromYen(c.amount)}・{c.tier === 'exact' ? '一致' : '推定'}・{c.recipientName}・予算事業ID {c.projectId}
+                  {formatBudgetFromYen(c.amount)}・{AWARD_RULE_LABELS[c.rule]}・{c.recipientName}・予算事業ID {c.projectId}
                 </div>
               </li>
             ))}
@@ -1205,13 +1205,16 @@ function UnifiedTooltip({ node, x, y, amountLabel, contract }: {
       {d?.award && (
         <div className="mt-1 text-xs text-mirai-text-subtle">
           落札価格 {formatBudgetFromYen(d.award.yen)}（税抜）・{d.award.date}・{d.award.method}
-          <div>{d.award.vendor}・{d.award.ministry}・{d.award.tier === 'exact' ? '金額が一致' : '推定（件名が似ている）'}</div>
+          <div>{d.award.vendor}・{d.award.ministry}・{AWARD_TIER_LABELS[d.award.tier]}</div>
         </div>
       )}
       {contract && contract.pids.length > 0 && <RecipientContractSummary className="mt-1.5 border-t border-border pt-1.5" year={contract.year} name={node.name} pids={contract.pids} />}
     </div>
   );
 }
+
+const AWARD_TIER_LABELS = { exact: '一致（金額で確かめた契約だけ）', estimated: '推定（件名が似ている契約だけ）', mixed: '一致と推定が混在' } as const;
+const AWARD_RULE_LABELS = { tax: '一致（税込額）', pretax: '一致（落札価格そのまま）', 'tax-near': '一致（税込で 0.1% 以内）', 'name-partial': '推定（件名が似ていて RS が小さい）' } as const;
 
 const INFERRED_LABELS = { note: '補足情報に書かれた項・目', 'amount+name': '金額と名前の一致', reviewed: '候補を確認した対応表' } as const;
 
@@ -1229,7 +1232,7 @@ function UnifiedLinkTooltip({ link, x, y, contractSheetYear }: { link: MOFLayout
       {accountTypes.length > 0 && <div className="text-xs text-mirai-text-subtle">会計区分：{accountTypes.map(type => ACCOUNT_TYPE_LABELS[type]).join(' → ')}</div>}
       <div className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(link.value)}</div>
       {link.inferred === 'procurement'
-        ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：法人番号・府省が同じで件名が似ており、RS の支出額が落札価格（税込）より小さい契約です（複数年契約の当年度払い・分割払いなど）。金額では同じ契約と確かめられていません。</div>
+        ? <div className="mt-1 text-xs text-stance-neutral">推定の対応を含む：法人番号・府省が同じで件名が似ており、RS の支出額が落札価格（税込）より小さい契約を含みます（複数年契約の当年度払い・分割払いなど）。その分は金額では同じ契約と確かめられていません。</div>
         : link.inferred
           ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：レビューシートの項・目が空欄のため、{INFERRED_LABELS[link.inferred]}で予算書の目に結びつけています。</div>
           : link.target.details?.column === 'award' && <div className="mt-1 text-xs text-mirai-text-subtle">落札と一致：法人番号・府省が同じで、RS の支出額が落札価格（税込）と一致する契約を含みます。</div>}

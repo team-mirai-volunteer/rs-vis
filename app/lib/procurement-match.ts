@@ -1,20 +1,22 @@
 /**
- * RS の契約 1 行と、調達ポータルの落札を照合する（Pure 層）。統合ビューの「落札」列が使う。
+ * RS の契約と、調達ポータルの落札を照合する（Pure 層）。統合ビューの「落札」列が使う。
  * 根拠: docs/tasks/20261208_1451_調達ポータルとRS支出先の一致率.md と、その後の取りこぼしの分類
  *（docs/tasks/20261209_0344_サンキー図の落札列.md）。
  *
  * 前提: 落札は RS の契約と「法人番号が同じ・親府省が同じ」ものだけを候補として渡す。
+ * 照合は、その組（法人 × 親府省）の契約と落札をまとめて割り当てる（matchContracts）。
+ * 1 件の落札には、税込の落札価格を超えて RS の金額を割り当てない（同じ額の別の契約が 1 件の落札に集まらないように）。
  *
- * 一致（exact）: 取り違えはまず起きない
+ * 一致（exact）: 取り違えはまず起きない。落札 1 件に RS の契約 1 行
  *   - 落札価格 × 1.1（円未満切り捨て）が RS の金額と 1 円単位で一致（落札は税抜、RS は税込とみられる）
- *   - 税込で 0.1% 以内（端数処理の差）
  *   - 落札価格がそのまま RS の金額と一致（税込で落札した契約）
- *   - 2〜3 件の落札の税込の合計が一致（RS が複数の契約を 1 行にまとめて記載）
- *   落札決定年度は執行年度とその前年度。
+ *   - 税込で 0.1% 以内（端数処理の差）。ただし差が 1,000 円を超えるものは件名も似ていること
+ *   落札決定年度は執行年度とその前年度。同じ額の候補が複数あれば、件名が似ている順・執行年度の順に割り当てる。
+ *   （「2〜3 件の落札の合計が一致」は件名の関係ない組み合わせばかり拾ったので入れない）
  * 推定（estimated）: 同じ契約である可能性が高いが確かめられない
  *   - 件名が似ていて（文字 2-gram の Dice 係数 0.6 以上）、RS の金額が税込の落札価格より小さい
  *     （複数年契約の当年度払い・分割払いとみられる）。落札決定年度は執行年度の 3 年前まで
- *   - ただし件名の頭の年度（令和７年度 など）が両方にあって違うものは別の契約とみなす
+ *   - ただし件名の頭の年度（令和７年度・R7年度・2025年度・令和6～8年度 など）が両方にあって重ならないものは別の契約とみなす
  *     （毎年同じ件名で調達する契約の、翌年度分の落札を拾わないため）
  *   件名が似ているだけで別の契約（定型の件名の番号違いなど）を拾うことがあるので、画面では一致と分けて出す。
  *   0.5〜0.6 は「消耗品の購入」と「消耗品（文房具等）の購入」のような別の契約が多かったので推定に入れない。
@@ -22,6 +24,10 @@
 import { withConsumptionTax } from '@/app/lib/procurement';
 
 export type ProcurementMatchTier = 'exact' | 'estimated';
+export type ProcurementMatchRule = 'tax' | 'pretax' | 'tax-near' | 'name-partial';
+
+/** 件名の頭の年度の幅（西暦の会計年度。単年度なら from = to） */
+export interface TitleYears { from: number; to: number }
 
 export interface MatchableAward {
   id: string;
@@ -31,8 +37,8 @@ export interface MatchableAward {
   yen: number;
   /** 案件名の文字 2-gram */
   grams: Set<string>;
-  /** 案件名の頭の年度（titleYear） */
-  titleYear?: number | null;
+  /** 案件名の頭の年度（titleYears） */
+  titleYears?: TitleYears | null;
 }
 
 export interface MatchableContract {
@@ -40,8 +46,8 @@ export interface MatchableContract {
   amount: number;
   /** 契約概要の文字 2-gram */
   grams: Set<string>;
-  /** 契約概要の頭の年度（titleYear） */
-  titleYear?: number | null;
+  /** 契約概要の頭の年度（titleYears） */
+  titleYears?: TitleYears | null;
 }
 
 export interface ProcurementMatchResult {
@@ -49,26 +55,36 @@ export interface ProcurementMatchResult {
   /** 一致した落札と、RS の金額のうちその落札に割り当てる額（合計は RS の金額） */
   awards: { id: string; amount: number }[];
   /** どの規則で一致したか（説明用） */
-  rule: 'tax' | 'tax-near' | 'pretax' | 'sum' | 'name-partial';
+  rule: ProcurementMatchRule;
 }
 
 export const NAME_SIMILARITY = 0.6;
 /** 税込で一致とみなす誤差（相対）。端数処理の差を吸収する */
 export const NEAR_TOLERANCE = 0.001;
+/** 0.1% 以内でも、件名を見ずに一致とする差の上限（円）。大きな契約で 0.1% は数百万円になる */
+export const NEAR_ABSOLUTE_YEN = 1000;
 /** 推定で見る落札決定年度の幅（執行年度から何年前まで） */
 export const ESTIMATED_YEARS_BACK = 3;
-const MAX_SUM_CANDIDATES = 40;
 
-const TITLE_YEAR = /^(令和|平成)?(\d+|元)年度(分)?/;
-/** NFKC・空白除去のうえ、調達ポータルの案件名の頭に付く番号（07-0049-0018 など）を除く */
-const cleanTitle = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').replace(/^\d{2}-\d{4}-\d{4}/, '');
+const ERA = '(令和|平成|R)?(\\d{1,2}|元)';
+/** 件名の頭の年度: 令和７年度 / R7年度 / 2025年度 / ７年度 / 令和6・7年度 / 令和6年度～令和8年度 */
+const TITLE_YEAR = new RegExp(`^(?:(20\\d{2})|${ERA}(?:年度)?(?:[・~〜\\-－](?:${ERA}))?)年度(分)?`);
+/** NFKC・空白除去のうえ、調達ポータルの案件名の頭に付く番号（07-0049-0018 など）と括弧を除く */
+const cleanTitle = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').replace(/^\d{2}-\d{4}-\d{4}/, '').replace(/^[「『（(【]/, '');
 
-/** 件名の頭の年度（令和７年度 → 2025）。無ければ null */
-export function titleYear(s: string): number | null {
+const toWestern = (era: string | undefined, n: string): number => {
+  const v = n === '元' ? 1 : Number(n);
+  return era === '平成' ? 1988 + v : 2018 + v; // 元号の無い「７年度」は令和とみなす
+};
+
+/** 件名の頭の年度の幅。無ければ null */
+export function titleYears(s: string): TitleYears | null {
   const m = cleanTitle(s).match(TITLE_YEAR);
-  if (!m || !m[1]) return null;
-  const n = m[2] === '元' ? 1 : Number(m[2]);
-  return m[1] === '令和' ? 2018 + n : 1988 + n;
+  if (!m) return null;
+  if (m[1]) return { from: Number(m[1]), to: Number(m[1]) };
+  const from = toWestern(m[2], m[3]!);
+  const to = m[5] ? toWestern(m[4] ?? m[2], m[5]) : from;
+  return { from: Math.min(from, to), to: Math.max(from, to) };
 }
 
 /** 件名の比較用: NFKC・空白・案件番号を除き、年度の前置き（令和６年度 など）も除いた文字 2-gram */
@@ -87,54 +103,68 @@ export function dice(a: Set<string>, b: Set<string>): number {
   return (2 * n) / (a.size + b.size);
 }
 
+const yearsDisjoint = (a?: TitleYears | null, b?: TitleYears | null) => !!a && !!b && (a.to < b.from || b.to < a.from);
+const RULE_ORDER: Record<ProcurementMatchRule, number> = { tax: 0, pretax: 1, 'tax-near': 2, 'name-partial': 3 };
+
 /**
- * RS の契約 1 行を、同じ法人・同じ親府省の落札と照合する。見つからなければ null。
- * 一致の規則を先に試し、どれにも当たらないときだけ推定を試す。
+ * 同じ法人・同じ親府省の RS の契約と落札をまとめて照合する。返り値は contracts と同じ並び（照合できなければ null）。
+ * 1. 一致: 候補の組を「規則 → 件名の似ている順 → 執行年度に近い順」に並べ、契約も落札も 1 回ずつ割り当てる
+ * 2. 推定: 一致しなかった契約について、件名の似ている順に、落札の残りの枠（税込の落札価格 − 割り当て済み）に収まるものを割り当てる
  */
-export function matchContract(contract: MatchableContract, candidates: readonly MatchableAward[], execYear: number): ProcurementMatchResult | null {
-  const amount = contract.amount;
-  if (!(amount > 0) || candidates.length === 0) return null;
-  const recent = candidates.filter(a => a.year === execYear || a.year === execYear - 1);
-  const taxed = recent.map(a => ({ a, tax: withConsumptionTax(a.yen) }));
+export function matchContracts(contracts: readonly MatchableContract[], candidates: readonly MatchableAward[], execYear: number): (ProcurementMatchResult | null)[] {
+  const result: (ProcurementMatchResult | null)[] = contracts.map(() => null);
+  if (candidates.length === 0) return result;
+  const taxOf = new Map(candidates.map(a => [a.id, withConsumptionTax(a.yen)]));
+  const allocated = new Map<string, number>();
 
-  const exact = taxed.find(t => t.tax === amount);
-  if (exact) return { tier: 'exact', rule: 'tax', awards: [{ id: exact.a.id, amount }] };
-  const pretax = recent.find(a => Math.round(a.yen) === amount);
-  if (pretax) return { tier: 'exact', rule: 'pretax', awards: [{ id: pretax.id, amount }] };
-  const near = taxed
-    .filter(t => Math.abs(t.tax - amount) <= amount * NEAR_TOLERANCE)
-    .sort((x, y) => Math.abs(x.tax - amount) - Math.abs(y.tax - amount))[0];
-  if (near) return { tier: 'exact', rule: 'tax-near', awards: [{ id: near.a.id, amount }] };
-
-  const sum = findSum(taxed.slice().sort((x, y) => x.tax - y.tax).slice(0, MAX_SUM_CANDIDATES), amount);
-  if (sum) return { tier: 'exact', rule: 'sum', awards: sum.map(t => ({ id: t.a.id, amount: t.tax })) };
-
-  // 推定: 件名が似ていて、RS の方が小さい（複数年契約の当年度払い・分割払い）。最も似ている落札を 1 件
-  let best: { a: MatchableAward; score: number } | null = null;
-  for (const a of candidates) {
-    if (a.year > execYear || a.year < execYear - ESTIMATED_YEARS_BACK) continue;
-    if (!(amount < withConsumptionTax(a.yen))) continue;
-    if (contract.titleYear && a.titleYear && contract.titleYear !== a.titleYear) continue;
-    const score = dice(contract.grams, a.grams);
-    if (score < NAME_SIMILARITY) continue;
-    if (!best || score > best.score || (score === best.score && a.year > best.a.year)) best = { a, score };
-  }
-  return best ? { tier: 'estimated', rule: 'name-partial', awards: [{ id: best.a.id, amount }] } : null;
-}
-
-/** 税込額の 2〜3 件の組み合わせで、合計がちょうど amount になるもの（小さい順に並んだ候補から） */
-function findSum<T extends { tax: number }>(sorted: readonly T[], amount: number): T[] | null {
-  for (let i = 0; i < sorted.length; i++) {
-    for (let j = i + 1; j < sorted.length; j++) {
-      const two = sorted[i]!.tax + sorted[j]!.tax;
-      if (two === amount) return [sorted[i]!, sorted[j]!];
-      if (two > amount) break;
-      for (let k = j + 1; k < sorted.length; k++) {
-        const three = two + sorted[k]!.tax;
-        if (three === amount) return [sorted[i]!, sorted[j]!, sorted[k]!];
-        if (three > amount) break;
+  type Pair = { ci: number; a: MatchableAward; rule: ProcurementMatchRule; score: number };
+  const exactPairs: Pair[] = [];
+  contracts.forEach((c, ci) => {
+    const amount = c.amount;
+    if (!(amount > 0)) return;
+    for (const a of candidates) {
+      if (a.year !== execYear && a.year !== execYear - 1) continue;
+      const tax = taxOf.get(a.id)!;
+      const score = dice(c.grams, a.grams);
+      if (tax === amount) exactPairs.push({ ci, a, rule: 'tax', score });
+      else if (Math.round(a.yen) === amount) exactPairs.push({ ci, a, rule: 'pretax', score });
+      else if (Math.abs(tax - amount) <= amount * NEAR_TOLERANCE && (Math.abs(tax - amount) <= NEAR_ABSOLUTE_YEN || score >= NAME_SIMILARITY)) {
+        exactPairs.push({ ci, a, rule: 'tax-near', score });
       }
     }
+  });
+  exactPairs.sort((x, y) => RULE_ORDER[x.rule] - RULE_ORDER[y.rule] || y.score - x.score || Math.abs(execYear - x.a.year) - Math.abs(execYear - y.a.year) || x.ci - y.ci);
+  for (const p of exactPairs) {
+    if (result[p.ci] || allocated.has(p.a.id)) continue;
+    const amount = contracts[p.ci]!.amount;
+    result[p.ci] = { tier: 'exact', rule: p.rule, awards: [{ id: p.a.id, amount }] };
+    allocated.set(p.a.id, Math.max(amount, taxOf.get(p.a.id)!)); // 一致した落札は使い切る
   }
-  return null;
+
+  const estPairs: Pair[] = [];
+  contracts.forEach((c, ci) => {
+    if (result[ci] || !(c.amount > 0)) return;
+    for (const a of candidates) {
+      if (a.year > execYear || a.year < execYear - ESTIMATED_YEARS_BACK) continue;
+      if (!(c.amount < taxOf.get(a.id)!)) continue;
+      if (yearsDisjoint(c.titleYears, a.titleYears)) continue;
+      const score = dice(c.grams, a.grams);
+      if (score >= NAME_SIMILARITY) estPairs.push({ ci, a, rule: 'name-partial', score });
+    }
+  });
+  estPairs.sort((x, y) => y.score - x.score || y.a.year - x.a.year || x.ci - y.ci);
+  for (const p of estPairs) {
+    if (result[p.ci]) continue;
+    const amount = contracts[p.ci]!.amount;
+    const used = allocated.get(p.a.id) ?? 0;
+    if (used + amount > taxOf.get(p.a.id)!) continue;
+    result[p.ci] = { tier: 'estimated', rule: 'name-partial', awards: [{ id: p.a.id, amount }] };
+    allocated.set(p.a.id, used + amount);
+  }
+  return result;
+}
+
+/** 契約 1 行だけを照合する（matchContracts の 1 行版） */
+export function matchContract(contract: MatchableContract, candidates: readonly MatchableAward[], execYear: number): ProcurementMatchResult | null {
+  return matchContracts([contract], candidates, execYear)[0] ?? null;
 }

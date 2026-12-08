@@ -19,7 +19,7 @@ import * as zlib from 'zlib';
 import { readShiftJISCSV, parseAmount } from '@/scripts/csv-reader';
 import { resolveRecipientKey, type RecipientResolution } from '@/app/lib/recipient-key';
 import { topMinistry } from '@/app/lib/procurement';
-import { bigrams, matchContract, titleYear, ESTIMATED_YEARS_BACK, type MatchableAward } from '@/app/lib/procurement-match';
+import { bigrams, matchContracts, titleYears, ESTIMATED_YEARS_BACK, type MatchableAward, type MatchableContract } from '@/app/lib/procurement-match';
 import type { ProcurementYearData } from '@/types/procurement';
 import type { ProcurementLinkAward, ProcurementLinkMatch, ProcurementLinksFile } from '@/types/procurement-links';
 import codeTables from './data/p-portal-code-tables.json';
@@ -66,7 +66,7 @@ function main() {
       const ministry = MINISTRY_NAME.get(r[4]) ?? r[4];
       awards.set(id, { id, caseNo: r[0], name: r[1], date: r[2], year: y, yen: r[3], ministry, method: METHOD_NAME.get(r[5]) ?? r[5], vendor, corporateNumber: cn });
       const key = `${cn}\t${topMinistry(ministry)}`;
-      (byCorpMinistry.get(key) ?? byCorpMinistry.set(key, []).get(key)!).push({ id, year: y, yen: r[3], grams: bigrams(r[1]), titleYear: titleYear(r[1]) });
+      (byCorpMinistry.get(key) ?? byCorpMinistry.set(key, []).get(key)!).push({ id, year: y, yen: r[3], grams: bigrams(r[1]), titleYears: titleYears(r[1]) });
     });
   }
   console.log(`  落札 ${awards.size.toLocaleString()} 件（${awardYears.join('・')}年度、法人番号あり）`);
@@ -84,8 +84,9 @@ function main() {
   }
 
   let contracts = 0, supplemented = 0, noCorp = 0;
-  const matches: ProcurementLinkMatch[] = [];
-  const used = new Set<string>();
+  // 法人 × 親府省ごとに契約を集め、まとめて照合する（1 件の落札に税込の落札価格を超えて割り当てないため）
+  type Row = MatchableContract & { pid: number; cn: string; name: string; overview: string };
+  const buckets = new Map<string, Row[]>();
   for (const row of readShiftJISCSV(path.join(DATA_DIR, `5-1_RS_${SHEET_YEAR}_支出先_支出情報.csv`))) {
     const pid = parseInt(row['予算事業ID'], 10);
     const name = (row['支出先名'] || '').trim();
@@ -98,13 +99,20 @@ function main() {
     const cn = resolveRecipientKey(name, raw, resolution);
     if (!/^\d{13}$/.test(cn)) { noCorp++; continue; }
     if (cn !== raw) supplemented++;
-    const candidates = byCorpMinistry.get(`${cn}\t${topMinistry(row['府省庁'] || '')}`);
-    if (!candidates) continue;
+    const key = `${cn}\t${topMinistry(row['府省庁'] || '')}`;
+    if (!byCorpMinistry.has(key)) continue;
     const overview = (row['契約概要'] || '').trim();
-    const m = matchContract({ amount, grams: bigrams(overview), titleYear: titleYear(overview) }, candidates, EXEC_YEAR);
-    if (!m) continue;
-    for (const a of m.awards) used.add(a.id);
-    matches.push({ projectId: pid, corporateNumber: cn, recipientName: name, overview, amount, tier: m.tier, rule: m.rule, awards: m.awards });
+    (buckets.get(key) ?? buckets.set(key, []).get(key)!).push({ pid, cn, name, overview, amount, grams: bigrams(overview), titleYears: titleYears(overview) });
+  }
+  const matches: ProcurementLinkMatch[] = [];
+  const used = new Set<string>();
+  for (const [key, rows] of buckets) {
+    matchContracts(rows, byCorpMinistry.get(key)!, EXEC_YEAR).forEach((m, i) => {
+      if (!m) return;
+      const r = rows[i]!;
+      for (const a of m.awards) used.add(a.id);
+      matches.push({ projectId: r.pid, corporateNumber: r.cn, recipientName: r.name, overview: r.overview, amount: r.amount, tier: m.tier, rule: m.rule, awards: m.awards });
+    });
   }
 
   const count = (tier: string) => matches.filter(m => m.tier === tier).length;
