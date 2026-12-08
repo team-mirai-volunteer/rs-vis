@@ -89,3 +89,19 @@ test('受け皿は並びの末尾、事業一覧とパンくず、表示名', ()
   assert.equal(policyDisplayName('ー'), '（施策の区分なし）');
   assert.equal(policyDisplayName('なし', true), '（いずれの施策にも属さない）');
 });
+
+test('AI ツールの整形: 検索は金額順・パンくず付き、詳細は配下の事業と他施策の件数', async () => {
+  const { shapeRsPolicySearch, shapeRsPolicyDetail, shapeProjectRsPolicies } = await import('../app/lib/ai/tool-shaping-policy');
+  const data = fixture();
+  const rows = buildPolicyTree(data, metrics);
+  const search = shapeRsPolicySearch(rows, '施策a', '');
+  assert.deepEqual(search.items.map(i => i.policyId), ['a1', 'a2']);
+  assert.equal(search.items[0].path, '府省A › １ 政策A1 › １－１ 施策a1');
+  assert.deepEqual(shapeRsPolicySearch(rows, '', '府省B').items.map(i => i.path), ['府省B › １ 政策B1', '府省B › １ 政策B1 › （施策の区分なし）']);
+  const row = rows.find(r => r.id === 'a1')!;
+  const detail = shapeRsPolicyDetail({ year: 2025, path: policyPath(data, 'a1').map(n => n.name), row, projects: projectsOfPolicy(data, 'a1', metrics)!, notes: [] });
+  assert.deepEqual(detail.projects.map(p => [p.pid, p.alsoInOtherPolicies ?? 0]), [['3', 1], ['2', 1], ['1', 0]]);
+  assert.deepEqual(shapeProjectRsPolicies([{ policyId: 'ax', path: ['府省A', '府省A いずれの政策・施策にも関連しないもの', 'なし'], url: null, unaffiliated: true }]),
+    ['府省A › 府省A いずれの政策・施策にも関連しないもの › （いずれの施策にも属さない）']);
+  assert.equal(shapeProjectRsPolicies(null), null);
+});

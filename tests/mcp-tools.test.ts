@@ -28,6 +28,8 @@ function stubExecutor(): { executor: ChatToolExecutor; calls: string[] } {
     getProjectRecipients: record('getProjectRecipients'),
     searchFunds: record('searchFunds'),
     getFund: record('getFund'),
+    searchRsPolicies: record('searchRsPolicies'),
+    getRsPolicy: record('getRsPolicy'),
     getVendor: record('getVendor'),
     getBudgetRequest: record('getBudgetRequest'),
     searchBudgetRequests: record('searchBudgetRequests'),
@@ -113,6 +115,24 @@ test('executeToolCall: 段階 C のツール（支出先・基金・事業者・
   ]);
   // MCP のカタログにも載る（submit_result 以外）
   for (const name of ['get_project_recipients', 'search_funds', 'get_fund', 'get_vendor', 'get_budget_request']) {
+    assert.ok(MCP_TOOLS.some(t => t.name === name), `${name} が MCP カタログに無い`);
+  }
+});
+
+test('executeToolCall: 政策体系のツールの引数検証と委譲先', async () => {
+  const { executor, calls } = stubExecutor();
+  assert.ok('error' in ((await executeToolCall('search_rs_policies', {}, executor, '2025')).payload as object), 'q も ministry も無ければエラー');
+  assert.ok('error' in ((await executeToolCall('get_rs_policy', { policyId: ' ' }, executor, '2025')).payload as object));
+  assert.equal(calls.length, 0);
+  await executeToolCall('search_rs_policies', { q: ' 子育て ' }, executor, '2025');
+  await executeToolCall('search_rs_policies', { ministry: '厚生労働省' }, executor, '2024');
+  await executeToolCall('get_rs_policy', { policyId: 'abc' }, executor, '2025');
+  assert.deepEqual(calls, [
+    'searchRsPolicies:["2025","子育て",""]',
+    'searchRsPolicies:["2024","","厚生労働省"]',
+    'getRsPolicy:["2025","abc"]',
+  ]);
+  for (const name of ['search_rs_policies', 'get_rs_policy']) {
     assert.ok(MCP_TOOLS.some(t => t.name === name), `${name} が MCP カタログに無い`);
   }
 });

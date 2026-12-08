@@ -39,6 +39,10 @@ import type { BudgetRequestProjectLinks } from '@/types/budget-request-links';
 import type { VendorRow } from '@/app/lib/vendors';
 import { BUDGET_REQUEST_FY, shapeBudgetRequest, shapeFund, shapeFundSearch, shapeProjectRecipients, shapeVendor, shapeVendorSearch } from '@/app/lib/ai/tool-shaping-extra';
 import { estimateTaxBurdenWith, searchTaxExpenditures, shapeBudgetRequestSearch } from '@/app/lib/ai/tool-shaping-secondary';
+import { shapeProjectRsPolicies, shapeRsPolicyDetail, shapeRsPolicySearch } from '@/app/lib/ai/tool-shaping-policy';
+import type { RsPoliciesResponse } from '@/app/api/rs-policies/route';
+import type { RsPolicyDetailResponse } from '@/app/api/rs-policies/[policyId]/route';
+import type { ProjectRsPolicy } from '@/types/rs-policies';
 import type { BudgetRequestRecord } from '@/types/budget-requests';
 import type { ConsumptionDataset, TaxParameters } from '@/types/tax-burden';
 
@@ -200,6 +204,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
             projectName?: string; ministry?: string; bureau?: string; category?: string | null;
             startYear?: number | null; endYear?: number | null; majorExpense?: string | null;
             implementationMethods?: string[] | null; purpose?: string; currentIssues?: string; overview?: string;
+            rsPolicies?: ProjectRsPolicy[] | null;
           }
         : null;
       if (!score && !detail) {
@@ -228,6 +233,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
         purpose: clampText(detail?.purpose),
         currentIssues: clampText(detail?.currentIssues),
         overview: clampText(detail?.overview),
+        rsPolicies: shapeProjectRsPolicies(detail?.rsPolicies),
       };
     },
 
@@ -330,6 +336,20 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       if ('fetchError' in r || r.status !== 200) return apiError(r, { error: '基金データがありません' });
       const fund = ((r.json as { funds?: Fund[] } | null)?.funds ?? []).find(f => f.key === key);
       return fund ? shapeFund(fund) : { error: `key=${key} の基金が見つかりません`, hint: 'search_funds で基金名からキーを特定してください' };
+    },
+
+    async searchRsPolicies(year, q, ministry) {
+      const r = await fetchApi(`/api/rs-policies?year=${year}`);
+      if ('fetchError' in r || r.status !== 200) return apiError(r);
+      return shapeRsPolicySearch((r.json as RsPoliciesResponse).rows, q, ministry);
+    },
+
+    async getRsPolicy(year, policyId) {
+      const r = await fetchApi(`/api/rs-policies/${encodeURIComponent(policyId)}?year=${year}`);
+      if ('fetchError' in r || r.status !== 200) {
+        return apiError(r, { error: `policyId=${policyId} の施策が見つかりません`, hint: 'search_rs_policies で施策名から policyId を特定してください' });
+      }
+      return shapeRsPolicyDetail(r.json as RsPolicyDetailResponse);
     },
 
     async getVendor(q, key) {

@@ -13,13 +13,7 @@ import type { ProjectRsPolicy, RsPoliciesData } from '@/types/rs-policies';
 export const RS_POLICY_YEARS = ['2024', '2025', '2026'] as const;
 export type RsPolicyYear = (typeof RS_POLICY_YEARS)[number];
 
-export const RS_POLICY_NOTES: readonly string[] = [
-  '政策体系（府省 > 政策 > 施策）は、各府省がレビューシートで事業ごとに選んだ分類です（RS 公開 API の policies_for_project）。府省の政策評価の結果（評定）ではありません',
-  '複数の施策に紐づく事業は、それぞれの施策に全額を数えています（按分していません）。施策ごとの金額を足し合わせないでください。政策・府省の段では同じ事業を重複して数えていません',
-  'sharedProjects / sharedExecution は、そのノードの外の施策にも紐づく事業の数と執行額です',
-  '他府省の施策に紐づく事業は、施策の側の府省に数えています',
-  'score は rs-vis の AI 評価（試行・非公式）の総合点を執行額で加重平均したものです。scoreCoverage は執行額のうち評価のある事業の割合です',
-];
+export { RS_POLICY_NOTES } from '@/app/lib/rs-policy';
 
 const cache = new Map<RsPolicyYear, RsPoliciesData>();
 

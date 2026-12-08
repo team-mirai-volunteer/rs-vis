@@ -148,13 +148,30 @@ export function projectsOfPolicy(data: RsPoliciesData, policyId: string, metrics
 
 const normalize = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 
-/** 政策・施策名のキーワード検索（正規化部分一致）。府省名で絞れる。府省そのものは返さない */
-export function searchPolicies(data: RsPoliciesData, rows: RsPolicyTreeRow[], query: string, ministry?: string): RsPolicyTreeRow[] {
+/** 集計結果の行から、府省 › 政策 › 施策 の名前を引く */
+export function rowPath(byId: Map<string, RsPolicyTreeRow>, id: string): RsPolicyTreeRow[] {
+  const out: RsPolicyTreeRow[] = [];
+  for (let r = byId.get(id); r; r = r.parentId ? byId.get(r.parentId) : undefined) out.unshift(r);
+  return out;
+}
+
+/** 政策・施策名のキーワード検索（正規化部分一致）。府省名で絞れる。府省そのものは返さない。集計結果の行だけで動く（ブラウザでも使う） */
+export function searchPolicies(rows: RsPolicyTreeRow[], query: string, ministry?: string): RsPolicyTreeRow[] {
+  const byId = new Map(rows.map(r => [r.id, r]));
   const q = normalize(query);
   const m = ministry ? normalize(ministry) : null;
   return rows.filter(r => r.level > 1 && (!q || normalize(r.name).includes(q))
-    && (!m || normalize(ministryOf(data, r.id)).includes(m)));
+    && (!m || normalize(rowPath(byId, r.id)[0]?.name ?? '').includes(m)));
 }
+
+/** API・AI ツールの応答に添える留意事項 */
+export const RS_POLICY_NOTES: readonly string[] = [
+  '政策体系（府省 > 政策 > 施策）は、各府省がレビューシートで事業ごとに選んだ分類です（RS 公開 API の policies_for_project）。府省の政策評価の結果（評定）ではありません',
+  '複数の施策に紐づく事業は、それぞれの施策に全額を数えています（按分していません）。施策ごとの金額を足し合わせないでください。政策・府省の段では同じ事業を重複して数えていません',
+  'sharedProjects / sharedExecution は、そのノードの外の施策にも紐づく事業の数と執行額です',
+  '他府省の施策に紐づく事業は、施策の側の府省に数えています',
+  'score は rs-vis の AI 評価（試行・非公式）の総合点を執行額（無ければ予算額）で加重平均したものです。scoreCoverage は重みのうち評価のある事業の割合です',
+];
 
 /**
  * 画面に出す名前。経済産業省は政策の下に施策を分けず、施策名に「ー」だけを入れている。

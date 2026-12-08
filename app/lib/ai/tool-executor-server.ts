@@ -21,6 +21,9 @@ import { loadHighlights } from '@/app/lib/api/highlights-loader';
 import type { ChatToolExecutor } from '@/app/lib/ai/chat-core';
 import { withContractMethods } from '@/app/lib/api/contract-methods-loader';
 import { loadFunds } from '@/app/lib/api/funds-loader';
+import { loadRsPolicies, loadRsPolicyMetrics, loadRsPolicyTree, projectRsPolicies } from '@/app/lib/api/rs-policies-loader';
+import { policyPath, projectsOfPolicy } from '@/app/lib/rs-policy';
+import { shapeProjectRsPolicies, shapeRsPolicyDetail, shapeRsPolicySearch } from '@/app/lib/ai/tool-shaping-policy';
 import { loadSankeyPolicyScores } from '@/app/lib/api/sankey-policy-scores';
 import type { SankeyPolicyScores } from '@/app/lib/sankey-query';
 import { loadVendors } from '@/app/lib/api/vendors-loader';
@@ -145,6 +148,7 @@ export const serverToolExecutor: ChatToolExecutor = {
       purpose: clampText(detail?.purpose),
       currentIssues: clampText(detail?.currentIssues),
       overview: clampText(detail?.overview),
+      rsPolicies: shapeProjectRsPolicies(projectRsPolicies(year, pid)),
     };
   },
 
@@ -228,6 +232,18 @@ export const serverToolExecutor: ChatToolExecutor = {
   getFund(key) {
     const fund = loadFunds()?.funds.find(f => f.key === key);
     return fund ? shapeFund(fund) : { error: `key=${key} の基金が見つかりません`, hint: 'search_funds で基金名からキーを特定してください' };
+  },
+
+  searchRsPolicies(year, q, ministry) {
+    return shapeRsPolicySearch(loadRsPolicyTree(year), q, ministry);
+  },
+
+  getRsPolicy(year, policyId) {
+    const data = loadRsPolicies(year);
+    const row = loadRsPolicyTree(year).find(r => r.id === policyId);
+    const projects = projectsOfPolicy(data, policyId, loadRsPolicyMetrics(year));
+    if (!row || !projects) return { error: `policyId=${policyId} の施策が見つかりません`, hint: 'search_rs_policies で施策名から policyId を特定してください' };
+    return shapeRsPolicyDetail({ year: Number(year), path: policyPath(data, policyId).map(n => n.name), row, projects, notes: [] });
   },
 
   getVendor(q, key) {
