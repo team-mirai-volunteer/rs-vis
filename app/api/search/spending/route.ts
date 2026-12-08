@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { loadSpendingSearchRows } from '@/app/lib/api/quality-recipients-loader';
 import { getQualityScore } from '@/app/lib/api/quality-scores-loader';
 import { searchSpending } from '@/app/lib/search/spending-search';
-import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { projectLinks, sankeyProjectViewLink } from '@/app/lib/api/links';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
     }
     const year = parseYear(url.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
     const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(url.searchParams.get('limit') ?? '', 10) || DEFAULT_LIMIT));
     const offset = Math.max(0, parseInt(url.searchParams.get('offset') ?? '', 10) || 0);

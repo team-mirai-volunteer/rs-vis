@@ -1,12 +1,13 @@
 import { loadQualityScores } from './quality-scores-loader';
+import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 
 /** Keep execution and unused ratios separate, without rounding before classification. */
 export function priorBudgetHistory(year: string) {
   const priorYear = String(Number(year) - 1);
   const priorExecutionRates: Record<string, number> = {};
   const priorUnusedRatios: Record<string, number> = {};
-  if (priorYear !== '2024' && priorYear !== '2025') return { priorYear: null, priorExecutionRates, priorUnusedRatios };
-  for (const row of loadQualityScores(priorYear).items) {
+  if (!(SUPPORTED_YEARS as readonly string[]).includes(priorYear)) return { priorYear: null, priorExecutionRates, priorUnusedRatios };
+  for (const row of loadQualityScores(priorYear as SupportedYear).items) {
     if (!(row.budgetAmount > 0 && row.execAmount != null && row.execAmount > 0)) continue;
     priorExecutionRates[row.pid] = row.execAmount / row.budgetAmount;
     if (row.carryoverToNext != null && Number.isFinite(row.carryoverToNext) && row.carryoverToNext >= 0)

@@ -56,7 +56,8 @@ export interface BudgetSummary {
   totalBudget: number;
   executedAmount: number;
   executionRate: number | null;
-  carryoverToNext: number;
+  /** 翌年度への繰越し。2026年版以降の 2-1 にはこの列が無く null */
+  carryoverToNext: number | null;
   nextYearRequest: number;
   accountSummaries: BudgetAccountSummary[];
 }

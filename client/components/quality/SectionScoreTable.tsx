@@ -140,7 +140,7 @@ export function SectionScoreTable({ year, onOpenProject }: { year: string; onOpe
   if (data.unavailable) {
     return (
       <div className="p-6 text-sm leading-relaxed text-mirai-text-subtle">
-        {fiscalYear(year)}年度は予算書の項と RS事業の紐づけ表がこの採点結果と対応していないため、項ごとの集計を出せません。2024 年度または 2026 年度（要求）を選んでください。
+        {fiscalYear(year)}年度は予算書の項と RS事業の紐づけ表がこの採点結果と対応していないため、項ごとの集計を出せません。別の年度を選んでください。
       </div>
     );
   }

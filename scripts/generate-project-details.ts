@@ -13,6 +13,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
+import { parseCSVRecords } from './csv-reader';
 import type { ProjectDetail, ProjectDetailsData, ImplementationMethod } from '@/types/project-details';
 
 // 年度: コマンドライン引数 or デフォルト 2024
@@ -21,54 +22,10 @@ const PROJECT_OVERVIEW_CSV = `data/year_${YEAR}/1-2_RS_${YEAR}_基本情報_事�
 const OUTPUT_JSON = `public/data/rs${YEAR}-project-details.json`;
 
 /**
- * CSV行を解析してフィールド配列に分割
- * ダブルクォート囲みのフィールドに対応
- */
-function parseCSVLine(line: string): string[] {
-  const fields: string[] = [];
-  let currentField = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    const nextChar = line[i + 1];
-
-    if (char === '"' && inQuotes && nextChar === '"') {
-      // エスケープされたダブルクォート
-      currentField += '"';
-      i++; // 次の文字をスキップ
-    } else if (char === '"') {
-      // クォートの開始/終了
-      inQuotes = !inQuotes;
-    } else if (char === ',' && !inQuotes) {
-      // フィールド区切り
-      fields.push(currentField.trim());
-      currentField = '';
-    } else {
-      currentField += char;
-    }
-  }
-
-  // 最後のフィールドを追加
-  fields.push(currentField.trim());
-
-  return fields;
-}
-
-/**
- * CSV文字列を行配列にパース
+ * CSV文字列を行配列にパース（セル内改行に対応。空行は除く）
  */
 function parseCSV(content: string): string[][] {
-  const lines = content.split(/\r?\n/);
-  const rows: string[][] = [];
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (trimmed === '') continue; // 空行をスキップ
-    rows.push(parseCSVLine(trimmed));
-  }
-
-  return rows;
+  return parseCSVRecords(content.replace(/^﻿/, '')).filter(r => !(r.length === 1 && r[0] === ''));
 }
 
 /**

@@ -9,7 +9,7 @@ import { buildPolicyTree, policyPath, type RsPolicyProjectMetric, type RsPolicyT
 import { qualitySourceYear, type QualityYear } from '@/app/lib/api/quality-year';
 import type { ProjectRsPolicy, RsPoliciesData } from '@/types/rs-policies';
 
-/** 配布データのある年度。2026 は暫定（事業パネル用）で、集計（品質スコア）は無い */
+/** 配布データのある年度（レビューシート年度） */
 export const RS_POLICY_YEARS = ['2024', '2025', '2026'] as const;
 export type RsPolicyYear = (typeof RS_POLICY_YEARS)[number];
 
@@ -28,8 +28,8 @@ export function loadRsPolicies(year: RsPolicyYear): RsPoliciesData {
 const metricsCache = new Map<QualityYear, Map<string, RsPolicyProjectMetric>>();
 
 /**
- * 事業ごとの予算額・執行額・AI 総合点。年度は /quality と同じ（2026 は 2025年版シートの採点で、
- * 予算額が 2026年度要求額・執行額なし）
+ * 事業ごとの予算額・執行額・AI 総合点。年度は /quality と同じ（要求ベースの仮想年度は最新シートの採点で、
+ * 予算額が翌年度要求額・執行額なし）
  */
 export function loadRsPolicyMetrics(year: QualityYear): Map<string, RsPolicyProjectMetric> {
   const hit = metricsCache.get(year);

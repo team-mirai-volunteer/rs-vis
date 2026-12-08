@@ -23,8 +23,8 @@ type ApiProject = { id: string; fiscal_year: number; project_number: string; nam
   policies_for_project?: Array<{ policy_id: string; policy_url: string | null }> };
 type ApiList = { count: number; results: ApiProject[] };
 
-/** 暫定（公式 CSV 公表前）の年度。fetch-rs-api / generate-rs-api と同じ扱い */
-const PROVISIONAL_YEARS = new Set([2026]);
+/** 暫定（公式 CSV 公表前）の年度。2026 年版は CSV 公表済みのため空 */
+const PROVISIONAL_YEARS = new Set<number>([]);
 const UNAFFILIATED_POLICY = /いずれの(政策・)?施策にも関連しない/;
 
 function readEnvelope<T>(file: string): Envelope<T> {

@@ -24,6 +24,7 @@ import { HIGHLIGHT_METRIC_NAMES } from '@/app/lib/highlights';
 import { QUALITY_SCORES_PID_LIMIT, type QueryExecution } from '@/app/lib/ai/tool-shaping';
 import { NAV_TARGETS, NAV_TARGET_KEYS, FISCAL_POLICIES, HOUSEHOLD_IDS, TAX_EXPENDITURE_YEARS, TAX_EXPENDITURE_VIEWS, findNavTarget, navTargetHref, type NavParams, type TaxExpenditureYear } from '@/app/lib/ai/nav-targets';
 import { parseTaxBurdenInput, type TaxBurdenInput } from '@/app/lib/ai/tool-shaping-secondary';
+import { SUPPORTED_YEARS } from '@/types/rs-year';
 
 // ── OpenAI 互換の LLM メッセージ・ツール型（OpenRouter の chat.completions と1対1） ──
 
@@ -133,7 +134,7 @@ export const isGiveUpMessage = (message: string): boolean => message === GIVE_UP
 const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
-    year: { type: 'string', enum: ['2024', '2025'], description: '対象年度。通常は現在表示中の年度を維持する' },
+    year: { type: 'string', enum: [...SUPPORTED_YEARS], description: '対象年度。通常は現在表示中の年度を維持する' },
     filter: {
       type: 'object',
       description: 'どの事業・支出先を残すか（条件は AND 結合）',
@@ -371,8 +372,8 @@ export const TOOLS: LlmToolDef[] = [
             ...SANKEY_QUERY_SCHEMA,
             description: 'フィルタ条件（filter中心）。省略時はフィルタなし全体を比較する',
           },
-          baseYear: { type: 'string', enum: ['2024', '2025'], description: '基準年度' },
-          compareYear: { type: 'string', enum: ['2024', '2025'], description: '比較対象年度（baseYear と異なる年度）' },
+          baseYear: { type: 'string', enum: [...SUPPORTED_YEARS], description: '基準年度' },
+          compareYear: { type: 'string', enum: [...SUPPORTED_YEARS], description: '比較対象年度（baseYear と異なる年度）' },
         },
         required: ['baseYear', 'compareYear'],
       },
@@ -901,9 +902,10 @@ export async function executeToolCall(
       return { payload: await executor.estimateTaxBurden(parsed.input) };
     }
     case 'compare_years': {
-      const baseYear = args.baseYear === '2024' || args.baseYear === '2025' ? args.baseYear : null;
-      const compareYear = args.compareYear === '2024' || args.compareYear === '2025' ? args.compareYear : null;
-      if (!baseYear || !compareYear) return { payload: { error: 'baseYear・compareYear には "2024" または "2025" を指定してください' } };
+      const isYear = (v: unknown): v is SupportedYear => (SUPPORTED_YEARS as readonly unknown[]).includes(v);
+      const baseYear = isYear(args.baseYear) ? args.baseYear : null;
+      const compareYear = isYear(args.compareYear) ? args.compareYear : null;
+      if (!baseYear || !compareYear) return { payload: { error: `baseYear・compareYear には ${SUPPORTED_YEARS.map(y => `"${y}"`).join('・')} のいずれかを指定してください` } };
       return { payload: await executor.compareYears(args.query as SankeyQuery | undefined, baseYear, compareYear) };
     }
     default:

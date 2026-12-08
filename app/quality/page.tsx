@@ -14,7 +14,7 @@ import { MultiSelectDropdown } from '@/components/filters/MultiSelectDropdown';
 import { cn } from '@/lib/utils';
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import type { QualityScoreItem, QualityScoresResponse } from '@/app/api/quality-scores/route';
-import type { QualityYear } from '@/app/lib/api/quality-year';
+import { isRequestYear as isRequestQualityYear, qualitySourceYear, QUALITY_YEAR_OPTIONS, type QualityYear } from '@/app/lib/api/quality-year';
 import type { ExecutionHistoryResponse } from '@/app/api/execution-history/route';
 import { ScoreDetailDialog } from '@/client/components/quality/ScoreDetailDialog';
 import { useQualityLocation } from '@/client/hooks/useQualityLocation';
@@ -161,9 +161,12 @@ const EMPTY_SCORE_FILTERS = (): Record<PolicyMetric, { min: string; max: string 
 
 export default function QualityPage() {
   const { year, setYear, mode, setMode, detailPid, openDetail, closeDetail, ready } = useQualityLocation();
-  /** 2026 は要求ベースの仮想年度（採点はシート 2025、予算額は翌年度要求額）。執行系 API はシート年度で叩く */
-  const sourceYear = year === '2026' ? '2025' : year;
-  const isRequestYear = year === '2026';
+  /** 要求ベースの仮想年度（採点は最新シート、予算額は翌年度要求額）。執行系 API はシート年度で叩く */
+  const sourceYear = qualitySourceYear(year);
+  const isRequestYear = isRequestQualityYear(year);
+  /** 要求年度の注記に出す「何年度の要求額か」「採点したのは何年度実績・何年版シートか」 */
+  const requestNote = `${fiscalYear(year)}年度要求額`;
+  const sourceNote = `${fiscalYearLabel(sourceYear)}・${rsSheetLabel(sourceYear)}`;
   const [loadedData, setData] = useState<{ year: QualityYear; value: QualityScoresResponse } | null>(null);
   const data = loadedData?.year === year ? loadedData.value : null;
   const [history, setHistory] = useState<ExecutionHistoryResponse | null>(null);
@@ -248,7 +251,7 @@ export default function QualityPage() {
     // 前年度の執行率を突き合わせる。前年度に実績が無い事業は null のままで「判定不能」扱い
     const rates = history?.priorExecutionRates;
     // marumie の QualityScoreItem.execAmount は生JSONの欠測に備えて number | null。
-    // 実データでは 2024・2025 とも null が0件で、policy-evaluation 側も execAmount > 0 で
+    // 実データでは 2024・2025・2026 とも null が0件で、policy-evaluation 側も execAmount > 0 で
     // 判定するため、0 に寄せても null のときと結果は変わらない（未評価扱いになる）。
     const items: PolicyQualityInput[] = data.items.map(i => ({
       ...i,
@@ -272,7 +275,8 @@ export default function QualityPage() {
   const deferredSearch = useDeferredValue(searchQuery);
   const searchIndex = useMemo(() => {
     if (!data) return null;
-    const normalize = (s: string) => s.replace(/（/g, '(').replace(/）/g, ')').toLowerCase();
+    // 全角英数・括弧（府省の入力で年版ごとに揺れる。例: 2026年版の「ＧＩＧＡ」）を NFKC で半角に揃える
+    const normalize = (s: string) => s.normalize('NFKC').toLowerCase();
     return new Map(data.items.map(i => [i.pid, `${normalize(i.name)}
 ${i.pid}
 ${normalize(i.bureau)}
@@ -307,7 +311,7 @@ ${normalize(i.division)}`]));
     }
 
     if (deferredSearch.trim() && searchIndex) {
-      const q = deferredSearch.trim().replace(/（/g, '(').replace(/）/g, ')').toLowerCase();
+      const q = deferredSearch.trim().normalize('NFKC').toLowerCase();
       items = items.filter(i => searchIndex.get(i.pid)?.includes(q));
     }
 
@@ -426,7 +430,7 @@ ${normalize(i.division)}`]));
   // ヘッダーは読み込み中・エラー時も出す（年度切替や他ページへの移動を止めないため）
   const header = (
     <AppHeader fiscalYear={fiscalYear(year)} current="/quality">
-      <QualityHelp sheetYear={Number(year)} />
+      <QualityHelp sheetYear={Number(sourceYear)} />
       {/* 表示単位: 事業 / 項（予算書の項ごとに配下事業の評価を金額加重平均） / 施策（府省の政策体系ごと。試作） */}
       <div role="group" aria-label="表示単位" className="flex overflow-hidden rounded-full border border-mirai-border bg-card shadow-xs">
         {([['project', '事業'], ['section', '項'], ['policy', '施策']] as const).map(([m, label]) => (
@@ -442,7 +446,7 @@ ${normalize(i.division)}`]));
           </Button>
         ))}
       </div>
-      <YearSelect labelForYear={fiscalYearLabel} value={year} onChange={y => setYear(y as QualityYear)} years={[2026, 2025, 2024]} />
+      <YearSelect labelForYear={fiscalYearLabel} value={year} onChange={y => setYear(y as QualityYear)} years={QUALITY_YEAR_OPTIONS} />
       {/* 事業表示では sm 未満のヒストグラム・絞り込み列をここから開く */}
       {mode === 'project' && <Button
         variant="outline"
@@ -503,7 +507,7 @@ ${normalize(i.division)}`]));
               <summary className="cursor-pointer">集計方法</summary>
               <p className="mt-1 max-w-3xl leading-relaxed">
                 配下の RS事業の評価を RS 2-2 の{isRequestYear ? '要求額' : '計上額'}で加重平均しています。項名から評価内訳・推奨の分布・配下事業を確認できます。
-                {isRequestYear && '2026年度要求額ベースです（AI評価の対象は2024年度実績・2025年版レビューシート）。'}
+                {isRequestYear && `${requestNote}ベースです（AI評価の対象は${sourceNote}）。`}
               </p>
             </details>
           </div>
@@ -521,7 +525,7 @@ ${normalize(i.division)}`]));
                 <li>複数の施策に属する事業は、それぞれの施策に全額を数えています（按分していません）。施策ごとの金額は足し合わせられません。政策・府省の段では同じ事業を重複して数えていません。</li>
                 <li>他府省の施策に属する事業は、施策の側の府省に数えています。</li>
                 <li>AI総合点は rs-vis の AI 評価（独自基準・試行）を{isRequestYear ? '要求額' : '執行額'}で加重平均したものです。</li>
-                {isRequestYear && <li>2026年度要求額ベースです（施策の紐づけと AI 評価は2025年版レビューシート）。</li>}
+                {isRequestYear && <li>{requestNote}ベースです（施策の紐づけと AI 評価は{rsSheetLabel(sourceYear)}）。</li>}
               </ul>
             </details>
           </div>
@@ -535,7 +539,7 @@ ${normalize(i.division)}`]));
           <div className="mb-1">
             <h1 className="min-w-0 text-lg font-bold text-mirai-text">
               事業別 AI評価（独自基準・試行）・執行透明性スコア
-              {isRequestYear && <span className="ml-2 align-middle text-xs font-medium text-mirai-text-muted">金額は2026年度要求額（執行額なし）。AI評価の対象は2024年度実績（2025年版レビューシート）</span>}
+              {isRequestYear && <span className="ml-2 align-middle text-xs font-medium text-mirai-text-muted">金額は{requestNote}（執行額なし）。AI評価の対象は{sourceNote}</span>}
             </h1>
             <p className="mt-0.5 text-xs leading-relaxed text-mirai-text-muted">{!isRequestYear && `AI評価の対象：${fiscalYearLabel(year)}（${rsSheetLabel(year)}）。`}{AI_EVALUATION_NATURE}評価基準と判定方法はヘッダーの「説明」にあります。</p>
           </div>

@@ -12,7 +12,7 @@ import { AI_EVALUATION_NATURE, AI_EVALUATION_TITLE, AXIS_META } from '@/client/c
 import { fiscalYearLabel, rsSheetLabel } from '@/app/lib/rs-fiscal-year';
 
 /** プロンプトを書き出してあるシート年度。無い年度は最新の版を案内する */
-const PROMPT_YEARS = [2025, 2024];
+const PROMPT_YEARS = [2026, 2025, 2024];
 
 export function PromptText({ sheetYear }: { sheetYear: number }) {
   const year = PROMPT_YEARS.includes(sheetYear) ? sheetYear : PROMPT_YEARS[0];

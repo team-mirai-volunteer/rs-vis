@@ -82,7 +82,7 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default' }: { pid
 
   if (error) return <div className="py-3 text-xs" role="alert">予算の推移を取得できませんでした。<Button variant="link" className="ml-2 text-xs font-medium text-primary-accent" onClick={() => setAttempt(value => value + 1)}>再試行する</Button></div>;
   if (!data) return <p role="status" className="py-3 text-xs text-mirai-text-muted">予算の推移を読み込み中…</p>;
-  if (data.points.length === 0) return <p className="py-3 text-xs text-mirai-text-muted">2025年版レビューシートにこの事業の予算推移の記載はありません。</p>;
+  if (data.points.length === 0) return <p className="py-3 text-xs text-mirai-text-muted">{data.sheetYear}年版レビューシートにこの事業の予算推移の記載はありません。</p>;
 
   const firstYear = data.points[0].fiscalYear;
   const dataLastYear = data.points[data.points.length - 1].fiscalYear;

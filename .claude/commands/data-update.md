@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(npm run generate-sankey-svg:*), Bash(npm run generate-sankey-svg-2025:*), Bash(npm run generate-subcontracts:*), Bash(npm run generate-subcontracts-2025:*), Bash(npm run generate-mof-data:*), Bash(npm run generate-project-details:*), Bash(npm run score-quality:*), Bash(npm run score-quality-2025:*), Bash(npm run compress-data:*), Bash(ls:*), Bash(git:*)
+allowed-tools: Bash(npm run generate-sankey-svg:*), Bash(npm run generate-sankey-svg-2025:*), Bash(npm run generate-subcontracts:*), Bash(npm run generate-subcontracts-2025:*), Bash(npm run generate-mof-data:*), Bash(npm run generate-project-details:*), Bash(npm run score-quality:*), Bash(npm run score-quality-2025:*), Bash(npm run generate-sankey-svg-2026:*), Bash(npm run generate-subcontracts-2026:*), Bash(npm run score-quality-2026:*), Bash(npm run compress-data:*), Bash(ls:*), Bash(git:*)
 description: RS SystemのCSVデータを更新してJSON生成・圧縮・Gitに反映する
 ---
 
@@ -27,13 +27,15 @@ RS System（rssystem.go.jp）のデータを更新する手順を実行する。
 2. **/sankey-svg 用**
    ```bash
    npm run generate-sankey-svg         # 2024年度
-   npm run generate-sankey-svg-2025    # 2025年度
+   npm run generate-sankey-svg-2025    # 2025年版シート
+   npm run generate-sankey-svg-2026    # 2026年版シート
    ```
 
 3. **/subcontracts 用**
    ```bash
    npm run generate-subcontracts       # 2024年度
-   npm run generate-subcontracts-2025  # 2025年度
+   npm run generate-subcontracts-2025  # 2025年版シート
+   npm run generate-subcontracts-2026  # 2026年版シート
    ```
 
 4. **/mof-budget-overview 用**
@@ -48,14 +50,21 @@ RS System（rssystem.go.jp）のデータを更新する手順を実行する。
 
    成果目標・実績（/api/project-indicators 用。`rs{YEAR}-project-indicators.json` を同時出力）
    ```bash
-   python3 scripts/generate-project-outcomes.py --year 2025
+   python3 scripts/generate-project-outcomes.py --year 2026
    ```
 
 6. **/quality 用**
    ```bash
    npm run score-quality               # 2024年度
-   npm run score-quality-2025          # 2025年度
+   npm run score-quality-2025          # 2025年版シート
+   npm run score-quality-2026          # 2026年版シート（AI採点は score-quality-ai-2026、要 OpenRouter キー）
    ```
+
+   **新しい版のシートを足すとき**は、上の生成に加えて次も更新する（2026年版の取り込み 2026-12-09 で必要だったもの）:
+   - `app/lib/rs-fiscal-year.ts` の `LATEST_SHEET_YEAR`・`RS_SHEET_YEARS`・`REQUEST_FISCAL_YEARS`、`types/rs-year.ts` の `SUPPORTED_YEARS`、`app/lib/api/quality-year.ts`
+   - `generate-project-budget-history --year {版}`（要求額は前年度の行の翌年度要求額から引く）、`generate-mof-rs-kou-moku-linkage`・`generate-unified-budget-graph` の `--sheet`、`generate-budget-request-links --sheet`
+   - `scripts/decompress-data.sh` と `compress-data` の対象、`contract-methods`・`others-counts`・`generate-vendors`
+   - CSV の列構成の変化は `scripts/extract-rs-csv.py` の展開時に吸収する（2026年版: セル内改行、2-1 の合計列が会計ごとに重複、5-1 のブロック・支出先・契約が1行に統合）
 
 7. **ファイルサイズ確認**: 生成された JSON の極端な小ささ（数百KB以下等）がないかユーザーに報告する。
 
@@ -68,8 +77,8 @@ RS System（rssystem.go.jp）のデータを更新する手順を実行する。
 11. **コミット・プッシュ**（ユーザーが OK した場合のみ）:
     ```bash
     git add public/data/*.gz
-    git commit -m "chore: RS System 2024/2025データを更新"
-    git push origin main
+    git commit -m "chore: RS System データを更新"
+    git push origin dev   # main への push は本番デプロイになるので dev に積む
     ```
 
 ## 注意事項

@@ -1,5 +1,5 @@
 /**
- * 支出先の契約方式を3つのシート年度（RS公開API 2024・2025・2026）で並べる（Pure 層）。
+ * 支出先の契約方式を3つのシート年度（2024・2025・2026年版レビューシート）で並べる（Pure 層）。
  *
  * 支出先インデックスはシート年度ごとに別物なので、年度をまたぐ突き合わせは法人番号で行う
  * （番号が無い相手だけ表記ゆれ（aliases）の名前で拾う）。事業ID（pid）は継続事業なら年度をまたいで同じ。
@@ -13,11 +13,8 @@ import { normalizeRecipientName } from '@/app/lib/recipient-key';
 export const HISTORY_SHEET_YEARS = ['2024', '2025', '2026'] as const;
 export type HistorySheetYear = (typeof HISTORY_SHEET_YEARS)[number];
 
-/**
- * 実績年度の表示。RS公開APIのシート2026は2025年度の執行（公開途中のため暫定）。
- * （他画面の「2026年度（要求）」= シート2025の要求額とは別物なので rs-fiscal-year の fiscalYearLabel は使わない）
- */
-export const historyYearLabel = (sheetYear: string) => `${Number(sheetYear) - 1}年度${sheetYear === '2026' ? '（暫定）' : ''}`;
+/** 実績年度の表示（シート年度 − 1）。契約の年度なので「実績」は付けない */
+export const historyYearLabel = (sheetYear: string) => `${Number(sheetYear) - 1}年度`;
 
 /** 「随意契約が続いている」と数える区分。少額随契は入札を省くのが通常なので除く */
 const NEGOTIATED: ReadonlySet<ContractCategory> = new Set(['negotiated-sole', 'negotiated-competitive']);

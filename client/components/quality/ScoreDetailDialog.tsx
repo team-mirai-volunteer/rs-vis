@@ -14,7 +14,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, X } from 'lucide-react';
-import { fiscalYearLabel, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, rsSheetLabel, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { unifiedProjectUrl } from '@/app/lib/unified-budget/links';
 import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
 import type { PolicyEvaluation } from '@/app/lib/policy-evaluation';
@@ -115,7 +115,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
             execution: item.execAmount,
           }}
         />
-      ) : <p className="m-0 text-xs lg:text-sm text-mirai-text-muted">{year}年度は予算要求の表示です。この年度の意見投稿・一覧はまだ対応していません。</p>}
+      ) : <p className="m-0 text-xs lg:text-sm text-mirai-text-muted">{fiscalYear(year)}年度は予算要求の表示です。この年度の意見投稿・一覧はまだ対応していません。</p>}
     </div>
   );
 
@@ -181,7 +181,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
         <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
           {!recipientsAvailable && (
             <p className="m-0 border-b border-border bg-mirai-surface px-6 py-3 text-xs lg:text-sm text-mirai-text-muted">
-              {year}年度は予算要求の表示です。以下の事業概要・評価は{sourceYear}年度RSシートを参照しています。{year}年度の支出先・執行実績は未収録です。
+              {fiscalYear(year)}年度は予算要求の表示です。以下の事業概要・評価は{rsSheetLabel(sourceYear)}（{fiscalYearLabel(sourceYear)}）を参照しています。{fiscalYear(year)}年度の支出先・執行実績は未収録です。
             </p>
           )}
           {!desktop && <DetailNav nav={nav} variant="bar" />}

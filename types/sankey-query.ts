@@ -1,3 +1,4 @@
+import type { SupportedYear } from './rs-year';
 /**
  * SankeyQuery — /sankey-svg のフィルタ・表示状態を表す構造化クエリ。
  *
@@ -114,14 +115,14 @@ export interface SankeyQueryView {
 }
 
 export interface SankeyQuery {
-  year?: '2024' | '2025';
+  year?: SupportedYear;
   filter?: SankeyQueryFilter;
   view?: SankeyQueryView;
 }
 
 /** resolveSankeyQuery による既定値補完・クランプ後の確定形 */
 export interface ResolvedSankeyQuery {
-  year: '2024' | '2025';
+  year: SupportedYear;
   filter: {
     projectName: SankeyNameFilter | null;
     recipientName: SankeyNameFilter | null;

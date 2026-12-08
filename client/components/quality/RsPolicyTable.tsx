@@ -22,7 +22,7 @@ const normalize = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLower
 
 export function RsPolicyTable({ year, isRequestYear, onOpenProject }: {
   year: string;
-  /** 2026（要求額ベース）: 予算額は要求額、執行額は無い */
+  /** 要求ベースの仮想年度: 予算額は要求額、執行額は無い */
   isRequestYear: boolean;
   onOpenProject: (pid: string) => void;
 }) {

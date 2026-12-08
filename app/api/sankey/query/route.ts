@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { sankeySvgSearchToUnified } from '@/app/lib/unified-budget/links';
 import { notFound } from 'next/navigation';
 import { loadSankeyGraph } from '@/app/lib/api/sankey-graph-loader';
-import { parseYear, buildMetadata, serverErrorResponse, SUPPORTED_YEARS } from '@/app/lib/api/api-notes';
+import { parseYear, buildMetadata, serverErrorResponse, SUPPORTED_YEARS, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { apiDocsLink } from '@/app/lib/api/links';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 import {
@@ -97,7 +97,7 @@ export async function GET(req: Request) {
     if (input.year == null) {
       const year = parseYear(url.searchParams.get('year'));
       if (year === null) {
-        return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+        return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
       }
       input.year = year;
     }

@@ -79,7 +79,7 @@ test('mobile quality shows the evaluation and opens details without horizontal s
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page).toHaveURL(/detail=1503/);
   await page.keyboard.press('Escape');
-  await page.getByLabel('年度', { exact: true }).selectOption('2026');
+  await page.getByLabel('年度', { exact: true }).selectOption('r2026');
   await expect(list).toContainText('予算額（要求）');
   await expect(list).toContainText('未収録');
 });

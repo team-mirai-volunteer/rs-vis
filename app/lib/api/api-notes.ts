@@ -9,6 +9,9 @@ export { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 
 export const DEFAULT_YEAR: SupportedYear = '2024';
 
+/** 対象外の year への 400 応答の文言 */
+export const YEAR_ERROR = `対応していない年度です（${SUPPORTED_YEARS.join(' | ')}）`;
+
 /** year パラメータの検証。未指定はデフォルト、対象外は null を返す（呼び出し側で400にする） */
 export function parseYear(value: string | null): SupportedYear | null {
   if (value == null || value === '') return DEFAULT_YEAR;

@@ -16,10 +16,11 @@ test('selected project survives year changes, including cached years and years w
   await page.setViewportSize({ width: 1440, height: 1000 });
   const errors = await openPage(page, 'year=2024&b=initial&cols=mi,pr,ps,re&sel=project-spending-20464');
   await expect(page.locator('[data-selected="true"]')).toContainText('芸術家等の尊厳');
-  for (const year of ['2025', '2024', '2025', '2024']) {
+  // 2025 は支出側の事業のまま。支出先の無い 2026 で予算側の事業へ移り、以後はそのまま
+  for (const [year, kind] of [['2025', 'spending'], ['2026', 'budget'], ['2025', 'budget'], ['2024', 'budget']]) {
     await page.getByLabel('年度', { exact: true }).selectOption(year);
     await expect(page).toHaveURL(new RegExp(`year=${year}`), { timeout: RENDER_TIMEOUT });
-    await expect(page).toHaveURL(/sel=project-budget-20464/);
+    await expect(page).toHaveURL(new RegExp(`sel=project-${kind}-20464`));
     const selected = page.locator('[data-selected="true"]');
     await expect(selected).toContainText('芸術家等の尊厳');
     const panel = page.getByTestId('unified-side-panel');

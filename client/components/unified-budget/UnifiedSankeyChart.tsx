@@ -35,14 +35,12 @@ import { externalCorporateLinks } from '@/app/lib/api/links';
 import { UnifiedProjectSections, useProjectDetail } from './UnifiedProjectSections';
 import { UnifiedRecipientProfile } from './UnifiedRecipientProfile';
 import { yearsRunning } from '@/client/components/ProjectDescription';
-import { NoRecipientsNote, UnifiedProjectBlocks, UnifiedBlockRecipients, useProjectBlocks, useProvisionalProject } from './UnifiedProjectBlocks';
-import { rsApiContractLines, rsApiToProjectDetail, rsApiToSubcontractGraph } from '@/app/lib/unified-budget/rs-api-panel-adapter';
+import { NoRecipientsNote, UnifiedProjectBlocks, UnifiedBlockRecipients, useProjectBlocks } from './UnifiedProjectBlocks';
 import { RecipientContractSummary } from '@/client/components/RecipientContractSummary';
 import { RecipientHoverLayer, type RecipientHover, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 import { recipientContractsInProject } from '@/app/lib/recipient-contracts';
 import { isOthersRowName, othersLabel, othersTitle, sumOthersCounts } from '@/app/lib/others-count';
 import type { BlockNode } from '@/types/subcontract';
-import { usePolicySummary } from './policy-summary-cache';
 import { BudgetExecutionSection } from '@/client/components/BudgetExecutionSection';
 import { UnifiedAggregateEvaluation } from './UnifiedAggregateEvaluation';
 import { FactRow } from './FactRow';
@@ -97,7 +95,6 @@ export function UnifiedSankeyChart({
   searchPopover,
   searchTrailing,
   sidePanelTopOffset,
-  provisional = false,
 }: {
   nodes: UnifiedViewNode[];
   links: SankeyLink[];
@@ -137,7 +134,6 @@ export function UnifiedSankeyChart({
   hasSpending?: boolean;
   /** 政策評価スコアの取得状況（絞り込み欄の補足表示用） */
   scoreStatus?: UnifiedScoreStatus;
-  provisional?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 1900, height: 900 });
@@ -326,22 +322,12 @@ export function UnifiedSankeyChart({
     (selectedDetails.column === 'program' || selectedDetails.column === 'program-spending') &&
     (!selectedDetails.kind || selectedDetails.kind === 'rs') &&
     !selectedDetails.aggregated && selectedDetails.projectId !== undefined;
-  const sheetBlocks = useProjectBlocks(isIndividualProject && hasSpending && !provisional ? selectedDetails?.projectId : undefined, rsSheetYear);
-  /** 暫定（RS 公開 API）の当年度データ。ブロック・支出先タブと、前年度に無い新規事業の事業概要に使う */
-  const provisionalProject = useProvisionalProject(provisional && isIndividualProject ? selectedDetails?.projectId : undefined);
-  const provisionalBlocks = useMemo(
-    () => (provisionalProject === undefined ? undefined : provisionalProject ? rsApiToSubcontractGraph(provisionalProject) : null),
-    [provisionalProject]
-  );
-  const projectBlocks = provisional ? provisionalBlocks : sheetBlocks;
-  const budgetSummary = selectedDetails?.budgetSummary ?? sheetBlocks?.budgetSummary;
-  const budgetBreakdown = selectedDetails?.budgetBreakdown ?? sheetBlocks?.budgetBreakdown ?? [];
-  const hasBudgetTab = isIndividualProject && !provisional;
-  /**
-   * 支出先ツールチップの「何に支払ったか」を引く RS シート年度。要求年度（仮の 2026）の支出先は 2025 年版シートのもの。
-   * 暫定（RS 公開 API）は再委託構造データが無いので出さない
-   */
-  const contractSheetYear = provisional ? null : rsSheetYear === 2026 ? 2025 : rsSheetYear;
+  const projectBlocks = useProjectBlocks(isIndividualProject && hasSpending ? selectedDetails?.projectId : undefined, rsSheetYear);
+  const budgetSummary = selectedDetails?.budgetSummary ?? projectBlocks?.budgetSummary;
+  const budgetBreakdown = selectedDetails?.budgetBreakdown ?? projectBlocks?.budgetBreakdown ?? [];
+  const hasBudgetTab = isIndividualProject;
+  /** 支出先ツールチップの「何に支払ったか」を引く RS シート年度 */
+  const contractSheetYear: number | null = rsSheetYear;
   /**
    * 支出先ノードへ流れ込む個別 RS 事業の事業ID（金額の大きい順・重複なし）。図の帯は TopN 外の事業を「その他」に
    * まとめるため、絞り込み前のつながり（browseLinks）から集める
@@ -363,18 +349,16 @@ export function UnifiedSankeyChart({
   // カードの座標はカード側が持つ。ここで state にすると、行の上でマウスが動くたびに図とパネル全体を描き直す
   const panelHoverCard = useRef<RecipientHoverHandle>(null);
   const recipientHoverFor = useCallback((item: UnifiedViewNode, x: number, y: number): RecipientHover => {
-    // 個別事業を選んでいるときは、その事業の中の契約だけ。読み込み済みの再委託構造（暫定は RS 公開 API 由来）から手元で引く
-    // 年度があれば API から引く（同じ再委託構造に加えて契約方式も返る）。暫定は API に無いので手元の構造を使う
+    // 個別事業を選んでいるときは、その事業の中の契約だけ（API から引く。再委託構造に加えて契約方式も返る）
     if (isIndividualProject && selectedDetails?.projectId !== undefined && projectBlocks) {
       if (contractSheetYear !== null) return { x, y, name: item.name, amount: item.value, year: contractSheetYear, pids: [selectedDetails.projectId] };
       const own = recipientContractsInProject(projectBlocks, item.name);
-      return { x, y, name: item.name, amount: item.value, contracts: own?.contracts ?? [], lines: provisionalProject ? rsApiContractLines(provisionalProject, item.name) : undefined,
-        year: contractSheetYear, pids: [selectedDetails.projectId] };
+      return { x, y, name: item.name, amount: item.value, contracts: own?.contracts ?? [], year: contractSheetYear, pids: [selectedDetails.projectId] };
     }
     // 所管・項などを選んでいるときは、その選択に連なる事業（パネルの事業タブに出るもの）からの契約だけにする
     const inSelection = selectionProjectIds.size > 0 ? contractPidsOf(item.id).filter(pid => selectionProjectIds.has(pid)) : contractPidsOf(item.id);
     return { x, y, name: item.name, amount: item.value, year: contractSheetYear, pids: inSelection };
-  }, [isIndividualProject, selectedDetails?.projectId, projectBlocks, provisionalProject, contractSheetYear, contractPidsOf, selectionProjectIds]);
+  }, [isIndividualProject, selectedDetails?.projectId, projectBlocks, contractSheetYear, contractPidsOf, selectionProjectIds]);
   /**
    * 支出先を選んでいるときの「事業」「事業(支出)」タブの行ホバー。その事業がこの支出先に払った額と契約を出す。
    * 金額は事業全体ではなく、この支出先へのつながり（絞り込み前の browseLinks）の合計
@@ -388,29 +372,16 @@ export function UnifiedSankeyChart({
       .reduce((sum, l) => sum + l.value, 0);
     return { x, y, name: selectedRecipient.name, title: item.name, subtitle: `→ ${selectedRecipient.name}`, amount: paid > 0 ? paid : Number.NaN, year: contractSheetYear, pids: [pid] };
   }, [selectedRecipient, browseLinks, browseNodeById, contractSheetYear]);
-  /**
-   * 暫定（RS 公開 API）の前年度シート。RS シート年度 N は年度 N−1 の執行を評価したものなので、暫定の予算年度 N から見た前年度にあたる
-   * （rsSheetYear は要求年度用の仮の 2026 になりうるため使わない）。事業が前年度にあるかは政策評価サマリの事業IDで判定する
-   */
-  const priorSheetYear = budgetYear;
-  const priorSheetPolicy = usePolicySummary(provisional && isIndividualProject ? priorSheetYear : null);
-  /**
-   * 見出しの継続年数。下の事業概要と同じシート年度・同じデータで数える（暫定は、前年度シートにある事業はその事業概要、
-   * 無い新規事業は RS 公開 API の事業概要）
-   */
-  const inPriorSheet = provisional && selectedDetails?.projectId !== undefined && !!priorSheetPolicy?.items[String(selectedDetails.projectId)];
-  const detailSheetYear = provisional ? (inPriorSheet ? priorSheetYear : null) : rsSheetYear;
-  const headerDetail = useProjectDetail(isIndividualProject ? selectedDetails?.projectId : undefined, detailSheetYear);
-  const headerYears = provisional && !inPriorSheet
-    ? yearsRunning(provisionalProject ? rsApiToProjectDetail(provisionalProject).startYear : null, rsSheetYear)
-    : yearsRunning(headerDetail?.startYear ?? null, detailSheetYear ?? undefined);
+  /** 見出しの継続年数。下の事業概要と同じシート年度・同じデータで数える */
+  const headerDetail = useProjectDetail(isIndividualProject ? selectedDetails?.projectId : undefined, rsSheetYear);
+  const headerYears = yearsRunning(headerDetail?.startYear ?? null, rsSheetYear);
   /**
    * パネル上段（事実表・評価・事業の詳細群・集約の内訳）に出すものがあるか。支出先などは何も無いので、
    * 空の枠（余白と罫線だけの帯）を描かない
    */
   const hasOverview = !!selectedDetails && (
     !nodeFactsEmpty(selectedDetails)
-    || (!provisional && ['account', 'ministry', 'organization', 'section', 'koumoku'].includes(selectedDetails.column) && downstreamPrograms.length > 0)
+    || (['account', 'ministry', 'organization', 'section', 'koumoku'].includes(selectedDetails.column) && downstreamPrograms.length > 0)
     || (isIndividualProject && selectedDetails.projectId !== undefined)
     || !!selectedDetails.aggregated
     || !!selectedDetails.aggregatedTop?.length
@@ -465,7 +436,7 @@ export function UnifiedSankeyChart({
       } : {})}>
       <Button variant="ghost" onClick={() => { panelHoverCard.current?.hide(); onSelect(item.id); }} className="flex h-auto min-w-0 flex-1 items-baseline justify-between gap-3 rounded-md px-1 py-0 text-left font-normal hover:bg-mirai-surface">
         <span className="truncate text-xs text-mirai-text-secondary">{others?.label ?? item.name}</span>
-        <span className="shrink-0 text-[11px] tabular-nums text-mirai-text-muted">{item.details.budgetUnmatched ? '予算未突合' : formatBudgetFromYen(item.value)}</span>
+        <span className="shrink-0 text-[11px] tabular-nums text-mirai-text-muted">{formatBudgetFromYen(item.value)}</span>
       </Button>
     </div>
   );
@@ -481,8 +452,7 @@ export function UnifiedSankeyChart({
     const hover = (x: number, y: number): RecipientHover => ({ x, y, name: recipient.name, amount: recipient.amount, year: contractSheetYear,
       ...(others ? { title: others.label, note: others.note } : {}),
       pids: selectedDetails?.projectId !== undefined ? [selectedDetails.projectId] : [],
-      ...(contractSheetYear === null && projectBlocks ? { contracts: recipientContractsInProject(projectBlocks, recipient.name)?.contracts ?? [],
-        lines: provisionalProject ? rsApiContractLines(provisionalProject, recipient.name) : undefined } : {}) });
+      ...(contractSheetYear === null && projectBlocks ? { contracts: recipientContractsInProject(projectBlocks, recipient.name)?.contracts ?? [] } : {}) });
     return <div key={`${recipient.name}-${index}`} className="flex w-full items-baseline justify-between gap-3 border-b border-border px-1 py-1.5"
       onMouseEnter={e => panelHoverCard.current?.show(hover(e.clientX, e.clientY))}
       onMouseMove={e => panelHoverCard.current?.move(e.clientX, e.clientY)}
@@ -792,7 +762,7 @@ export function UnifiedSankeyChart({
                         <>
                           {text}
                           {truncated && <Ellipsis fontPx={fontPx} />}
-                          {` (${details?.budgetUnmatched ? '予算未突合' : formatBudgetFromYen(node.value)})`}
+                          {` (${formatBudgetFromYen(node.value)})`}
                         </>
                       );
                     })()}
@@ -891,8 +861,8 @@ export function UnifiedSankeyChart({
                     )}
                     {/* 円単位の正確な額は改行せず同じ行の右に並べる（パネルが狭いときだけ折り返す） */}
                     <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-lg font-bold text-mirai-text">{selectedDetails.budgetUnmatched ? '予算額未突合' : formatBudgetFromYen(selectedPanelNode.value)}</span>
-                      {!selectedDetails.budgetUnmatched && <span className="hidden text-[11px] tabular-nums text-mirai-text-muted sm:inline">{Math.round(selectedPanelNode.value).toLocaleString()}円</span>}
+                      <span className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(selectedPanelNode.value)}</span>
+                      <span className="hidden text-[11px] tabular-nums text-mirai-text-muted sm:inline">{Math.round(selectedPanelNode.value).toLocaleString()}円</span>
                     </div>
                     {!selectedNode && <div className="mt-1 text-[11px] text-stance-neutral">表示数の上限から溢れている、または非表示の列にあるため図には出ていません</div>}
                   </div>
@@ -922,7 +892,7 @@ export function UnifiedSankeyChart({
                   )}
                   {selectedDetails.sourceUrl && (
                     <a href={selectedDetails.sourceUrl} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-[11px] text-primary underline underline-offset-4 hover:text-primary-accent">
-                      {provisional && isIndividualProject ? 'RSシートの出典' : '予算書の出典'}
+                      予算書の出典
                     </a>
                   )}
                   {selectedDetails.column === 'koumoku' && (
@@ -943,46 +913,21 @@ export function UnifiedSankeyChart({
                 {selectedDetails.column === 'recipient' && !selectedDetails.aggregated && contractSheetYear !== null && selectedPanelNode &&
                   <UnifiedRecipientProfile name={selectedPanelNode.name} sheetYear={contractSheetYear} corporateNumber={selectedDetails.representativeCorporateNumber} scaleFont={px => Math.round((px * fontPx) / 11)} />}
                 {/* 会計〜目（自身は評価を持たない）: 配下 RS事業の政策評価を金額加重平均で要約 */}
-                {!provisional && ['account', 'ministry', 'organization', 'section', 'koumoku'].includes(selectedDetails.column) && downstreamPrograms.length > 0 && (
+                {['account', 'ministry', 'organization', 'section', 'koumoku'].includes(selectedDetails.column) && downstreamPrograms.length > 0 && (
                   <div className="-mx-4 mt-3 border-t border-border">
                     <UnifiedAggregateEvaluation programs={downstreamPrograms} rsSheetYear={rsSheetYear} fontPx={fontPx} />
                   </div>
                 )}
                 {/* RS事業（個別）: /sankey-svg のサイドパネルと同じ詳細群（政策評価・事業概要・意見・再委託） */}
-                {isIndividualProject && selectedDetails.projectId !== undefined && (provisional ? (
-                    // 暫定（RS 公開 API）: 前年度シートに同じ事業IDがあれば事業概要・評価は前年度データで出す。
-                    // 前年度に無い新規事業は API の概要で同じセクションを組み、評価は未実施と書く（ブロック・支出先はどちらも下段のタブ）
-                    priorSheetPolicy === undefined || (!priorSheetPolicy?.items[String(selectedDetails.projectId)] && provisionalProject === undefined) ? (
-                      <p role="status" className="py-2 text-xs text-mirai-text-muted">事業情報を読み込み中…</p>
-                    ) : priorSheetPolicy?.items[String(selectedDetails.projectId)] ? (
-                      <UnifiedProjectSections
-                        pid={selectedDetails.projectId}
-                        projectName={selectedPanelNode.name}
-                        rsSheetYear={priorSheetYear}
-                        fontPx={fontPx}
-                        flush={nodeFactsEmpty(selectedDetails)}
-                      />
-                    ) : provisionalProject ? (
-                      <UnifiedProjectSections
-                        pid={selectedDetails.projectId}
-                        projectName={selectedPanelNode.name}
-                        rsSheetYear={priorSheetYear}
-                        fontPx={fontPx}
-                        flush={nodeFactsEmpty(selectedDetails)}
-                        provisionalDetail={provisionalProject}
-                      />
-                    ) : (
-                      <p className="py-2 text-xs text-mirai-text-muted">暫定データを取得できませんでした。</p>
-                    )
-                  ) : (
-                    <UnifiedProjectSections
-                      pid={selectedDetails.projectId}
-                      projectName={selectedPanelNode.name}
-                      rsSheetYear={rsSheetYear}
-                      fontPx={fontPx}
-                      flush={nodeFactsEmpty(selectedDetails)}
-                    />
-                  ))}
+                {isIndividualProject && selectedDetails.projectId !== undefined && (
+                  <UnifiedProjectSections
+                    pid={selectedDetails.projectId}
+                    projectName={selectedPanelNode.name}
+                    rsSheetYear={rsSheetYear}
+                    fontPx={fontPx}
+                    flush={nodeFactsEmpty(selectedDetails)}
+                  />
+                )}
                 {selectedDetails.aggregated && (
                   <div className="text-xs text-mirai-text-subtle">表示数から溢れた {selectedDetails.aggregatedCount?.toLocaleString()} 件</div>
                 )}
@@ -1001,7 +946,7 @@ export function UnifiedSankeyChart({
                   </div>
                 )}
                 {/* 下端の余白（pb-0 の代わり）。事業のセクション群で終わるときは、最後の推移セクションが自前で余白を持つので付けない */}
-                {!(isIndividualProject && selectedDetails.projectId !== undefined && !provisional
+                {!(isIndividualProject && selectedDetails.projectId !== undefined
                   && !selectedDetails.aggregated && !selectedDetails.aggregatedTop?.length) && <div className="h-3" />}
               </div>
               </>}
@@ -1037,7 +982,7 @@ export function UnifiedSankeyChart({
                         />
                       </>
                     ) : activeTab === 'blocks' ? (
-                      <UnifiedProjectBlocks graph={projectBlocks} year={rsSheetYear} provisional={provisional} onSelect={block => {
+                      <UnifiedProjectBlocks graph={projectBlocks} year={rsSheetYear} onSelect={block => {
                         setBlockSelection({ projectId: selectedDetails.projectId!, year: rsSheetYear, blockId: block.blockId });
                         setPanelTab('recipient');
                       }} />
@@ -1214,11 +1159,10 @@ function UnifiedTooltip({ node, x, y, amountLabel, contract }: {
       )}
       <div className="font-semibold text-mirai-text">{node.name}</div>
       {d?.accountType && <div className="text-xs text-mirai-text-subtle">会計区分：{ACCOUNT_TYPE_LABELS[d.accountType]}</div>}
-      <div className="text-lg font-bold text-mirai-text">{d?.budgetUnmatched ? '予算額未突合' : formatBudgetFromYen(node.value)}</div>
+      <div className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(node.value)}</div>
       {d?.column === 'revenue' && <div className="mt-1 text-xs text-mirai-text-subtle">{revenueAmountLabel(d)}。個別事業への充当額を示すものではありません。</div>}
       {d?.revenueKind === 'internal-transfer' && <div className="mt-1 text-xs text-mirai-text-subtle">会計・勘定間の受入（国全体の単純合計では重複）</div>}
-      {d?.budgetUnmatched && <div className="mt-1 text-xs">予算側の事業と未突合です。0円予算を意味しません。</div>}
-      {!d?.budgetUnmatched && d?.column === 'program' && d.spendingFlow !== undefined && d.spendingFlow > node.value && <div className="mt-1 text-xs">支出フロー：{formatBudgetFromYen(d.spendingFlow)}。選択した予算基準との差には補正・前年度繰越等が含まれ得ます。帯の太さは支出も収める描画用の値です。</div>}
+      {d?.column === 'program' && d.spendingFlow !== undefined && d.spendingFlow > node.value && <div className="mt-1 text-xs">支出フロー：{formatBudgetFromYen(d.spendingFlow)}。選択した予算基準との差には補正・前年度繰越等が含まれ得ます。帯の太さは支出も収める描画用の値です。</div>}
       {d?.aggregated && <div className="mt-1 text-xs text-mirai-text-subtle">表示数から溢れた {d.aggregatedCount} 件をまとめたもの</div>}
       {d?.column === 'program' && (!d.kind || d.kind === 'rs') && d.rsMinistry && <div className="mt-1 text-xs text-mirai-text-subtle">{d.rsMinistry}（{amountLabel}）</div>}
       {d?.sectionName && d.column === 'koumoku' && <div className="mt-1 text-xs text-mirai-text-subtle">項: {d.sectionName}</div>}

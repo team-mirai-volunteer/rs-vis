@@ -52,9 +52,9 @@ export function procurementAwardsByCn(): Map<string, ProcurementAward[]> {
   return (awardIndex = index);
 }
 
-/** 事業ID → 事業名・府省。シート 2026 の採点データは無いので、事業ID が年度をまたいで同じことを使い 2025 → 2024 の順に引く */
+/** 事業ID → 事業名・府省。その版に無い事業は、事業ID が年度をまたいで同じことを使い新しい版から順に引く */
 export function projectLabel(sheetYear: string, pid: string): { name: string; ministry: string } | undefined {
-  return loadProjectLabels(sheetYear)?.get(pid) ?? loadProjectLabels('2025')?.get(pid) ?? loadProjectLabels('2024')?.get(pid);
+  return loadProjectLabels(sheetYear)?.get(pid) ?? loadProjectLabels('2026')?.get(pid) ?? loadProjectLabels('2025')?.get(pid) ?? loadProjectLabels('2024')?.get(pid);
 }
 
 let rsByCn: Map<string, RsContractForMatch[]> | null = null;

@@ -47,7 +47,7 @@ test('MCP のカタログはチャットのツールから submit_result を除�
   assert.ok(!names.includes('navigate_page'));
   for (const tool of MCP_TOOLS) {
     const props = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
-    assert.deepEqual(props.year.enum, ['2024', '2025'], `${tool.name} に year が無い`);
+    assert.deepEqual(props.year.enum, ['2024', '2025', '2026'], `${tool.name} に year が無い`);
     assert.ok(tool.description.length > 0);
   }
   // 元の定義を書き換えていない（チャット側には year が増えない）

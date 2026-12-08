@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { loadHighlights } from '@/app/lib/api/highlights-loader';
 import { HIGHLIGHT_METRIC_NAMES, type HighlightMetricName } from '@/app/lib/highlights';
-import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { projectLinks, sankeyProjectViewLink } from '@/app/lib/api/links';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 
@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const year = parseYear(url.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
 
     const metricParam = url.searchParams.get('metric');

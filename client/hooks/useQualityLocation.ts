@@ -7,7 +7,7 @@ import { fiscalYear, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
 
 export type QualityMode = 'project' | 'section' | 'policy';
 type QualityLocation = { year: QualityYear; mode: QualityMode; detailPid: string | null };
-const INITIAL: QualityLocation = { year: '2025', mode: 'project', detailPid: null };
+const INITIAL: QualityLocation = { year: '2026', mode: 'project', detailPid: null };
 
 function readLocation(): QualityLocation {
   const params = new URLSearchParams(window.location.search);

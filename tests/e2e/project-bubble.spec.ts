@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 for (const width of [1440, 900, 390]) {
   test(`bubble detail floats alongside controls or opens as a sheet without the size legend (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/project-bubble?v=map');
+    await page.goto('/project-bubble?v=map&fiscalYear=2024');
     const canvas = page.locator('canvas');
     await expect(canvas).toBeVisible();
     await canvas.click();

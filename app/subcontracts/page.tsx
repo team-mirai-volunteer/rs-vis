@@ -2,7 +2,7 @@
 
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { SubcontractsHelp } from '@/client/components/subcontract/SubcontractsHelp';
-import { fiscalYear, fiscalYearLabel, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, LATEST_SHEET_YEAR, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { useAiListFilter } from '@/client/lib/ai/use-ai-list-filter';
 import { matchesAiListFilter } from '@/client/lib/ai/list-filter';
 import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
@@ -241,8 +241,7 @@ function loadColumnWidths(): number[] {
 function SubcontractsPageInner() {
   const searchParams = useSearchParams();
   const [year, setYear] = useState(() => {
-    const y = Number(sheetYearFromParams(searchParams));
-    return [2024, 2025].includes(y) ? y : 2025;
+    return Number(sheetYearFromParams(searchParams, 'year', false, LATEST_SHEET_YEAR));
   });
   const [graphs, setGraphs] = useState<SubcontractGraph[]>([]);
   const [loading, setLoading] = useState(true);
@@ -770,7 +769,7 @@ function SubcontractsPageInner() {
     <div className="flex h-screen flex-col overflow-hidden bg-background">
       <AppHeader fiscalYear={fiscalYear(year)} current="/subcontracts">
         <SubcontractsHelp />
-        <YearSelect labelForYear={fiscalYearLabel} value={String(year)} onChange={y => setYear(Number(y))} years={[2025, 2024]} />
+        <YearSelect labelForYear={fiscalYearLabel} value={String(year)} onChange={y => setYear(Number(y))} years={RS_SHEET_YEARS} />
       </AppHeader>
       {/* ── 上部: フィルタ群 ── */}
       <div className="w-full shrink-0 p-3">

@@ -6,7 +6,7 @@
  *
  * 組み合わせ（RS の執行年度 y ↔ 落札決定年度 y-1〜y。前年度に落札した契約の支払いも y に載るため）:
  *   - RS 2025 年版（2024 年度の執行。data/year_2025/5-1 CSV） ↔ 落札 2023〜2024 年度
- *   - RS 2026 年版（2025 年度の執行。public/data/rs-api-2026-details.json.gz） ↔ 落札 2024〜2025 年度
+ *   - RS 2026 年版（2025 年度の執行。data/year_2026/5-1 CSV） ↔ 落札 2024〜2025 年度
  *
  * RS 側（契約の行）は、全体と「国（担当組織）から直接支出するブロック」の契約に分けて、次の 4 段で数える。
  * 府省は両側とも親府省にそろえて比べる（topMinistry）。
@@ -29,7 +29,7 @@ import { topMinistry, withConsumptionTax } from '../app/lib/procurement';
 const MINISTRY_NAME = new Map((codeTables.ministries as [string, string][]));
 const ministryNames = (code: string): string[] => [topMinistry(MINISTRY_NAME.get(code) ?? code)];
 
-/** RS の契約方式（2025 年版は日本語、2026 年版 API は英語の列挙値）を共通の区分にする */
+/** RS の契約方式を共通の区分にする（英語の列挙値は旧 RS API の名残） */
 function methodCategory(s: string): string {
   const t = s.trim();
   if (/^open-tendering-lowest|一般競争.*最低/.test(t)) return '一般競争（最低価格）';
@@ -50,12 +50,12 @@ function methodCategory(s: string): string {
 interface RsContract { corp: string; ministries: string[]; yen: number; method: string; overview: string; /** 国（担当組織）から直接支出するブロックの契約 */ direct: boolean }
 interface RsYear { contracts: RsContract[]; corps: Set<string>; contractRowsWithoutCorp: number }
 
-function loadRs2025(): RsYear {
-  const links = parseCsv(readFileSync('data/year_2025/5-2_RS_2025_支出先_支出ブロックのつながり.csv', 'utf8').replace(/^\uFEFF/, ''));
+function loadRs(sheetYear: number): RsYear {
+  const links = parseCsv(readFileSync(`data/year_${sheetYear}/5-2_RS_${sheetYear}_支出先_支出ブロックのつながり.csv`, 'utf8').replace(/^\uFEFF/, ''));
   const lh = links[0]!;
   const [lPid, lDirect, lTo] = ['予算事業ID', '担当組織からの支出', '支出先の支出先ブロック'].map(n => lh.indexOf(n)) as number[];
   const direct = new Set(links.slice(1).filter(r => r[lDirect] === 'TRUE').map(r => `${r[lPid]}\t${r[lTo]}`));
-  const lines = parseCsv(readFileSync('data/year_2025/5-1_RS_2025_支出先_支出情報.csv', 'utf8').replace(/^﻿/, ''));
+  const lines = parseCsv(readFileSync(`data/year_${sheetYear}/5-1_RS_${sheetYear}_支出先_支出情報.csv`, 'utf8').replace(/^﻿/, ''));
   const h = lines[0]!;
   const col = (n: string) => { const i = h.indexOf(n); if (i < 0) throw new Error(`列がない: ${n}`); return i; };
   const [cPid, cBlock, cCorp, cMin, cOverview, cYen, cMethod] = ['予算事業ID', '支出先ブロック番号', '法人番号', '府省庁', '契約概要', '金額', '契約方式等'].map(col) as number[];
@@ -67,23 +67,6 @@ function loadRs2025(): RsYear {
     if (r[cOverview]!.trim() === '') continue;
     if (!/^\d{13}$/.test(corp)) { out.contractRowsWithoutCorp++; continue; }
     out.contracts.push({ corp, ministries: [topMinistry(r[cMin]!)], yen: Number(r[cYen]!.trim()) || 0, overview: r[cOverview]!, method: methodCategory(r[cMethod]!), direct: direct.has(`${r[cPid]}\t${r[cBlock]}`) });
-  }
-  return out;
-}
-
-interface ApiProject { ministry: string; edges?: { source_node_id: string | null; target_node_id: string }[]; groups?: { id: string; payments?: { corporate_number?: string | null; contracts?: { overview?: string | null; amount?: number | null; contract_method?: string | null }[] }[] }[] }
-function loadRs2026(): RsYear {
-  const d = JSON.parse(gunzipSync(readFileSync('public/data/rs-api-2026-details.json.gz')).toString('utf8')) as Record<string, ApiProject>;
-  const out: RsYear = { contracts: [], corps: new Set(), contractRowsWithoutCorp: 0 };
-  for (const p of Object.values(d)) for (const g of p.groups ?? []) for (const pay of g.payments ?? []) {
-    const direct = (p.edges ?? []).some(e => e.source_node_id === null && e.target_node_id === g.id);
-    const corp = (pay.corporate_number ?? '').trim();
-    const ok = /^\d{13}$/.test(corp);
-    if (ok) out.corps.add(corp);
-    for (const c of pay.contracts ?? []) {
-      if (!ok) { out.contractRowsWithoutCorp++; continue; }
-      out.contracts.push({ corp, ministries: [topMinistry(p.ministry)], yen: c.amount ?? 0, overview: c.overview ?? '', method: methodCategory(c.contract_method ?? ''), direct });
-    }
   }
   return out;
 }
@@ -190,7 +173,7 @@ function measure(label: string, rs: RsYear, awardYears: number[], execYear: numb
 }
 
 const report = [
-  measure('RS 2025年版 × 落札 2023〜2024', loadRs2025(), [2023, 2024], 2024),
-  measure('RS 2026年版 × 落札 2024〜2025', loadRs2026(), [2024, 2025], 2025),
+  measure('RS 2025年版 × 落札 2023〜2024', loadRs(2025), [2023, 2024], 2024),
+  measure('RS 2026年版 × 落札 2024〜2025', loadRs(2026), [2024, 2025], 2025),
 ];
 console.log(JSON.stringify(report, null, 1));

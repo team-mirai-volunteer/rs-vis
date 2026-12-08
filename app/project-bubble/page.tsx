@@ -1,7 +1,7 @@
 'use client';
 
 import LoadingSpinner from '@/client/components/LoadingSpinner';
-import { fiscalYear, fiscalYearLabel, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, LATEST_SHEET_YEAR, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
 import { useAiListFilter } from '@/client/lib/ai/use-ai-list-filter';
 import { matchesAiListFilter } from '@/client/lib/ai/list-filter';
 import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
@@ -34,8 +34,8 @@ import { useFloatPosition } from '@/client/hooks/useFloatPosition';
 import { useProjectSortMetrics } from '@/client/hooks/useProjectSortMetrics';
 import type { ProjectSortMetric } from '@/app/lib/project-sort-metrics';
 
-type Year = '2024' | '2025';
-const YEARS: Year[] = ['2025', '2024'];
+type Year = '2024' | '2025' | '2026';
+const YEARS: Year[] = ['2026', '2025', '2024'];
 
 /** ビュー。spending = 支出先を重畳し、支出先経由で事業同士を結ぶ（既定） / map = 事業バブルのみ */
 type View = 'map' | 'spending';
@@ -80,7 +80,7 @@ const MAX_RADIUS = 12;
 const DARK = false;
 
 export default function ProjectMapPage() {
-  const [year, setYear] = useState<Year>('2025');
+  const [year, setYear] = useState<Year>('2026');
   const [data, setData] = useState<ProjectMapResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [notGenerated, setNotGenerated] = useState(false);
@@ -142,7 +142,7 @@ export default function ProjectMapPage() {
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    setYear(sheetYearFromParams(p, 'yr') as Year);
+    setYear(sheetYearFromParams(p, 'yr', false, LATEST_SHEET_YEAR) as Year);
     // 既定は支出つながり。事業のみは v=map。旧 URL の v=sp（支出つながり）もそのまま開ける
     if (p.get('v') === 'map') setView('map');
     const sn = Number(p.get('sn'));

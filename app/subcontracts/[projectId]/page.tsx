@@ -6,7 +6,7 @@ import { BlockSources } from '@/client/components/subcontract/BlockSources';
 import { ContractMethodBadge } from '@/client/components/quality/ContractMethodBadge';
 import { contractCategory, findContract, type ContractMethodCode, type ContractMethodEntry } from '@/app/lib/contract-method';
 import { subcontractSources } from '@/app/lib/subcontracts/block-sources';
-import { fiscalYear, fiscalYearLabel, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, LATEST_SHEET_YEAR, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 
 /**
  * /subcontracts/[projectId]（詳細） URL=状態パラメータ一覧。
@@ -702,7 +702,7 @@ function SidePane({
             </>
           );
         })()}
-        {/* 年度比較: 前年度の同じ事業との違い（段数・再委託先への割合・最大の再委託先）。2024 年度実績を見ているときだけ */}
+        {/* 年度比較: 前年度の同じ事業との違い（段数・再委託先への割合・最大の再委託先）。前年のシートがあるときだけ */}
         {prevGraph && (() => {
           const pctOf = (g: typeof graph) => { const s = onwardShare(g).share; return s === null ? null : Math.round(s * 100); };
           const prevShare = pctOf(prevGraph);
@@ -714,7 +714,7 @@ function SidePane({
             ...(prevGraph.maxDepth >= 2 ? largestParts(prevGraph) : ['再委託なし']),
           ].filter(Boolean);
           return (
-            <p className="mt-0.5 leading-relaxed text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }} title="前年度（2023 年度実績）の同じ事業の委託構造との比較">
+            <p className="mt-0.5 leading-relaxed text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }} title={`前年度（${fiscalYearLabel(year - 1)}）の同じ事業の委託構造との比較`}>
               前年度: {parts.join(' / ')}
             </p>
           );
@@ -1313,8 +1313,7 @@ function SubcontractDetailPageInner() {
   const router = useRouter();
 
   const projectId = params.projectId;
-  const parsedYear = Number(sheetYearFromParams(searchParams));
-  const year = parsedYear === 2024 || parsedYear === 2025 ? parsedYear : 2025;
+  const year = Number(sheetYearFromParams(searchParams, 'year', false, LATEST_SHEET_YEAR));
   // 「← 一覧」は一覧で最後に見ていた検索・フィルタ・並び順に戻す（覚えていなければ素の一覧）
   const [listHref, setListHref] = useState<string | null>(null);
   useEffect(() => { setListHref(lastSubcontractsListUrl()); }, []);
@@ -1502,9 +1501,9 @@ function SubcontractDetailPageInner() {
         setContractEntries(rows.filter(r => r.m).map(r => ({ b: r.b, n: r.n, cn: r.cn, a: r.a2, m: r.m!, ...(r.mt ? { mt: r.mt } : {}), ...(r.ap !== undefined ? { ap: r.ap } : {}), ...(r.br !== undefined ? { br: r.br } : {}) })));
       })
       .catch(() => { if (!controller.signal.aborted) setContractEntries([]); });
-    // 前年度の同じ事業（年度比較）。2024 年度実績（year 2025）のときだけ前年（year 2024）を引く
-    if (year === 2025) {
-      fetch(`/api/subcontracts/${projectId}?year=2024`, { signal: controller.signal })
+    // 前年度の同じ事業（年度比較）。前年のシートがあるときだけ引く
+    if ((RS_SHEET_YEARS as readonly number[]).includes(year - 1)) {
+      fetch(`/api/subcontracts/${projectId}?year=${year - 1}`, { signal: controller.signal })
         .then(r => (r.ok ? r.json() : null))
         .then((data: SubcontractGraph | null) => { if (!controller.signal.aborted) setPrevGraph(data); })
         .catch(() => { if (!controller.signal.aborted) setPrevGraph(null); });
@@ -1926,7 +1925,7 @@ function SubcontractDetailPageInner() {
         <YearSelect labelForYear={fiscalYearLabel}
           value={String(year)}
           onChange={(y) => router.push(rsViewUrl(`/subcontracts/${projectId}`, y))}
-          years={[2025, 2024]}
+          years={RS_SHEET_YEARS}
         />
       </AppHeader>
       <div className="flex min-h-0 flex-1 overflow-hidden">

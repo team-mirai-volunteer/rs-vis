@@ -25,9 +25,9 @@ function readJson<T>(name: string): T | null {
   return null;
 }
 
-/** 事業ID → 事業名・府省。シート2026の事業名データは無いので 2025 → 2024 の順に引く */
+/** 事業ID → 事業名・府省。新しいシートの名前を優先する（後から読んだ版で上書き） */
 const labels = new Map<string, { name: string; ministry: string }>();
-for (const y of [2024, 2025]) {
+for (const y of SHEET_YEARS) {
   const items = readJson<Array<{ pid: number | string; name: string; ministry: string }>>(`project-quality-scores-${y}.json`) ?? [];
   for (const p of items) labels.set(String(p.pid), { name: p.name, ministry: p.ministry });
 }
@@ -129,7 +129,7 @@ const out: VendorsFile = {
   metadata: {
     generatedAt: new Date().toISOString(),
     sheetYears: SHEET_YEARS,
-    source: 'RS公開APIの契約方式（contract-methods-{シート年度}.json）。シート年度 N の契約は年度 N−1 の実績（2026 は 2025年度の暫定）',
+    source: 'RSシート5-1の契約方式（contract-methods-{シート年度}.json）。シート年度 N の契約は年度 N−1 の実績',
     inclusion: 'いずれかの年度に契約（入札・随意契約・国庫債務負担行為）が1件以上ある事業者。補助金・交付金だけの相手と、「その他」「受給者」など特定の相手ではない記載は含めない',
     notes: [
       '事業者は法人番号でまとめ、番号の無い記載は正規化した名前でまとめる。同じ会社が番号あり・なしで別に数えられることがある',

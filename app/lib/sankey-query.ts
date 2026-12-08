@@ -19,6 +19,9 @@ import type {
 } from '@/types/sankey-query';
 import { OUTCOME_INDICATOR_CONDITIONS, SANKEY_SCORE_KEYS, type OutcomeIndicatorCondition, type SankeyScoreKey, type SankeyScoreRange } from '@/types/sankey-query';
 import { parseAmountToYen } from '@/app/lib/format/yen';
+import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
+
+const isSupportedYear = (v: unknown): v is SupportedYear => (SUPPORTED_YEARS as readonly unknown[]).includes(v);
 
 // /sankey-svg の初期状態と一致させる（page.tsx の useState 初期値・URLクランプと同値）
 export const SANKEY_QUERY_DEFAULTS = {
@@ -47,8 +50,8 @@ export function resolveSankeyQuery(input: SankeyQuery): { query: ResolvedSankeyQ
   const errors: string[] = [];
 
   const year = input.year ?? SANKEY_QUERY_DEFAULTS.year;
-  if (year !== '2024' && year !== '2025') {
-    errors.push(`year は "2024" または "2025" を指定してください（受領値: ${JSON.stringify(input.year)}）`);
+  if (!isSupportedYear(year)) {
+    errors.push(`year は ${SUPPORTED_YEARS.map(y => `"${y}"`).join('・')} のいずれかを指定してください（受領値: ${JSON.stringify(input.year)}）`);
   }
 
   const normalizeName = (
@@ -170,7 +173,7 @@ export function resolveSankeyQuery(input: SankeyQuery): { query: ResolvedSankeyQ
 
   const v = input.view;
   const query: ResolvedSankeyQuery = {
-    year: year === '2025' ? '2025' : '2024',
+    year: isSupportedYear(year) ? year : SANKEY_QUERY_DEFAULTS.year,
     filter: {
       projectName: normalizeName('filter.projectName', input.filter?.projectName),
       recipientName: (() => {
@@ -952,7 +955,7 @@ export function sankeyQueryFromUrlParams(p: URLSearchParams): SankeyQuery {
   const query: SankeyQuery = {};
 
   const yr = p.get('yr');
-  if (yr === '2024' || yr === '2025') query.year = yr;
+  if (isSupportedYear(yr)) query.year = yr;
 
   const filter: SankeyQuery['filter'] = {};
   const fnp = p.get('fnp');
