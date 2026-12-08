@@ -35,18 +35,24 @@ export interface RequestKouRow {
   url: string;
   page: number | null;
   documentTitle: string;
+  /** 年度ごとの要求額（RequestKouListResponse.historyYears の順。たどれない年度は null）。推移データが無ければ空 */
+  trend: (number | null)[];
 }
 
 export interface RequestKouListResponse {
   requestedFY: number;
   generatedAt: string;
   rows: RequestKouRow[];
-  /** 一般会計の組織の総計行の合計（資料間で重複しない） */
+  /** 一般会計の項の合計（資料間で重複しない） */
   generalAccount: { requestYen: number; previousYen: number; organizations: number };
   ministries: string[];
   coverage: { ministries: number; documents: number; extractedDocuments: number; records: number };
   rsLinkedProjects: number;
   rsSheetYear: number;
+  /** 推移の年度（古い順。当年度を含む）。推移データが無ければ空 */
+  historyYears: number[];
+  /** 推移の出典 */
+  historySource: string | null;
 }
 
 export interface RequestMokuRow {
@@ -88,4 +94,37 @@ export interface RequestKouDetail {
   projects: RequestKouProject[];
   rsSheetYear: number;
   notes: string[];
+  /** 年度推移（古い順。当年度を含む）。推移データが無ければ空 */
+  history: RequestKouHistoryPoint[];
+}
+
+/** 項の 1 年度分。requestYen はその年度の要求額、previousYen はその年度の要求書に載る前年度の当初予算額 */
+export interface RequestKouHistoryPoint {
+  fy: number;
+  requestYen: number | null;
+  previousYen: number | null;
+  url: string;
+  page: number | null;
+  /** その年度の項名・組織（名称変更をつないだときに違う） */
+  kouName: string;
+  organization: string | null;
+}
+
+/** 過年度の項 1 行: [会計, 組織/勘定, 項名, 府省, 要求額, 前年度予算額, urls の添字, ページ] */
+export type PastKouTuple = [string | null, string | null, string, string[], number | null, number | null, number, number | null];
+
+/** scripts/generate-budget-request-history.ts の生成物（過年度の項の一覧。当年度とのつなぎは読み込み時） */
+export interface BudgetRequestHistoryFile {
+  schemaVersion: 2;
+  /** つなぐ先の当年度 */
+  requestedFY: number;
+  /** 過年度（古い順） */
+  years: number[];
+  generatedAt: string;
+  source: string;
+  /** 年度ごとの一般会計の項の合計（その年度の全部の項。確認用） */
+  generalTotals: { fy: number; requestYen: number; previousYen: number; kou: number }[];
+  urls: string[];
+  /** 年度 → 項の一覧 */
+  past: Record<string, PastKouTuple[]>;
 }

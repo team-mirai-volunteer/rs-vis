@@ -73,6 +73,9 @@ export default function BudgetRequestsView() {
     fetch('/api/budget-requests/kou', { signal: controller.signal }).then(async response => {
       if (!response.ok) { const body = await response.json().catch(() => ({})); if (!controller.signal.aborted) setListError(body.error || '概算要求データを読み込めませんでした。'); return; }
       const body: RequestKouListResponse = await response.json();
+      // 推移を足す前の形の応答（ブラウザ・CDN のキャッシュ）でも表示できるようにする
+      body.rows = body.rows.map(row => ({ ...row, trend: row.trend ?? [] }));
+      body.historyYears ??= [];
       if (!controller.signal.aborted) setList(body);
     }).catch(() => { if (!controller.signal.aborted) setListError('概算要求データを読み込めませんでした。接続を確認して再試行してください。'); });
     return () => controller.abort();
@@ -152,6 +155,7 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
     fetch(`/api/budget-requests/kou/${encodeURIComponent(selectedId)}`, { signal: controller.signal }).then(async response => {
       if (!response.ok) { const body = await response.json().catch(() => ({})); if (!controller.signal.aborted) { setDetail(null); setDetailError(body.error || '内訳を読み込めませんでした。'); } return; }
       const body: RequestKouDetail = await response.json();
+      body.history ??= [];
       if (!controller.signal.aborted) setDetail(body);
     }).catch(() => { if (!controller.signal.aborted) setDetailError('内訳を読み込めませんでした。'); })
       .finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
@@ -209,7 +213,7 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
         {showFilters && <aside aria-label="絞り込み" className="hidden w-60 shrink-0 overflow-y-auto rounded-xl border border-mirai-border bg-card p-3 lg:block">{filterPanel}</aside>}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-mirai-border bg-card">
           <div className="min-h-0 flex-1 overflow-auto">
-            <RequestKouTable rows={filtered} sortKey={sortKey} sortDir={sortDir} onSort={onSort} selectedId={selectedId} onSelect={select} />
+            <RequestKouTable rows={filtered} years={list.historyYears} sortKey={sortKey} sortDir={sortDir} onSort={onSort} selectedId={selectedId} onSelect={select} />
           </div>
         </div>
         {selectedRow && (
@@ -234,6 +238,7 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
           <li>同じ項が複数府省の資料に同じ額で載るとき（共管の特別会計など）は1行にまとめています。額が違えば府省ごとの持ち分として別の行です。</li>
           <li>特別会計には他の会計からの繰入が含まれ、会計をまたいで足すと二重計上になります。合計は会計を1つに絞ったときだけ出します。</li>
           <li>経済産業省・公正取引委員会は公開元が当方の自動取得を拒否するため、igomuni/nihon-no-yosan の抽出結果（MIT）から取り込んでいます。</li>
+          <li>推移（2023〜2026年度）は igomuni/nihon-no-yosan が抽出した過年度の明細表から作り、会計・組織・項名で年度をつないでいます。名称変更・移管は額の近さから推定しています。当初予算は各年度の要求書に載る前年度予算額で、補正予算を含みません。</li>
           {BUDGET_REQUEST_NOTES.map(note => <li key={note}>{note}</li>)}
         </ul>
       </details>

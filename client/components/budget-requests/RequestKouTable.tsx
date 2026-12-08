@@ -6,13 +6,14 @@
  */
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
+import { TrendSparkline } from './RequestKouTrend';
 import { getAccountBadgeStyle, classifyAccountCategory } from '@/app/lib/account-badge';
 import { Badge } from '@/client/components/mof-kou/Badge';
 import { formatYen } from '@/client/components/mof-jikou/format';
 import { organizationLabel, requestChangeRate } from '@/app/lib/budget-request-kou-filter';
 import type { RequestKouRow } from '@/types/budget-request-kou';
 
-export type RequestKouSortKey = 'ministry' | 'account' | 'organization' | 'kou' | 'previous' | 'request' | 'diff' | 'rate' | 'jikou' | 'moku' | 'rs';
+export type RequestKouSortKey = 'ministry' | 'account' | 'organization' | 'kou' | 'previous' | 'request' | 'diff' | 'rate' | 'trend' | 'jikou' | 'moku' | 'rs';
 export type SortDir = 'asc' | 'desc';
 
 interface Column { key: RequestKouSortKey; label: string; width: number; numeric?: boolean; title?: string }
@@ -25,6 +26,7 @@ export const REQUEST_KOU_COLUMNS: Column[] = [
   { key: 'request', label: '要求額', width: 104, numeric: true, title: '2027年度概算要求額' },
   { key: 'diff', label: '増減', width: 100, numeric: true },
   { key: 'rate', label: '増減率', width: 132, numeric: true },
+  { key: 'trend', label: '推移', width: 76, numeric: true, title: '2023年度からの概算要求額の推移（並べ替えは、たどれた最も古い年度からの伸び率）' },
   { key: 'jikou', label: '事項', width: 52, numeric: true, title: '項の下の事項（目的別の内訳）の数' },
   { key: 'moku', label: '目', width: 48, numeric: true, title: '項の下の目（性質別の内訳）の数' },
   { key: 'rs', label: 'RS事業', width: 64, numeric: true, title: 'この項の目と歳出予算項目が一致した行政事業レビューの事業数' },
@@ -40,10 +42,18 @@ export function sortValue(row: RequestKouRow, key: RequestKouSortKey): string | 
     case 'request': return row.requestYen;
     case 'diff': return row.requestYen === null || row.previousYen === null ? null : row.requestYen - row.previousYen;
     case 'rate': return requestChangeRate(row);
+    case 'trend': return trendGrowth(row.trend);
     case 'jikou': return row.jikouCount;
     case 'moku': return row.mokuCount;
     case 'rs': return row.rsProjectCount;
   }
+}
+
+/** たどれた最も古い年度の要求額から当年度までの伸び率。2 年度以上無ければ null */
+export function trendGrowth(trend: (number | null)[]): number | null {
+  const first = trend.find(value => value !== null), last = trend.at(-1);
+  const known = trend.filter(value => value !== null).length;
+  return known >= 2 && first && last !== null && last !== undefined ? last / first - 1 : null;
 }
 
 export function sortRequestKouRows(rows: RequestKouRow[], key: RequestKouSortKey, dir: SortDir): RequestKouRow[] {
@@ -91,8 +101,10 @@ function RateBar({ rate }: { rate: number | null }) {
   );
 }
 
-export function RequestKouTable({ rows, sortKey, sortDir, onSort, selectedId, onSelect }: {
+export function RequestKouTable({ rows, years = [], sortKey, sortDir, onSort, selectedId, onSelect }: {
   rows: RequestKouRow[];
+  /** row.trend の年度 */
+  years?: number[];
   sortKey: RequestKouSortKey;
   sortDir: SortDir;
   onSort: (key: RequestKouSortKey) => void;
@@ -151,6 +163,7 @@ export function RequestKouTable({ rows, sortKey, sortDir, onSort, selectedId, on
                   <RateBar rate={rate} />
                 </span>
               </td>
+              <td className="px-2 py-1 text-right" title={row.trend.length ? row.trend.map((value, i) => `${years[i] ?? ''}年度 ${value === null ? '—' : formatYen(value)}`).join(' ／ ') : undefined}><TrendSparkline values={row.trend} /></td>
               <td className="px-2 py-1.5 text-right tabular-nums">{row.jikouCount}</td>
               <td className="px-2 py-1.5 text-right tabular-nums">{row.mokuCount}</td>
               <td className={cn('px-2 py-1.5 text-right tabular-nums', row.rsProjectCount ? 'font-semibold text-primary-accent' : 'text-mirai-text-placeholder')}>{row.rsProjectCount || '—'}</td>

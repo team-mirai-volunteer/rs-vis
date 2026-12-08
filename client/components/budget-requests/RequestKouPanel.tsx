@@ -14,6 +14,7 @@ import { requestChangeRate } from '@/app/lib/budget-request-kou-filter';
 import { unifiedProjectUrlForSheet } from '@/app/lib/unified-budget/links';
 import type { RequestJikouRow, RequestKouDetail, RequestKouRow } from '@/types/budget-request-kou';
 import { AccountChip, changeClass, rateText, signedYen } from './RequestKouTable';
+import { RequestKouTrendChart, RequestKouTrendTable } from './RequestKouTrend';
 
 function SourceLink({ url, page, children, className }: { url: string; page: number | null; children: React.ReactNode; className?: string }) {
   const href = requestSourceUrl(url, page);
@@ -80,7 +81,9 @@ export function RequestKouPanel({ row, detail, loading, error, onClose, onRetry 
   onClose: () => void;
   onRetry: () => void;
 }) {
-  const [tab, setTab] = useState<'jikou' | 'rs'>('jikou');
+  const [tab, setTab] = useState<'trend' | 'jikou' | 'rs'>('trend');
+  const hasTrend = row.trend.filter(value => value !== null).length >= 2;
+  const shownTab = tab === 'trend' && !hasTrend ? 'jikou' : tab;
   const diff = row.requestYen === null || row.previousYen === null ? null : row.requestYen - row.previousYen;
   const rate = requestChangeRate(row);
   const max = Math.max(1, ...(detail?.jikou ?? []).flatMap(jikou => [jikou.requestYen ?? 0, jikou.previousYen ?? 0]));
@@ -104,16 +107,28 @@ export function RequestKouPanel({ row, detail, loading, error, onClose, onRetry 
         {!!detail?.notes.length && <ul className="mt-2 space-y-1 rounded-lg bg-status-warn-bg p-2 text-[11px] leading-relaxed text-status-warn-fg">{detail.notes.map(note => <li key={note}>{note}</li>)}</ul>}
       </header>
       <div role="tablist" aria-label="詳細の表示" className="flex shrink-0 gap-1 border-b border-border px-3 pt-2">
-        {([['jikou', `事項・目（${row.jikouCount}）`], ['rs', `RS事業（${row.rsProjectCount}）`]] as const).map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={cn('-mb-px border-b-2 px-3 py-1.5 text-xs font-bold focus-visible:outline-primary', tab === key ? 'border-primary text-primary-accent' : 'border-transparent text-mirai-text-muted hover:text-mirai-text')}>{label}</button>
+        {([...(hasTrend ? [['trend', '推移']] : []), ['jikou', `事項・目（${row.jikouCount}）`], ['rs', `RS事業（${row.rsProjectCount}）`]] as ['trend' | 'jikou' | 'rs', string][]).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={shownTab === key} onClick={() => setTab(key)}
+            className={cn('-mb-px border-b-2 px-3 py-1.5 text-xs font-bold focus-visible:outline-primary', shownTab === key ? 'border-primary text-primary-accent' : 'border-transparent text-mirai-text-muted hover:text-mirai-text')}>{label}</button>
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {loading ? <p role="status" className="p-3 text-xs text-mirai-text-muted">内訳を読み込み中…</p>
           : error ? <div role="alert" className="p-3 text-xs"><p>{error}</p><Button variant="outline" size="xs" className="mt-2" onClick={onRetry}>再読み込み</Button></div>
           : !detail ? null
-          : tab === 'jikou' ? (
+          : shownTab === 'trend' ? (
+            detail.history.length >= 2 ? (
+              <div className="space-y-3 px-1">
+                <RequestKouTrendChart history={detail.history} requestedFY={detail.history.at(-1)!.fy} />
+                <RequestKouTrendTable history={detail.history} kouName={row.kouName} organization={row.organization} />
+                <p className="text-[11px] leading-relaxed text-mirai-text-muted">
+                  各年度の要求書に載る「要求額」と「前年度予算額」（前年度の当初予算）を並べています。補正予算は含みません。年度をまたぐ対応は会計・組織・項名で取り、名称変更や移管は額の近さから推定しています（名前が違う年度は表に橙色で表示）。
+                  {detail.history[0].fy}〜{detail.history.at(-2)!.fy}年度は igomuni/nihon-no-yosan の抽出結果（MIT）から作っています。
+                </p>
+              </div>
+            ) : <p className="p-3 text-xs text-mirai-text-muted">過年度の要求書でこの項をたどれませんでした（新設の項か、名前・組織が大きく変わった項です）。</p>
+          )
+          : shownTab === 'jikou' ? (
             <>
               <p className="flex items-center gap-3 px-1 pb-1 text-[10px] text-mirai-text-muted"><span className="inline-flex items-center gap-1"><span className="inline-block h-1 w-4 rounded-full bg-mirai-border" />前年度</span><span className="inline-flex items-center gap-1"><span className="inline-block h-1.5 w-4 rounded-full bg-primary" />要求額</span><span>事項を押すと目の内訳</span></p>
               <ul>{detail.jikou.map(jikou => <Jikou key={jikou.code + jikou.name} jikou={jikou} max={max} url={row.url} />)}</ul>

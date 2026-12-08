@@ -84,7 +84,9 @@ export function convertIgomuniDocument(doc: BudgetRequestDocument, files: Igomun
   const total = objects(files.totalTable);
   const detail = objects(files.detailTable);
   const lines = files.plainText.split(/\r?\n/);
-  const header = cover.find(row => row.kind === 'HEADER')?.name ?? '';
+  // 表紙が無い書（総表・明細表から始まる抜粋版）は、明細表の先頭の見出し（`9905 エネルギー対策特別会計(…)`）、それも無ければ資料の会計で補う
+  const context = detail.find(row => row.row_type === 'CONTEXT')?.['事項']?.replace(/^\d+\s*/, '').replace(/\s+/g, '') ?? '';
+  const header = (cover.find(row => row.kind === 'HEADER')?.name ?? '').replace(/\s+/g, '') || context || doc.account || '';
   const special = /特別会計/.test(header);
   const account = special ? header.match(/^(.*?特別会計)/)?.[1] ?? doc.account : '一般会計';
   // 組織: 表紙の（組織）一覧と、総表で 3 桁コードの直後にまた 3 桁コードが来る行（組織 → 最初の項）
@@ -96,6 +98,13 @@ export function convertIgomuniDocument(doc: BudgetRequestDocument, files: Igomun
     if (!parsed) return;
     const key = `${parsed.code}|${parsed.name}`;
     if (total[i + 1]?.row_type === 'CODE3') orgKeys.add(key); else if (!orgKeys.has(key)) kouKeys.add(key);
+  });
+  // 総表が別の PDF にある分冊（文部科学省など）でも項を拾えるよう、明細表で直後に事項（NN-NN）が来る 3 桁コード行も項とする
+  const detailRows = objects(files.detailTable).filter(row => row.row_type !== 'CONTEXT');
+  detailRows.forEach((row, i) => {
+    if (row.row_type !== 'CODE3' || detailRows[i + 1]?.row_type !== 'DETAIL') return;
+    const parsed = splitCode('CODE3', row['事項']);
+    if (parsed && !orgKeys.has(`${parsed.code}|${parsed.name}`)) kouKeys.add(`${parsed.code}|${parsed.name}`);
   });
   const amountColumns = Object.keys(detail[0] ?? {});
   const [previousColumn, requestColumn] = [amountColumns[2], amountColumns[3]];
@@ -141,7 +150,8 @@ export function convertIgomuniDocument(doc: BudgetRequestDocument, files: Igomun
       if (!base) base = make(row, [parsed.code], parsed.name, null, 'subtotal'); // 既存の抽出と同じく、府省別合計（total）は一般会計の組織行だけ
       continue;
     }
-    if (type === 'CODE1' && !kou) {
+    if (type === 'CODE1' && (!kou || /勘定$/.test(parsed.name))) { // 勘定。1 書に複数の勘定がある（年金特会など）ときは項の後にも来る
+      org = kou = jiko = group = mokuParent = null;
       subaccountName = parsed.name;
       subaccount = make(row, [...(base?.codes ?? []), parsed.code], parsed.name, base, 'subtotal');
       continue;

@@ -9,8 +9,10 @@
 import type { BudgetRequestDataset, BudgetRequestRecord, RequestAmount } from '@/types/budget-requests';
 import type { BudgetRequestLinksFile } from '@/types/budget-request-links';
 import type {
-  RequestJikouRow, RequestKouDetail, RequestKouListResponse, RequestKouPattern, RequestKouProject, RequestKouRow, RequestMokuRow,
+  BudgetRequestHistoryFile, RequestKouHistoryPoint, RequestJikouRow, RequestKouDetail, RequestKouListResponse, RequestKouPattern, RequestKouProject, RequestKouRow, RequestMokuRow,
 } from '@/types/budget-request-kou';
+
+import { buildHistory, historyKey, pastHistoryRows, type CurrentKou } from '@/app/lib/budget-request-history';
 
 const JIKO_CODE = /^\d{2}-\d{2}$/;
 const KOU_CODE = /^\d{3}$/;
@@ -54,6 +56,19 @@ export function resolvedAmount(record: BudgetRequestRecord, children: Map<string
   return sum;
 }
 
+/**
+ * 項の会計。抽出で会計が決まらなかった行を補う:
+ * - 「特別会計」だけの行は、資料の会計（「令和9年度子ども・子育て支援特別会計」など）から名前を取る
+ * - 空の行は、科目コードが 3 桁（組織）から始まれば一般会計（特会は 2 桁の会計コードから始まる）
+ */
+export function accountOf(record: Pick<BudgetRequestRecord, 'account' | 'itemCodes'>, documentAccount: string | null): string | null {
+  if (record.account && record.account !== '特別会計') return record.account;
+  const fromDocument = documentAccount?.replace(/^.*年度/, '').trim();
+  if (fromDocument && fromDocument !== '特別会計' && /(一般会計|特別会計)$/.test(fromDocument)) return fromDocument;
+  if (!record.account && KOU_CODE.test(record.itemCodes[0] ?? '')) return '一般会計';
+  return record.account;
+}
+
 export function patternOf(requestYen: number | null, previousYen: number | null, itemRequest: boolean): RequestKouPattern {
   if (!previousYen && (requestYen || itemRequest)) return 'new';
   if (previousYen && requestYen === 0 && !itemRequest) return 'ended';
@@ -73,6 +88,11 @@ export interface RequestKouIndex {
   projectsByKou: Map<string, RequestKouProject[]>;
   rsSheetYear: number;
   rsLinkedProjects: number;
+  /** 推移（attachRequestKouHistory で付ける） */
+  history: Map<string, RequestKouHistoryPoint[]>;
+  historyYears: number[];
+  historySource: string | null;
+  historyStats: Record<string, number>;
 }
 
 /** 明細表と RS 対応から項の索引を作る（重いので呼び出し側でキャッシュする） */
@@ -105,11 +125,12 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
     };
     walk(kou);
     const organization = kou.subaccount ?? kou.department ?? null;
+    const doc = documents.get(kou.documentId);
+    const account = accountOf(kou, doc?.account ?? null);
     const requestYen = resolvedAmount(kou, children, 'request');
     const previousYen = resolvedAmount(kou, children, 'previous');
     const itemRequest = isItemRequest(kou.amounts.request) || jikou.some(child => isItemRequest(child.amounts.request));
-    const key = [kou.account, organization, kou.itemCodes.at(-1), normalizeRequestName(kou.projectName), requestYen, previousYen].join('|');
-    const doc = documents.get(kou.documentId);
+    const key = [account, organization, kou.itemCodes.at(-1), normalizeRequestName(kou.projectName), requestYen, previousYen].join('|');
     const existing = groups.get(key);
     if (existing) {
       if (!existing.row.ministries.includes(kou.ministry)) existing.row.ministries.push(kou.ministry);
@@ -117,12 +138,12 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
       continue;
     }
     const row: RequestKouRow = {
-      id: hashId(key), ministries: [kou.ministry], account: kou.account, organization,
+      id: hashId(key), ministries: [kou.ministry], account, organization,
       kouCode: kou.itemCodes.at(-1)!, kouName: kou.projectName.replace(/\s+/g, ''),
       requestYen, previousYen, itemRequest, pattern: patternOf(requestYen, previousYen, itemRequest), transfer,
       jikouCount: jikou.length, mokuCount: moku.size, rsProjectCount: 0, hasWarnings: warnings,
       external: !!doc?.validation.some(note => EXTERNAL_NOTE.test(note)),
-      url: kou.provenance.url, page: kou.provenance.page, documentTitle: doc?.title ?? '',
+      url: kou.provenance.url, page: kou.provenance.page, documentTitle: doc?.title ?? '', trend: [],
     };
     groups.set(key, { row, records: [kou], urls: new Set([kou.provenance.url]) });
   }
@@ -161,7 +182,30 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
   }
   const rows = [...groups.values()].map(group => group.row)
     .sort((a, b) => (b.requestYen ?? 0) - (a.requestYen ?? 0));
-  return { rows, byId, children, projectsByKou, rsSheetYear: links?.sheetYear ?? 0, rsLinkedProjects };
+  return { rows, byId, children, projectsByKou, rsSheetYear: links?.sheetYear ?? 0, rsLinkedProjects, history: new Map(), historyYears: [], historySource: null, historyStats: {} };
+}
+
+/**
+ * 年度推移を索引に付ける。過年度の項の一覧（scripts/generate-budget-request-history.ts の生成物）と当年度の項を、
+ * app/lib/budget-request-history.ts の規則でつなぐ（当年度のデータを更新しても推移が付く）
+ */
+export function attachRequestKouHistory(index: RequestKouIndex, file: BudgetRequestHistoryFile | null): RequestKouIndex {
+  if (!file) return index;
+  const fy = Math.max(...file.years) + 1;
+  const current: CurrentKou[] = index.rows.map(row => ({ id: row.id, key: historyKey(row), account: row.account, organization: row.organization, kouName: row.kouName,
+    ministries: row.ministries, requestYen: row.requestYen, previousYen: row.previousYen, url: row.url, page: row.page }));
+  const { byKou, stats } = buildHistory(current, pastHistoryRows(file), fy);
+  index.historyYears = [...file.years, fy];
+  index.historySource = file.source;
+  index.historyStats = stats;
+  for (const row of index.rows) {
+    const points = byKou[row.id];
+    if (!points || points.length < 2) continue;
+    index.history.set(row.id, points);
+    const byYear = new Map(points.map(point => [point.fy, point.requestYen]));
+    row.trend = index.historyYears.map(year => byYear.get(year) ?? null);
+  }
+  return index;
 }
 
 export function requestKouList(data: BudgetRequestDataset, index: RequestKouIndex): RequestKouListResponse {
@@ -177,6 +221,7 @@ export function requestKouList(data: BudgetRequestDataset, index: RequestKouInde
     ministries: [...new Set(index.rows.flatMap(row => row.ministries))].sort((a, b) => a.localeCompare(b, 'ja')),
     coverage: { ministries: data.coverage.ministries, documents: data.coverage.discoveredDocuments, extractedDocuments: data.coverage.extractedDocuments, records: data.coverage.records },
     rsLinkedProjects: index.rsLinkedProjects, rsSheetYear: index.rsSheetYear,
+    historyYears: index.historyYears, historySource: index.historySource,
   };
 }
 
@@ -215,5 +260,9 @@ export function requestKouDetail(index: RequestKouIndex, id: string): RequestKou
   if (group.row.itemRequest) notes.push('額を示さない「事項要求」を含みます。要求額は年末の予算編成で決まります。');
   if (group.row.external) notes.push('この資料は公開元が当方の自動取得を拒否するため、igomuni/nihon-no-yosan の抽出結果から取り込んでいます。');
   if (group.row.hasWarnings) notes.push('抽出時の検証で注意（小計の不一致など）があります。金額は原資料で確認してください。');
-  return { row: group.row, jikou, projects: index.projectsByKou.get(id) ?? [], rsSheetYear: index.rsSheetYear, notes };
+  const history = index.history.get(id) ?? [];
+  if (history.some(point => normalizeRequestName(point.kouName) !== normalizeRequestName(group.row.kouName) || normalizeRequestName(point.organization) !== normalizeRequestName(group.row.organization))) {
+    notes.push('過年度は項名・組織の違う項とつないでいます（名称変更・移管・組織の印字のない分冊）。推移の表で各年度の名前を確認してください。');
+  }
+  return { row: group.row, jikou, projects: index.projectsByKou.get(id) ?? [], rsSheetYear: index.rsSheetYear, notes, history };
 }
