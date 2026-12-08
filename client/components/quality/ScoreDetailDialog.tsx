@@ -20,6 +20,7 @@ import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
 import type { PolicyEvaluation } from '@/app/lib/policy-evaluation';
 import { Button } from '@/components/ui/button';
 import { useScoreDetailData } from '@/client/hooks/useScoreDetailData';
+import { useProjectOneLiner } from '@/client/hooks/useProjectOneLiner';
 import { useDialogFocus } from '@/client/hooks/useDialogFocus';
 import { useMediaQuery } from '@/client/hooks/useMediaQuery';
 import { ProjectComments } from '@/client/components/comments/ProjectComments';
@@ -74,6 +75,8 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
   navigation?: React.ReactNode;
 }) {
   // 取得はフックに閉じる（再利用可能UIから直接APIを叩かない）
+  // 1行要約は軽量APIで先に取る（事業内容の取得を待たずに見出しへ出す）。ほかの取得より先に要求が出るよう先頭で呼ぶ
+  const oneLiner = useProjectOneLiner(item.pid);
   const data = useScoreDetailData(item.pid, year, policyProp != null);
   const { recipients, recipientsError, recipientsAvailable, sourceYear, projectInfo, policyError } = data;
   const policy = policyProp ?? data.policy ?? undefined;
@@ -163,6 +166,14 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
               <Link href={rsViewUrl(`/subcontracts/${item.pid}`, sourceYear)} className="text-primary-accent hover:underline">
                 委託構造の図で見る{!recipientsAvailable && `（${fiscalYearLabel(sourceYear)}）`} ↗
               </Link>
+              {/* 事業内容の節は AI 評価・予算の下で遠いので、何をする事業かを見出しで1行だけ示す。狭い画面は折り返して全幅 */}
+              {oneLiner && (
+                <span className="flex min-w-0 basis-full items-baseline gap-1.5 lg:basis-0 lg:flex-1" data-testid="project-one-liner"
+                  title={`${oneLiner}\n（AIが事業の目的・概要から作った要約です。正確な内容は「事業内容」を確認してください）`}>
+                  <span className="shrink-0 rounded bg-mirai-surface-light px-1 text-[10px] lg:text-[11px] text-mirai-text-muted">AI要約</span>
+                  <span className="min-w-0 line-clamp-2 lg:line-clamp-1 text-mirai-text-subtle">{oneLiner}</span>
+                </span>
+              )}
             </div>
           </div>
           {/* みんなの意見（AIインタビューで集めた匿名意見）。デスクトップは見出しの右上に置き、開いた瞬間に評価と並べて見えるようにする。

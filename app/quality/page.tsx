@@ -14,6 +14,7 @@ import { MultiSelectDropdown } from '@/components/filters/MultiSelectDropdown';
 import { cn } from '@/lib/utils';
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import type { QualityScoreItem, QualityScoresResponse } from '@/app/api/quality-scores/route';
+import { prefetchProjectOneLiners } from '@/client/hooks/useProjectOneLiner';
 import { isRequestYear as isRequestQualityYear, qualitySourceYear, QUALITY_YEAR_OPTIONS, type QualityYear } from '@/app/lib/api/quality-year';
 import type { ExecutionHistoryResponse } from '@/app/api/execution-history/route';
 import { ScoreDetailDialog } from '@/client/components/quality/ScoreDetailDialog';
@@ -411,6 +412,9 @@ ${normalize(i.division)}`]));
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // 表示中の行の1行要約（AI）を先に取っておき、事業詳細を開いた瞬間に見出しへ出す
+  const pagePids = pageItems.map(item => item.pid).join(',');
+  useEffect(() => { if (pagePids) prefetchProjectOneLiners(pagePids.split(',')); }, [pagePids]);
 
   function handleSort(field: SortField) {
     if (sortField === field) {

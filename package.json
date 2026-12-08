@@ -61,6 +61,7 @@
     "generate-funds": "npx tsx scripts/generate-funds.ts",
     "fetch-rs-policies": "node scripts/fetch-rs-api.mjs 2025 --policies",
     "generate-rs-policies": "npx tsx scripts/generate-rs-policies.ts 2024 2025 2026",
+    "generate-project-oneliners": "python scripts/generate-project-oneliners.py",
     "generate-vendors": "npx tsx scripts/generate-vendors.ts",
     "generate-budget-request-links": "npx tsx scripts/generate-budget-request-links.ts --fy 2027 --sheet 2026",
     "generate-agency-segments": "npx tsx scripts/generate-agency-segments.ts",

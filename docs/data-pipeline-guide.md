@@ -4,6 +4,8 @@
 
 RS System CSV → 各種JSON → 各ページ表示 までのデータパイプライン詳細。
 
+事業詳細の見出しに出す1行要約（AI）は `npm run generate-project-oneliners`（要 `OPENROUTER_API_KEY`）。事業IDごとに最新の版の事業名・目的・現状・概要から作り、`project-oneliners.json.gz`（サーバ専用）に出す。キャッシュが効くので、新しい版を取り込んだら再実行すれば変わった事業だけ作り直す。
+
 ---
 
 ## 0. ページ別パイプライン早見表

@@ -10,6 +10,7 @@ import { API_CACHE_CONTROL, SUPPORTED_YEARS } from '@/app/lib/api/api-notes';
 import { projectLinks } from '@/app/lib/api/links';
 import { loadProjectDetails } from '@/app/lib/api/project-details-loader';
 import { projectRsPolicies } from '@/app/lib/api/rs-policies-loader';
+import { projectOneLiner } from '@/app/lib/api/project-oneliners-loader';
 
 type SupportedYear = typeof SUPPORTED_YEARS[number];
 
@@ -56,7 +57,7 @@ export async function GET(
 
     // レスポンス（既存フィールドはそのまま、関連リンクと政策体系を追加）
     return NextResponse.json(
-      { ...detail, links: projectLinks(projectId, yearParam), rsPolicies: projectRsPolicies(yearParam, projectId) },
+      { ...detail, links: projectLinks(projectId, yearParam), rsPolicies: projectRsPolicies(yearParam, projectId), oneLiner: projectOneLiner(projectId) },
       {
         headers: {
           'Cache-Control': API_CACHE_CONTROL,
