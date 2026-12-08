@@ -29,7 +29,9 @@ function CorporateNumber({ value }: { value: string | undefined }) {
     <span className="inline-flex items-center gap-1 tabular-nums text-[11px] lg:text-xs leading-none text-mirai-text-subtle" title={cn}>
       <span className="select-text leading-none">{cn}</span>
       <a href={links.gbizinfo} target="_blank" rel="noopener noreferrer" title={`gBizINFO で法人番号を確認: ${cn}`}
-        className="shrink-0 inline-flex items-center -mt-0.5 text-primary hover:text-primary-accent" onClick={e => e.stopPropagation()}>
+        aria-label={`gBizINFO で法人番号 ${cn} を確認（新しいタブで開く）`}
+        // 押しやすいよう見た目より広い当たり（24px 四方）を取る
+        className="-m-1.5 inline-flex shrink-0 items-center rounded p-1.5 text-primary outline-none hover:text-primary-accent focus-visible:ring-2 focus-visible:ring-primary/50" onClick={e => e.stopPropagation()}>
         <Link2 className="block size-3" aria-hidden="true" />
       </a>
     </span>
@@ -51,7 +53,7 @@ const chainLabel = (row: RecipientRow) => {
 
 function sortRows(rows: RecipientRow[], sort: Sort): RecipientRow[] {
   const byAmount = (a: RecipientRow, b: RecipientRow) => (b.a2 ?? -1) - (a.a2 ?? -1);
-  return [...rows].sort(sort === 'amount' ? byAmount : (a, b) => chainText(a).localeCompare(chainText(b)) || byAmount(a, b));
+  return [...rows].sort(sort === 'amount' ? byAmount : (a, b) => chainText(a).localeCompare(chainText(b), 'ja', { numeric: true }) || byAmount(a, b));
 }
 
 /** 支出比。1%未満は「<1%」、金額が無ければ空 */
@@ -103,13 +105,17 @@ function RecipientFacts({ row, othersNote }: { row: RecipientRow; othersNote: st
  * 絞り込み（ブロック・検索語）は親が済ませた行を受け取る。toolbar（検索欄・ブロックの切り替え）は
  * 列見出しと一緒に上へ貼りつけ、一覧を読み進めても絞り込みと並び替えに手が届くようにする。
  */
-export function RecipientsList({ rows: filtered, rowId, spendNetTotal, toolbar, notes }: {
+export function RecipientsList({ rows: filtered, rowId, total, spendNetTotal, showChain, toolbar, notes }: {
   rows: RecipientRow[];
   /** 行の安定した識別子（元の一覧での位置）。並び替え・絞り込みで開いた行がずれないように使う */
   rowId: (row: RecipientRow) => number;
+  /** 絞り込む前の件数（見出しに「11 / 33件」と出す） */
+  total: number;
   spendNetTotal: number;
+  /** 行に委託の段（A、A→B など）を添える。複数ブロックを混ぜて並べるとき、同名の行を見分けるため */
+  showChain?: boolean;
   toolbar?: React.ReactNode;
-  /** 貼りつく見出しの下、一覧の上に置く補足（絞り込んだブロックの委託元など） */
+  /** 一覧の下に置く補足（絞り込んだブロックの委託元・差額）。見出しと行の間に挟むと表が分断されるため下に置く */
   notes?: React.ReactNode;
 }) {
   const [sort, setSort] = useState<Sort>('amount');
@@ -122,31 +128,42 @@ export function RecipientsList({ rows: filtered, rowId, spendNetTotal, toolbar, 
   // 絞り込みや並びが変わったら「残りを表示」で広げた件数を戻す
   const [limitFor, setLimitFor] = useState(rows);
   if (limitFor !== rows) { setLimitFor(rows); setLimit(PAGE); }
-  const maxRatio = useMemo(() => Math.max(0, ...rows.map(r => shareOf(r.a2, spendNetTotal)?.ratio ?? 0)), [rows, spendNetTotal]);
+  // 絞り込みが変わったら開いた行を閉じる（並び替えだけなら開いたまま）。消えた行が開いたことになっていると、
+  // ホバーカードが出ないままになる
+  const [openFor, setOpenFor] = useState(filtered);
+  if (openFor !== filtered) { setOpenFor(filtered); setOpenId(null); }
   const shown = rows.slice(0, limit);
+  const anyOpen = openId !== null && shown.some(r => rowId(r) === openId);
+  const remaining = rows.length - shown.length;
+
+  // 並び順と列見出し。スマホでは貼りつく帯が画面を食うので、検索とブロックの切り替えだけを貼りつけ、これは流す
+  const header = (cls: string) => (
+    <div className={`items-center gap-2 px-1 py-1.5 text-[11px] lg:text-xs text-mirai-text-muted ${cls}`}>
+      <span className="flex flex-1 items-center gap-1" role="group" aria-label="並び順">
+        {([['amount', '金額順'], ['chain', '委託順']] as const).map(([key, label]) => (
+          <Button key={key} variant="ghost" size="xs" aria-pressed={sort === key} onClick={() => setSort(key)}
+            title={key === 'chain' ? '委託チェーン（A→B→C）の順。同じ段の中は金額の大きい順' : '金額の大きい順'}
+            className={`h-auto min-h-7 px-2 py-1 text-[11px] lg:min-h-0 lg:py-0.5 lg:text-xs ${sort === key ? 'bg-mirai-surface font-bold text-mirai-text' : 'font-normal text-mirai-text-muted'}`}>
+            {label}
+          </Button>
+        ))}
+        <span className="ml-1 tabular-nums" aria-live="polite">{rows.length !== total ? `${rows.length.toLocaleString()} / ${total.toLocaleString()}件` : `${total.toLocaleString()}件`}</span>
+      </span>
+      <span className="hidden w-36 shrink-0 sm:block">契約方式</span>
+      <span className="shrink-0 text-right sm:w-20 lg:w-24">金額</span>
+      <span className="hidden w-[5.5rem] shrink-0 text-right sm:block" title="実質支出額（再委託を除く支出）に対する割合。棒の長さも同じ割合">支出比</span>
+    </div>
+  );
 
   return (
     // 横に広い画面で名前と金額が離れすぎないよう、行の幅を抑える
     <div className="max-w-4xl text-xs lg:text-sm">
       {/* 狭い画面では目次バー（高さは --detail-nav-h）の下に貼りつく */}
-      <div className="sticky top-[var(--detail-nav-h,0px)] z-10 -mx-1 border-b border-mirai-border bg-card px-1 pt-1.5">
+      <div className="sticky top-[var(--detail-nav-h,0px)] z-10 -mx-1 border-b border-mirai-border bg-card px-1 pt-1.5 max-sm:pb-1.5">
         {toolbar}
-        <div className="flex items-center gap-2 py-1.5 text-[11px] lg:text-xs text-mirai-text-muted">
-          <span className="flex-1" role="group" aria-label="並び順">
-            {([['amount', '金額順'], ['chain', '委託順']] as const).map(([key, label]) => (
-              <Button key={key} variant="ghost" size="xs" aria-pressed={sort === key} onClick={() => setSort(key)}
-                title={key === 'chain' ? '委託チェーン（A→B→C）の順。同じ段の中は金額の大きい順' : '金額の大きい順'}
-                className={`h-auto px-1.5 py-0.5 text-[11px] lg:text-xs ${sort === key ? 'bg-mirai-surface font-bold text-mirai-text' : 'font-normal text-mirai-text-muted'}`}>
-                {label}
-              </Button>
-            ))}
-          </span>
-          <span className="hidden w-36 shrink-0 sm:block">契約方式</span>
-          <span className="shrink-0 text-right sm:w-20 lg:w-24">金額</span>
-          <span className="hidden w-[5.5rem] shrink-0 text-right sm:block" title="実質支出額（再委託を除く支出）に対する割合">支出比</span>
-        </div>
+        {header('hidden sm:flex')}
       </div>
-      {notes}
+      {header('flex border-b border-border sm:hidden')}
       {rows.length === 0 && <p className="py-2 text-xs lg:text-sm text-mirai-text-muted">該当する支出先はありません。</p>}
       <ul className="m-0 list-none p-0">
         {shown.map(row => {
@@ -167,13 +184,16 @@ export function RecipientsList({ rows: filtered, rowId, spendNetTotal, toolbar, 
               <button type="button" aria-expanded={open}
                 onClick={() => { hoverCard.current?.hide(); setOpenId(open ? null : id); }}
                 // 開いた詳細を読んでいる間はカードを出さない（下の行のカードが詳細の上にかぶさるため）
-                onPointerEnter={e => { if (e.pointerType === 'mouse' && openId === null) hoverCard.current?.show(hoverAt(e.clientX, e.clientY)); }}
+                onPointerEnter={e => { if (e.pointerType === 'mouse' && !anyOpen) hoverCard.current?.show(hoverAt(e.clientX, e.clientY)); }}
                 onPointerMove={e => { if (e.pointerType === 'mouse') hoverCard.current?.move(e.clientX, e.clientY); }}
                 onPointerLeave={() => hoverCard.current?.hide()}
                 className="flex w-full items-center gap-2 px-1 py-1.5 text-left transition-colors hover:bg-mirai-surface">
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
                   <span className={`shrink-0 text-[10px] text-mirai-text-placeholder transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true">▶</span>
                   <span className="truncate text-mirai-text-secondary">{label}</span>
+                  {showChain && chainText(row) && (
+                    <span className="shrink-0 rounded bg-mirai-surface px-1 text-[10px] tabular-nums text-mirai-text-muted" title={chainLabel(row)}>{chainText(row)}</span>
+                  )}
                   <RowBadge row={row} />
                 </span>
                 <span className="hidden w-36 shrink-0 sm:flex">
@@ -184,9 +204,9 @@ export function RecipientsList({ rows: filtered, rowId, spendNetTotal, toolbar, 
                 </span>
                 <span className="hidden w-[5.5rem] shrink-0 items-center justify-end gap-1.5 tabular-nums text-mirai-text-muted sm:flex">
                   {share && <>
-                    {/* 背景は行の地（開いた行・ホバー）と別の色にして、どの行でも棒の長さが読めるようにする */}
+                    {/* 棒の長さは右の数字と同じ割合（全体を 100%）。背景は行の地と別の色にして、開いた行でも読めるようにする */}
                     <span className="h-1.5 w-10 overflow-hidden rounded-full bg-mirai-border/60" aria-hidden="true">
-                      <span className="block h-full rounded-full bg-primary/70" style={{ width: `${maxRatio > 0 ? Math.max(4, (share.ratio / maxRatio) * 100) : 0}%` }} />
+                      <span className="block h-full rounded-full bg-primary/70" style={{ width: `${Math.max(3, Math.min(100, share.ratio * 100))}%` }} />
                     </span>
                     <span className="w-8 text-right">{share.label}</span>
                   </>}
@@ -197,11 +217,12 @@ export function RecipientsList({ rows: filtered, rowId, spendNetTotal, toolbar, 
           );
         })}
       </ul>
-      {rows.length > shown.length && (
+      {remaining > 0 && (
         <Button variant="ghost" size="sm" onClick={() => setLimit(l => l + PAGE * 5)} className="mt-1 w-full text-xs text-primary-accent">
-          残り {(rows.length - shown.length).toLocaleString()}件を表示
+          {remaining <= PAGE * 5 ? `残り ${remaining.toLocaleString()}件を表示` : `さらに ${(PAGE * 5).toLocaleString()}件を表示（残り ${remaining.toLocaleString()}件）`}
         </Button>
       )}
+      {notes && <div className="mt-2">{notes}</div>}
       <RecipientHoverLayer ref={hoverCard} />
     </div>
   );

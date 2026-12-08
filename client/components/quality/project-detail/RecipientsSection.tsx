@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { RecipientRow } from '@/app/lib/api/quality-recipients-loader';
 import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
@@ -31,6 +31,7 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
   const [tab, setTab] = useState<Tab>('recipients');
   const [blockFilter, setBlockFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // 検索は全角・半角や（株）/(株) の違いを吸収して照合する
   const names = useMemo(() => (recipients ?? []).map(r => normalizeName(r.n)), [recipients]);
@@ -95,13 +96,14 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
             <>
               <RecipientsStatus recipients={recipients} error={recipientsError} />
               {recipients && recipients.length > 0 && (
-                <RecipientsList rows={filtered} rowId={r => ids.get(r) ?? -1} spendNetTotal={item.spendNetTotal}
+                <RecipientsList rows={filtered} rowId={r => ids.get(r) ?? -1} total={recipients.length} spendNetTotal={item.spendNetTotal}
+                  showChain={!blockFilter && blockCounts.length >= 2}
                   toolbar={<div className="space-y-1.5">
                     <div className="relative">
-                      <input type="text" placeholder="支出先名で検索..." value={search} onChange={e => setSearch(e.target.value)} aria-label="支出先名で検索"
+                      <input ref={searchRef} type="text" placeholder="支出先名で検索..." value={search} onChange={e => setSearch(e.target.value)} aria-label="支出先名で検索"
                         className="w-full px-3 py-1 pr-8 lg:py-1.5 text-xs lg:text-sm border border-mirai-border rounded-md bg-card text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40" />
                       {search && (
-                        <Button variant="ghost" size="icon-sm" onClick={() => setSearch('')} aria-label="検索語を消す"
+                        <Button variant="ghost" size="icon-sm" onClick={() => { setSearch(''); searchRef.current?.focus(); }} aria-label="検索語を消す"
                           className="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-mirai-text-muted hover:text-mirai-text">✕</Button>
                       )}
                     </div>

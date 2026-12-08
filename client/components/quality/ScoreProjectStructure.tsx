@@ -67,12 +67,14 @@ export function ScoreBlockChips({ pid, year, counts, total, value, onChange }: {
   onChange: (blockId: string | null) => void;
 }) {
   const graph = useProjectBlocks(Number(pid), Number(year));
+  // ブロックのタブから支出先 0 件のブロックを選んだときも、選択中の札（解除つき）を出す
+  const shownCounts = value !== null && !counts.some(([id]) => id === value) ? [...counts, [value, 0] as const] : counts;
   const chip = (id: string | null, label: string, count: number, title?: string) => {
     const selected = value === id;
     return (
       <Button key={id ?? '*'} variant="ghost" size="xs" aria-pressed={selected} title={title}
         onClick={() => onChange(selected && id !== null ? null : id)}
-        className={`h-auto max-w-[16rem] shrink-0 gap-1 rounded-full px-2.5 py-0.5 text-[11px] lg:text-xs ${selected
+        className={`h-auto min-h-7 max-w-[16rem] shrink-0 gap-1 rounded-full px-2.5 py-1 text-[11px] lg:min-h-0 lg:py-0.5 lg:text-xs ${selected
           ? 'bg-primary/10 font-bold text-primary-accent hover:bg-primary/15'
           : 'bg-mirai-surface font-normal text-mirai-text-muted hover:text-mirai-text'}`}>
         <span className="truncate">{label}</span>
@@ -82,9 +84,10 @@ export function ScoreBlockChips({ pid, year, counts, total, value, onChange }: {
     );
   };
   return (
-    <div role="group" aria-label="ブロックで絞り込む" className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+    // 狭い画面では横に流れるので、右端を薄くして続きがあることを示す
+    <div role="group" aria-label="ブロックで絞り込む" className="flex gap-1 overflow-x-auto pb-0.5 pr-6 [scrollbar-width:none] max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]">
       {chip(null, 'すべて', total)}
-      {counts.map(([id, n]) => {
+      {shownCounts.map(([id, n]) => {
         const name = graph?.blocks.find(b => b.blockId === id)?.blockName;
         return chip(id, name ? `${id} ${name}` : `ブロック ${id}`, n, name ? `ブロック ${id} ${name}` : undefined);
       })}
