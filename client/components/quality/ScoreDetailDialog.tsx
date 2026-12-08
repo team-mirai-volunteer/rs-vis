@@ -214,7 +214,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
               {/* 成果目標・実績（RS 3-1）。見出しは部品側が持つ。記載が無い事業は部品が null を返し、枠ごと消える */}
               <div id={SECTION.outcomes} className="scroll-mt-14 lg:scroll-mt-0 border-b border-mirai-border px-6 py-2 lg:px-8 lg:py-4 [&:not(:has(*))]:hidden">
                 <ProjectOutcomeIndicators key={`${item.pid}-${sourceYear}`} pid={item.pid} year={sourceYear} scaleFont={scaleFont} defaultOpen
-                  id="score-outcome-indicators" focusTick={outcomeFocusTick} padding="py-1" headingPx={SECTION_HEADING_PX} />
+                  id="score-outcome-indicators" focusTick={outcomeFocusTick} padding="py-1" headingPx={SECTION_HEADING_PX} layout="table" />
               </div>
 
               {/* 政府・検査機関による調査（財務省 予算執行調査・会計検査院 決算検査報告）と関連ページ。どれも無ければ節ごと消える */}

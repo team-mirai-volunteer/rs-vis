@@ -99,13 +99,84 @@ function IndicatorCard({ indicator, scaleFont, sheetYear }: { indicator: Project
   </li>;
 }
 
+/** 指標の要点。最新の実績年度と、その年度（なければ最終目標年度）の目標・達成率 */
+function indicatorSummary(indicator: ProjectIndicator) {
+  const actualYears = Object.keys(indicator.actual).sort((a, b) => Number(a) - Number(b));
+  const latest = actualYears.at(-1) ?? null;
+  const targetYears = Object.keys(indicator.target).sort((a, b) => Number(a) - Number(b));
+  const targetYear = latest && latest in indicator.target ? latest : targetYears.at(-1) ?? null;
+  return { actualYears, latest, targetYear };
+}
+
+/**
+ * 詳細ダイアログ向けの表。指標 1 件を 1 行にまとめる（カードを縦に並べると 1 事業で数千 px になるため）。
+ * 目標の文章・出典は指標名の下に小さく、過去の実績は「これまで」の列に流す。
+ */
+function IndicatorTable({ list, scaleFont }: { list: ProjectIndicator[]; scaleFont: (px: number) => number }) {
+  const metaPx = scaleFont(10);
+  return <div className="overflow-x-auto">
+    <table className="w-full min-w-[40rem] border-collapse" style={{ fontSize: scaleFont(11) }}>
+      <thead>
+        <tr className="border-b border-mirai-border text-left text-mirai-text-muted" style={{ fontSize: metaPx }}>
+          <th scope="col" className="w-12 py-1 pr-2 font-normal">期間</th>
+          <th scope="col" className="py-1 pr-3 font-normal">指標</th>
+          <th scope="col" className="w-36 py-1 pr-3 font-normal">これまでの実績</th>
+          <th scope="col" className="w-28 py-1 pr-3 text-right font-normal">最新の実績</th>
+          <th scope="col" className="w-28 py-1 pr-3 text-right font-normal">目標</th>
+          <th scope="col" className="w-16 py-1 text-right font-normal">達成率</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-mirai-border">
+        {list.map(indicator => {
+          const { actualYears, latest, targetYear } = indicatorSummary(indicator);
+          const name = indicator.indicator && indicator.indicator !== '--' ? indicator.indicator : null;
+          const past = actualYears.slice(0, -1);
+          const rate = latest ? indicator.rate[latest] : undefined;
+          return <tr key={indicator.no} className="align-top">
+            <td className="py-1.5 pr-2">
+              {indicator.period
+                ? <span className="whitespace-nowrap rounded-md bg-mirai-surface-light px-1.5 py-0.5 font-bold text-mirai-text-subtle" style={{ fontSize: metaPx }}>{periodLabel(indicator.period)}</span>
+                : <span className="text-mirai-text-placeholder">—</span>}
+            </td>
+            <td className="py-1.5 pr-3">
+              <div className="font-bold text-mirai-text">
+                {name ?? <span className="font-normal text-mirai-text-muted">指標名の記載なし</span>}
+                {name && indicator.unit && <span className="ml-1 font-normal text-mirai-text-muted">（{indicator.unit}）</span>}
+                {indicator.goalType === '定性的' && <span className="ml-1.5 rounded-md bg-mirai-surface-light px-1.5 py-0.5 font-normal text-mirai-text-muted" style={{ fontSize: metaPx }}>定性的</span>}
+              </div>
+              {(indicator.goal || indicator.direction || indicator.source) && (
+                // 目標の文章は長いもの（5 行以上）があるので 2 行で切り、全文はツールチップに
+                <div className="mt-0.5 line-clamp-2 leading-relaxed text-mirai-text-muted" style={{ fontSize: metaPx }}
+                  title={[indicator.goal, indicator.direction, indicator.source && `出典: ${indicator.source}`].filter(Boolean).join('\n')}>
+                  {[indicator.goal, indicator.direction, indicator.source && `出典: ${indicator.source}`].filter(Boolean).join('・')}
+                </div>
+              )}
+              {indicator.qualitativeResult && <div className="mt-0.5 leading-relaxed text-mirai-text-secondary"><span className="text-mirai-text-muted">実績（定性）: </span>{indicator.qualitativeResult}</div>}
+            </td>
+            <td className="py-1.5 pr-3 tabular-nums text-mirai-text-muted" title={past.map(y => `${y}年度 ${formatIndicatorValue(indicator.actual[y])}`).join('\n') || undefined}>
+              {past.length ? past.map(y => formatIndicatorValue(indicator.actual[y])).join(' → ') : <span className="text-mirai-text-placeholder">—</span>}
+            </td>
+            <td className="py-1.5 pr-3 text-right tabular-nums">
+              {latest ? <><span className="font-bold text-mirai-text">{formatIndicatorValue(indicator.actual[latest])}</span><span className="ml-1 text-mirai-text-muted" style={{ fontSize: metaPx }}>{latest}</span></> : <span className="text-mirai-text-placeholder">—</span>}
+            </td>
+            <td className="py-1.5 pr-3 text-right tabular-nums text-mirai-text-secondary">
+              {targetYear ? <>{formatIndicatorValue(indicator.target[targetYear])}<span className="ml-1 text-mirai-text-muted" style={{ fontSize: metaPx }}>{targetYear}</span></> : <span className="text-mirai-text-placeholder">—</span>}
+            </td>
+            <td className={`py-1.5 text-right font-bold tabular-nums ${rateClass(rate)}`}>{formatRate(rate)}</td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
+  </div>;
+}
+
 /**
  * @param pid 事業ID
  * @param year 参照する RS シート年度（予算要求年度のときは呼び出し側が実績のある年度へ写す）
  * @param scaleFont 共有部品の文字サイズ倍率（サイドパネル基準 11px）
  * @param defaultOpen 初期状態で開くか。評価一覧の詳細パネルは開く
  */
-export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3.5 py-2', defaultOpen = false, id, focusTick = 0, headingPx }: {
+export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3.5 py-2', defaultOpen = false, id, focusTick = 0, headingPx, layout = 'cards' }: {
   pid: number | string; year: number | string; scaleFont: (px: number) => number; padding?: string; defaultOpen?: boolean;
   /** 節の要素 id。政策評価の所見（検証可能性）からここへ飛ぶリンクの飛び先に使う */
   id?: string;
@@ -113,6 +184,8 @@ export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3
   focusTick?: number;
   /** 見出し「成果目標・実績」の文字サイズ（px）。親が節の見出しの大きさをそろえるときに渡す。既定は scaleFont(11) */
   headingPx?: number;
+  /** cards: 指標ごとのカード（サイドパネル）。table: 1 指標 1 行の表（評価一覧の詳細） */
+  layout?: 'cards' | 'table';
 }) {
   const key = `${year}-${pid}`;
   const data = useCached(cache, key, `/api/project-indicators/${pid}?year=${year}`, extract);
@@ -168,9 +241,11 @@ export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3
             <span className={`rounded-md px-1.5 py-0.5 font-bold ${meta.cls}`} style={{ fontSize: scaleFont(10) }}>{meta.label}</span>
             <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>{list.length}件{meta.note && `・${meta.note}`}</span>
           </div>
-          <ul className="space-y-1.5">
-            {list.map(i => <IndicatorCard key={i.no} indicator={i} scaleFont={scaleFont} sheetYear={data.sheetYear} />)}
-          </ul>
+          {layout === 'table'
+            ? <IndicatorTable list={list} scaleFont={scaleFont} />
+            : <ul className="space-y-1.5">
+              {list.map(i => <IndicatorCard key={i.no} indicator={i} scaleFont={scaleFont} sheetYear={data.sheetYear} />)}
+            </ul>}
         </div>;
       })}
       <p className="text-mirai-text-muted" style={{ fontSize: metaPx }}>{explanation}。* は実績が未記載の年度（シート年度より後は最終目標年度だけを示す）</p>

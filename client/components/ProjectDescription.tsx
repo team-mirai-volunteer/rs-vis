@@ -28,8 +28,8 @@ export function ProjectDescription({ detail, showSourceLink = true, sheetYear, s
   const large = size === 'large';
   return <div className={large ? 'space-y-4 text-sm' : 'space-y-3 text-xs'}>
     {/* 区分・期間などの補足と政策体系は、本文より目立たない同じ小さな文字でまとめる */}
-    <div className={`space-y-1 text-mirai-text-muted ${large ? 'text-xs' : 'text-[10px]'}`}>
-    <div className="flex flex-wrap gap-x-3 gap-y-1">
+    <div className={`space-y-0.5 leading-relaxed text-mirai-text-muted ${large ? 'text-xs' : 'text-[10px]'}`}>
+    <div className="flex flex-wrap gap-x-3">
       {detail.category && <span>区分: {detail.category}</span>}
       {(detail.startYear || detail.startYearUnknown) && <span>開始: {detail.startYear ? `${detail.startYear}年度` : '不明'}</span>}
       {years !== null && <span title={`${sheetYear}年版シートの年度 − 開始年度 ＋ 1（評価一覧の継続年数と同じ）。実績の年度（${Number(sheetYear) - 1}年度）ではなく、シートの年度で数えています`} className="font-bold text-mirai-text-secondary">継続年数: {years}年（{sheetYear}年版シート時点）</span>}
@@ -39,14 +39,9 @@ export function ProjectDescription({ detail, showSourceLink = true, sheetYear, s
     </div>
     {detail.rsPolicies && detail.rsPolicies.length > 0 && <ProjectRsPolicies policies={detail.rsPolicies} />}
     </div>
-    {/* large（詳細ダイアログのデスクトップ）は 1 行が長くなりすぎないよう、目的・現状課題｜概要 の 2 列にする */}
-    <div className={large && detail.overview && (detail.purpose || detail.currentIssues) ? 'grid gap-x-10 gap-y-4 lg:grid-cols-2' : 'space-y-3'}>
-      {(detail.purpose || detail.currentIssues) && <div className={large ? 'space-y-4' : 'space-y-3'}>
-        <TextBlock label="目的" text={detail.purpose} />
-        <TextBlock label="現状・課題" text={detail.currentIssues} />
-      </div>}
-      <TextBlock label="概要" text={detail.overview} />
-    </div>
+    <TextBlock label="目的" text={detail.purpose} />
+    <TextBlock label="現状・課題" text={detail.currentIssues} />
+    <TextBlock label="概要" text={detail.overview} />
   </div>;
 }
 
@@ -72,19 +67,19 @@ const RS_POLICY_VISIBLE = 3;
 
 /** 事業が属する施策（府省 › 政策 › 施策）。府省の政策評価ページへのリンクを添える。区分などの補足と同じ目立たない書き方 */
 function ProjectRsPolicies({ policies }: { policies: ProjectRsPolicy[] }) {
-  const item = (p: ProjectRsPolicy) => <li key={p.policyId} className="leading-relaxed">
+  const item = (p: ProjectRsPolicy) => <li key={p.policyId}>
     {[...p.path.slice(0, -1).map(n => policyDisplayName(n)), policyDisplayName(p.path.at(-1) ?? '', p.unaffiliated)].join(' › ')}
     {p.url && /^https?:\/\//.test(p.url) && <a href={p.url} target="_blank" rel="noopener noreferrer" title="府省が記入した政策評価のページ"
       className="ml-1 whitespace-nowrap text-primary underline-offset-4 hover:underline hover:text-primary-accent">政策評価 ↗</a>}
   </li>;
   const rest = policies.slice(RS_POLICY_VISIBLE);
-  return <div className="flex gap-1">
+  return <div className="flex items-baseline gap-1">
     <span className="shrink-0" title="各府省がレビューシートで選んだ、この事業の属する施策">政策体系{policies.length > 1 ? `（${policies.length}施策）` : ''}:</span>
     <div className="min-w-0">
-      <ul className="m-0 list-none space-y-0.5 p-0">{policies.slice(0, RS_POLICY_VISIBLE).map(item)}</ul>
+      <ul className="m-0 list-none p-0">{policies.slice(0, RS_POLICY_VISIBLE).map(item)}</ul>
       {rest.length > 0 && <details className="mt-0.5">
         <summary className="cursor-pointer">ほか {rest.length}施策</summary>
-        <ul className="m-0 mt-0.5 list-none space-y-0.5 p-0">{rest.map(item)}</ul>
+        <ul className="m-0 list-none p-0">{rest.map(item)}</ul>
       </details>}
     </div>
   </div>;
