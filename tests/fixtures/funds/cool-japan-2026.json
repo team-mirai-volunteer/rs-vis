@@ -1,0 +1,60 @@
+{
+  "id": "f9fda140-60b2-429c-a7aa-4075204974ce",
+  "fiscal_year": 2026,
+  "name": "無し",
+  "remark": "実績　2025年度（見込み）出資については、貸付を含む。\n\n2023年度出資、貸付の各額については以下の通り修正。\n実績：\n・出資　\n決定　2023年度　4,940,000千円、実行　2023年度　2,737,985.410千円 \n・貸付　\n決定　2023年度　5,636,000千円、実行　2023年度　5,475,547.945千円  \n理由：誤って1桁多い額を計上していたため。",
+  "fund_additional_attributes": {
+    "id": "108edf15-c4dd-48c0-b624-09918dc725f8",
+    "project_id": "f9fda140-60b2-429c-a7aa-4075204974ce",
+    "fund_sheet_number": 1804,
+    "fund_sheet_branch_number": null,
+    "fund_sheet_type": "investment",
+    "fund_business_name": null,
+    "fund_owner": "株式会社海外需要開拓支援機構",
+    "corporate_form": null,
+    "optional_corporate_form": null,
+    "operation_forms": [],
+    "business_forms": [
+      "investment",
+      "loan"
+    ],
+    "effort_and_result": null,
+    "effort_and_result_and_overview": null,
+    "necessity_type": null,
+    "necessity_reasons": null,
+    "composition_backgrounds": null,
+    "national_treasury_return_backgrounds": null,
+    "scheduled_end": {},
+    "matter_of_act_for_normalization_of_grant": null,
+    "accounting_types": [],
+    "accounting_type_ids": [],
+    "number_of_local_fund_building": null,
+    "investments": {
+      "annual_investments_from_the_government": [
+        9000000000,
+        8000000000,
+        0
+      ],
+      "accumulated_investment_from_private_sectors": 10700000000,
+      "accumulated_investments_from_the_government": [
+        {
+          "amount": 140600000000,
+          "account_title_id": "1f6c44d8-61e7-4744-b4eb-3bb4be9938aa",
+          "accounting_type_id": "6f19599e-2bdf-4652-81a0-d2a6f5a9e0d9"
+        }
+      ]
+    },
+    "personnel_expenses": null,
+    "execution_divergences": null,
+    "additional_jurisdictional_users": [],
+    "fund_budget_classification": null,
+    "recent_budget_measure_year": null,
+    "budget_reason_with_achievement_status_and_review_result": null,
+    "next_budget_measure_review_year": null
+  },
+  "inspection_evaluation": {
+    "overview_of_reviews_carried_out_in_the_past": null
+  },
+  "source": "https://rssystem.go.jp/api/projects/f9fda140-60b2-429c-a7aa-4075204974ce/",
+  "fetchedOn": "2026-12-06"
+}
