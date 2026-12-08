@@ -67,6 +67,9 @@ function shapeFundSummary(f: Fund) {
     createdYear: f.createdYear,
     endDate: f.endDate,
     latestSheetYear: latest?.sheetYear ?? null,
+    sheetType: latest?.sheetType ?? null,
+    governmentInvestmentTotal: latest?.investments?.governmentTotal ?? null,
+    privateInvestmentTotal: latest?.investments?.privateTotal ?? null,
     balance: latest?.balance ?? null,
     expense: latest?.expense ?? null,
     returned: latest?.returned ?? null,
@@ -85,7 +88,8 @@ export function shapeFundSearch(funds: readonly Fund[], q: string, pid: string |
   candidates.sort((a, b) => (latestYear(b)?.balance ?? 0) - (latestYear(a)?.balance ?? 0));
   return {
     totalHits: candidates.length,
-    notes: ['残高は最新シート年度の年度初め残高（円）。詳細は get_fund(key)'],
+    notes: ['残高は最新シート年度の年度初め残高（円）。詳細は get_fund(key)',
+      '出資状況表の出資累計は基金残高・損失額とは異なる。点検のnullは未記載・不明で非該当ではない。'],
     items: candidates.slice(0, FUND_SEARCH_LIMIT).map(shapeFundSummary),
   };
 }
@@ -106,6 +110,7 @@ export function shapeFund(f: Fund) {
     compositions: f.compositions,
     relatedProjects: f.relatedProjects.slice(0, FUND_RELATED_LIMIT),
     years: f.years.map(y => ({
+      sheetType: y.sheetType ?? null, investments: y.investments ?? null, remark: y.remark ?? null,
       sheetYear: y.sheetYear, balance: y.balance, nationalBalance: y.nationalBalance, granted: y.granted,
       income: y.income, expense: y.expense, businessExpense: y.businessExpense, adminExpense: y.adminExpense,
       adminRate: y.adminRate, returned: y.returned, divergence: y.divergence, ownership: y.ownership,

@@ -2,6 +2,11 @@
 
 /** 1つのシート年度の数値。シート年度 N の「前年度」は年度 N−1 の実績、残高は年度 N−1 の末（= 年度 N の初め） */
 export interface FundYear {
+  /** 出資状況表は investment。旧データでは未収録 */
+  sheetType?: string | null;
+  /** 訂正を含む当該年度シートの注記（原文） */
+  remark?: string | null;
+  investments?: FundInvestments | null;
   sheetYear: number;
   /** 年度初めの基金残高（円） */
   balance: number | null;
@@ -39,11 +44,20 @@ export interface FundComposition {
 
 /** 低執行基金の点検（基金シートの点検欄）。true の項目が該当 */
 export interface FundInspectionFlags {
-  noRecentResult: boolean;
-  ceasedOperations: boolean;
-  lostPurpose: boolean;
-  ownershipFarAboveOne: boolean;
-  unlikelyToBeUsed: boolean;
+  noRecentResult: boolean | null;
+  ceasedOperations: boolean | null;
+  lostPurpose: boolean | null;
+  ownershipFarAboveOne: boolean | null;
+  unlikelyToBeUsed: boolean | null;
+}
+
+/** 出資累計は基金残高・損失額とは異なる。金額は円 */
+export interface FundInvestments {
+  governmentTotal: number | null;
+  privateTotal: number | null;
+  governmentContributions: { amount: number | null; accountTitleId: string | null; accountingTypeId: string | null }[];
+  /** APIの配列順を保持。年度の対応を推測しない */
+  annualGovernmentAmounts: (number | null)[];
 }
 
 export interface Fund {
@@ -87,7 +101,7 @@ export interface Fund {
 }
 
 export interface FundsFile {
-  metadata: { generatedAt: string; sheetYears: number[]; source: string; notes: string[] };
+  metadata: { generatedAt: string; disclosuresUpdatedAt?: string; sheetYears: number[]; source: string; notes: string[] };
   funds: Fund[];
 }
 

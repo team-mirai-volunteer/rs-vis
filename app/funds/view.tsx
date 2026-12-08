@@ -19,12 +19,14 @@ import {
 } from '@/app/lib/funds';
 import type { Fund, FundsFile } from '@/types/funds';
 import { FundPayments } from './fund-payments';
+import { FundDisclosure } from './fund-disclosure';
 
-type SortKey = 'balance' | 'expense' | 'years' | 'returned' | 'adminRate' | 'ownership' | 'endDate' | 'name';
+type SortKey = 'balance' | 'expense' | 'years' | 'returned' | 'adminRate' | 'ownership' | 'endDate' | 'name' | 'governmentInvestment';
 const SORTS: { key: SortKey; label: string }[] = [
   { key: 'balance', label: '残高' }, { key: 'expense', label: '前年度支出' }, { key: 'years', label: '残高÷支出' },
   { key: 'returned', label: '国庫返納' }, { key: 'adminRate', label: '管理費率' }, { key: 'ownership', label: '保有割合' },
   { key: 'endDate', label: '終了予定' }, { key: 'name', label: '基金名' },
+  { key: 'governmentInvestment', label: '政府出資累計' },
 ];
 
 const yen = (v: number | null) => (v === null ? '—' : formatBudgetFromYen(v));
@@ -43,6 +45,7 @@ function sortValue(f: Fund, key: SortKey): number | string | null {
     case 'ownership': return y.ownership;
     case 'endDate': return f.endDate;
     case 'name': return f.name;
+    case 'governmentInvestment': return y.investments?.governmentTotal ?? null;
   }
 }
 
@@ -132,7 +135,7 @@ export default function FundsView() {
     </AppHeader>
     {/* 見出しと全体の集計は評価一覧と同じ帯（白・下罫線）に置き、操作と表はその下の背景の上に並べる */}
     <div className="shrink-0 border-b border-mirai-border bg-card px-3 py-3 sm:px-4">
-      <h1 className="text-lg font-bold text-mirai-text">基金の残高と収支</h1>
+      <h1 className="text-lg font-bold text-mirai-text">基金の残高と収支・出資状況</h1>
       {/* 取得前に 0 件・0 円を出すと「基金が無い」と読めるので、届くまで集計は出さない */}
       {!data ? <p className="mt-1 text-sm text-mirai-text-muted">{data === undefined ? '読み込み中…' : '—'}</p> :
       <p className="mt-1 text-sm text-mirai-text-muted">
@@ -178,7 +181,7 @@ export default function FundsView() {
             : data === null ? <p className="p-4 text-sm text-mirai-text-muted">基金データを読み込めませんでした。</p>
             : <table className="w-full min-w-[880px] text-xs">
               <thead className="sticky top-0 z-10 bg-mirai-surface text-mirai-text-muted">
-                <tr>{[['基金・保有法人・府省', 'name'], ['残高', 'balance'], ['前年度支出', 'expense'], ['残高÷支出', 'years'], ['国庫返納', 'returned'], ['管理費率', 'adminRate'], ['保有割合', 'ownership'], ['終了予定', 'endDate'], ['論点', null]].map(([label, key]) =>
+                <tr>{[['基金・保有法人・府省', 'name'], ['残高', 'balance'], ['政府出資累計', 'governmentInvestment'], ['前年度支出', 'expense'], ['残高÷支出', 'years'], ['国庫返納', 'returned'], ['管理費率', 'adminRate'], ['保有割合', 'ownership'], ['終了予定', 'endDate'], ['論点', null]].map(([label, key]) =>
                   <th key={label} title={FUND_COLUMN_DESCRIPTIONS[key ?? 'signals']} className={`whitespace-nowrap px-2 py-2 font-bold ${key && key !== 'name' && key !== 'endDate' ? 'text-right' : 'text-left'} ${key ? 'cursor-pointer hover:text-mirai-text' : 'cursor-help'}`}
                     onClick={key ? () => setSort(s => ({ key: key as SortKey, desc: s.key === key ? !s.desc : key !== 'name' && key !== 'endDate' })) : undefined}>
                     {label}{sort.key === key ? (sort.desc ? ' ▼' : ' ▲') : ''}</th>)}</tr>
@@ -189,6 +192,7 @@ export default function FundsView() {
                   onClick={() => setSelectedKey(f.key)} className={`cursor-pointer hover:bg-mirai-surface-teal/60 ${selectedKey === f.key ? 'bg-mirai-surface-teal/60' : ''}`}>
                   <td className="max-w-[260px] px-2 py-1.5 min-[1700px]:max-w-[300px]"><div className="truncate font-medium" title={f.name}>{f.name}{latestYear(f).sheetYear < currentYear && <span className="ml-1 rounded bg-mirai-surface px-1 text-[10px] font-normal text-mirai-text-muted">{latestYear(f).sheetYear}年版まで</span>}</div>{f.sheetTitle && <div className="truncate text-[11px] text-mirai-text-subtle" title={f.sheetTitle}>{f.sheetTitle}</div>}<div className="truncate text-[11px] text-mirai-text-muted" title={`${f.owner} · ${f.ministry}`}>{f.owner} · {f.ministry}</div></td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{yen(y.balance)}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{yen(y.investments?.governmentTotal ?? null)}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-mirai-text-subtle">{yen(y.expense)}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{yrs === null ? '—' : `${yrs >= 100 ? Math.round(yrs).toLocaleString() : yrs.toFixed(1)}年分`}</td>
                   <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-mirai-text-subtle">{y.returned ? yen(y.returned) : '—'}</td>
@@ -220,6 +224,7 @@ function FundDetail({ fund: f, signals, onClose, onPrev, onNext, position }: {
   position: { index: number; total: number };
 }) {
   const latestSheet = latestYear(f).sheetYear;
+  const investment = latestYear(f).sheetType === 'investment';
   return <aside aria-label={`${f.name} の詳細`}
     className="fixed inset-0 z-50 overflow-y-auto bg-card p-4 text-xs lg:static lg:z-auto lg:min-h-0 lg:w-[380px] lg:shrink-0 min-[1700px]:w-[440px] lg:rounded-xl lg:border lg:border-mirai-border lg:shadow-soft">
     {/* 前後の基金へ（↑↓キーでも移れる） */}
@@ -242,7 +247,8 @@ function FundDetail({ fund: f, signals, onClose, onPrev, onNext, position }: {
     {signals.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{signals.map(s => <span key={s} title={FUND_SIGNAL_DESCRIPTIONS[s]}
       className="rounded-md bg-status-warn-bg px-1.5 py-0.5 text-[10px] font-bold text-status-warn-fg">{FUND_SIGNAL_LABELS[s]}</span>)}</div>}
     {/* 要点の数字（最新の基金シート） */}
-    {(() => { const y = latestYear(f); const yrs = spendingYears(y); return <dl className="mt-3 grid grid-cols-2 gap-2">
+    <FundDisclosure fund={f} />
+    {!investment && (() => { const y = latestYear(f); const yrs = spendingYears(y); return <dl className="mt-3 grid grid-cols-2 gap-2">
       {([['年度末の残高', yen(y.balance)], ['前年度の支出', yen(y.expense)], ['残高÷支出', yrs === null ? '—' : `${yrs >= 100 ? Math.round(yrs).toLocaleString() : yrs.toFixed(1)}年分`], ['国庫返納', y.returned ? yen(y.returned) : '—']] as [string, string][])
         .map(([label, value]) => <div key={label} className="rounded-xl bg-mirai-surface px-3 py-2">
           <dt className="text-[11px] text-mirai-text-muted">{label}</dt><dd className="text-base font-bold tabular-nums text-mirai-text">{value}</dd></div>)}
@@ -254,7 +260,7 @@ function FundDetail({ fund: f, signals, onClose, onPrev, onNext, position }: {
       <div><dt className="text-mirai-text-muted">運営の形態</dt><dd>{formLabels(f.operationForms, OPERATION_FORM_LABELS).join('・') || '—'}</dd></div>
       <div><dt className="text-mirai-text-muted">事業の形態</dt><dd>{formLabels(f.businessForms, BUSINESS_FORM_LABELS).join('・') || '—'}</dd></div>
     </dl>
-    <h3 className="mb-1 mt-4 font-bold text-mirai-text-secondary">残高と収支の推移</h3>
+    {!investment && <><h3 className="mb-1 mt-4 font-bold text-mirai-text-secondary">残高と収支の推移</h3>
     <table className="w-full table-fixed text-[11px]">
       <thead className="text-mirai-text-muted"><tr><th className="w-[30%] text-left font-normal" />{f.years.map(y => <th key={y.sheetYear} className="text-right font-normal">{fyLabel(y.sheetYear)}</th>)}</tr></thead>
       <tbody className="divide-y divide-border tabular-nums">
@@ -263,7 +269,7 @@ function FundDetail({ fund: f, signals, onClose, onPrev, onNext, position }: {
           .map(([label, fmt]) => <tr key={label}><td className="py-1 text-mirai-text-muted">{label}</td>{f.years.map(y => <td key={y.sheetYear} className="py-1 text-right">{fmt(y)}</td>)}</tr>)}
       </tbody>
     </table>
-    <p className="mt-1 text-[10px] text-mirai-text-muted">年度は実績の年度です（{f.years[0].sheetYear}〜{latestSheet}年版基金シートに記載された「前年度」の値）。残高はその年度の末の値です。</p>
+    <p className="mt-1 text-[10px] text-mirai-text-muted">年度は実績の年度です（{f.years[0].sheetYear}〜{latestSheet}年版基金シートに記載された「前年度」の値）。残高はその年度の末の値です。</p></>}
     {f.compositions.length > 0 && <>
       <h3 className="mb-1 mt-4 font-bold text-mirai-text-secondary">造成の経緯（国費の投入）</h3>
       <ul className="m-0 list-none space-y-0.5 p-0">{f.compositions.map((c, i) => <li key={i} className="flex justify-between gap-2">
@@ -282,7 +288,7 @@ function FundDetail({ fund: f, signals, onClose, onPrev, onNext, position }: {
     {f.ownershipBasis && <LongText title="保有割合の算定根拠（府省の記載）" text={f.ownershipBasis} />}
     <h3 className="mb-1 mt-4 font-bold text-mirai-text-secondary">低執行の基金の点検（府省の記載）</h3>
     <ul className="m-0 list-none space-y-0.5 p-0">{(Object.keys(INSPECTION_LABELS) as (keyof Fund['inspection'])[]).map(k => <li key={k} className="flex justify-between gap-2">
-      <span className="text-mirai-text-subtle">{INSPECTION_LABELS[k]}</span><span className={f.inspection[k] ? 'font-bold text-status-warn-fg' : 'text-mirai-text-muted'}>{f.inspection[k] ? '該当' : '—'}</span></li>)}</ul>
+      <span className="text-mirai-text-subtle">{INSPECTION_LABELS[k]}</span><span className={f.inspection[k] ? 'font-bold text-status-warn-fg' : 'text-mirai-text-muted'}>{f.inspection[k] === true ? '該当' : f.inspection[k] === false ? '非該当' : '未記載・不明'}</span></li>)}</ul>
     {f.inspectionNote && <LongText title="点検の記載" text={f.inspectionNote} />}
     {f.overviewUrl && /^https?:\/\//.test(f.overviewUrl) && <p className="mt-3"><a href={f.overviewUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4 hover:text-primary-accent">府省の事業概要 ↗</a></p>}
   </aside>;
@@ -298,6 +304,7 @@ function FundsHelp() {
     <h2 className="mb-2 mt-4 text-[13px] font-bold">データについて</h2>
     <ul className="m-0 list-disc space-y-1 pl-4 text-mirai-text-subtle">
       <li>RSシステムの基金シート（RS公開API）。金額・率は府省の記載どおりで、このサイトでは検証していません。</li>
+      <li>出資状況表は法人への出資累計を詳細に表示します。通常の基金残高・支出の合計には含めません。点検の未記載は非該当と区別します。</li>
       <li>シート年度 N の「前年度」の値は年度 N−1 の実績です。残高は年度 N−1 の末（年度 N の初め）の値です。</li>
       <li>造成元の事業は、基金シートに記載された関連レビューシート・造成の経緯から引き当てています（全基金の約3分の1）。</li>
     </ul>

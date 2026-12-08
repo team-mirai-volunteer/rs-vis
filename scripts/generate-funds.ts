@@ -11,6 +11,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Fund, FundComposition, FundPaymentsFile, FundsFile, FundYear } from '../types/funds';
 import { paymentGroups } from '../app/lib/payment-groups';
+import { fundDisclosureName, readFundDisclosure, withFundDisclosure } from '../app/lib/fund-disclosure';
 
 const SHEET_YEARS = [2024, 2025, 2026];
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -48,7 +49,7 @@ for (const sheetYear of SHEET_YEARS) {
     if (fs.existsSync(groupsFile)) acc.payments.set(sheetYear, JSON.parse(fs.readFileSync(groupsFile, 'utf8')).data ?? []);
     // 新しいシートの記載（名称・終了予定・点検など）を正にする
     if (sheetYear >= (acc.latest.fiscal_year ?? 0)) { acc.latest = p; acc.detail = detail ?? acc.detail; }
-    acc.years.push({
+    acc.years.push(withFundDisclosure({
       sheetYear,
       balance: num(p.beginning_of_the_fund_balance),
       nationalBalance: num(ie.national_equivalent_of_the_balance),
@@ -62,7 +63,7 @@ for (const sheetYear of SHEET_YEARS) {
       divergence: num(p.previous_year_divergence_rate),
       ownership: num(p.ownership_ratio),
       projectId: p.id,
-    });
+    }, detail ?? {}));
     for (const r of detail?.related_projects ?? []) {
       const m = /^(\d+):/.exec(r.name ?? '');
       if (m && (r.relation_type === 'ks-link-base' || r.relation_type === 'others-base')) acc.related.add(String(Number(m[1])));
@@ -90,13 +91,16 @@ for (const [key, acc] of byKey) {
   const inspectionNote = [text(low.reasons_for_leaving) && `残している理由: ${text(low.reasons_for_leaving)}`,
     text(low.results_of_investigations) && `点検の結果: ${text(low.results_of_investigations)}`].filter(Boolean).join('\n') || null;
   const name = text(a.fund_business_name) ?? p.name;
+  const owner = text(p.fund_owner) ?? text(a.fund_owner) ?? '';
+  const disclosure = readFundDisclosure(acc.detail ?? {});
+  const display = fundDisclosureName(name, owner, disclosure.sheetType);
   funds.push({
     key,
-    name,
-    sheetTitle: text(p.name) && text(p.name) !== name ? text(p.name) : null,
+    name: display.name,
+    sheetTitle: display.sheetTitle ?? (text(p.name) && text(p.name) !== name ? text(p.name) : null),
     branchNumber: num(p.fund_sheet_branch_number),
     ministry: p.ministry_name ?? '',
-    owner: text(p.fund_owner) ?? text(a.fund_owner) ?? '',
+    owner,
     ownerForm: text(a.corporate_form),
     sheetNumber: num(p.fund_sheet_number),
     operationForms: p.operation_forms ?? [],
@@ -106,10 +110,7 @@ for (const [key, acc] of byKey) {
     newApplicationEndDate: text(p.scheduled_end_end_date_of_new_application_receiving),
     necessity: text(a.necessity_reasons),
     ownershipBasis,
-    inspection: {
-      noRecentResult: !!low.has_no_result_recent, ceasedOperations: !!low.has_ceased_operations, lostPurpose: !!low.has_fund_that_lost_purpose,
-      ownershipFarAboveOne: !!low.has_exceed_one_significantly, unlikelyToBeUsed: !!low.has_deemed_unlikely_to_be_used,
-    },
+    inspection: disclosure.inspection,
     inspectionNote,
     overviewUrl: text(acc.detail?.overview_url),
     compositions: [...acc.compositions.values()].sort((x, y) => (x.fiscalYear ?? 0) - (y.fiscalYear ?? 0)),

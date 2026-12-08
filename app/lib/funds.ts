@@ -6,9 +6,11 @@
 import type { Fund, FundYear } from '@/types/funds';
 import { normalizeRecipientName } from '@/app/lib/recipient-key';
 
-export type FundSignal = 'newApplicationClosed' | 'pastEnd' | 'tenYears' | 'noSpending' | 'noSpendingRecord' | 'returned' | 'ownershipOverOne' | 'inspection';
+export type FundSignal = 'newApplicationClosed' | 'pastEnd' | 'tenYears' | 'noSpending' | 'noSpendingRecord' | 'returned' | 'ownershipOverOne' | 'inspection' | 'investment' | 'inspectionUnreported';
 
 export const FUND_SIGNAL_LABELS: Record<FundSignal, string> = {
+  investment: '出資状況表',
+  inspectionUnreported: '点検の記載なし・不明',
   newApplicationClosed: '新規受付の終了後も残高',
   pastEnd: '終了予定日の後も残高',
   tenYears: '残高が支出の10年分以上',
@@ -20,6 +22,8 @@ export const FUND_SIGNAL_LABELS: Record<FundSignal, string> = {
 };
 
 export const FUND_SIGNAL_DESCRIPTIONS: Record<FundSignal, string> = {
+  investment: '出資状況表。国・民間からの出資累計は詳細に表示します。通常の基金の残高・支出とは別の指標で、これだけで投資の損益は判断できません。',
+  inspectionUnreported: '低執行の点検に未記載の項目があります。対象外かどうかも元シートの確認が必要で、非該当とは区別しています。',
   newApplicationClosed: '新しい申請の受付を終えた時点（基金シートの新規受付終了日）を過ぎているのに、年度初めの残高がある基金。',
   pastEnd: '基金シートの終了予定日を過ぎているのに、年度初めの残高がある基金。',
   tenYears: '年度初めの残高が、前年度の支出の10年分以上ある基金。造成したばかりで支出が立ち上がっていない基金も含まれる。',
@@ -43,6 +47,8 @@ export function spendingYears(y: FundYear): number | null {
 /** 最新のシート年度で当てはまる論点。日付の判定は、残高の時点（シート年度の4月1日）で行う */
 export function fundSignals(f: Fund): FundSignal[] {
   const y = latestYear(f);
+  if (y.sheetType === 'investment') return ['investment', ...(Object.values(f.inspection).some(v => v === null) ? ['inspectionUnreported' as const] : []),
+    ...(Object.values(f.inspection).some(v => v === true) ? ['inspection' as const] : [])];
   const asOf = `${y.sheetYear}-04-01`;
   const hasBalance = (y.balance ?? 0) > 0;
   const out: FundSignal[] = [];
@@ -55,6 +61,7 @@ export function fundSignals(f: Fund): FundSignal[] {
   if ((y.returned ?? 0) > 0) out.push('returned');
   if (y.ownership !== null && y.ownership > 1) out.push('ownershipOverOne');
   if (Object.values(f.inspection).some(Boolean)) out.push('inspection');
+  if (Object.values(f.inspection).some(v => v === null)) out.push('inspectionUnreported');
   return out;
 }
 
@@ -80,6 +87,7 @@ export const budgetLabel = (b: string | null) => (b ? BUDGET_LABELS[b] ?? b : '�
 
 /** 表の論点バッジ用の短い表記 */
 export const FUND_SIGNAL_SHORT: Record<FundSignal, string> = {
+  investment: '出資状況表', inspectionUnreported: '点検不明',
   newApplicationClosed: '受付終了後', pastEnd: '終了予定後', tenYears: '10年分超', noSpending: '支出ゼロ', noSpendingRecord: '支出記載なし',
   returned: '国庫返納', ownershipOverOne: '保有100%超', inspection: '点検該当',
 };
@@ -108,6 +116,7 @@ export const ownershipPercent = (v: number | null) => (v === null ? '—' : `${(
 
 /** 基金一覧の列の説明（見出しにカーソルを合わせると出す） */
 export const FUND_COLUMN_DESCRIPTIONS: Record<string, string> = {
+  governmentInvestment: '最新の出資状況表に記載された政府からの出資累計。基金残高や損失額とは異なります。',
   name: '基金の名前、基金を保有する法人（基金保有法人）、所管の府省。',
   balance: '最新の基金シートに記載された年度末の基金残高（翌年度の初めの残高）。',
   expense: '最新の基金シートに記載された前年度の支出の合計（事業費＋管理費）。',
