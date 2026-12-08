@@ -14,7 +14,7 @@ import { BubbleCanvas } from '@/client/components/ProjectMap/BubbleCanvas';
 import { ProjectDetailPanel } from '@/client/components/ProjectMap/ProjectDetailPanel';
 import { RecipientDetailPanel } from '@/client/components/ProjectMap/RecipientDetailPanel';
 import { HeaderHelp } from '@/client/components/HeaderHelp';
-import { RecipientHoverCard, type RecipientHover } from '@/client/components/RecipientHoverCard';
+import { RecipientHoverLayer, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 import { MultiSelectDropdown } from '@/components/filters/MultiSelectDropdown';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { YearSelect } from '@/components/navigation/YearSelect';
@@ -1335,10 +1335,11 @@ function RecipientPanel({
   onSelectPoint: (p: ProjectMapPoint) => void;
   onClose: () => void;
 }) {
-  const [hover, setHover] = useState<RecipientHover | null>(null);
+  // カードの座標はカード側が持つ（ここで state にすると、マウスが動くたびにパネルを描き直す）
+  const hoverCard = useRef<RecipientHoverHandle>(null);
   return (
     <div className="flex min-h-36 flex-col rounded-xl border border-mirai-border bg-card p-3 text-xs shadow-soft">
-      <RecipientHoverCard hover={hover} side="left" />
+      <RecipientHoverLayer ref={hoverCard} side="left" />
       <div className="flex items-start gap-1.5">
         <span className="mt-0.5"><DiamondSwatch color={spendingColor(recipient.amount)} /></span>
         <h2 className="flex-1 font-bold leading-snug">{recipient.name}</h2>
@@ -1361,12 +1362,12 @@ function RecipientPanel({
           return (
             <li key={pid}
               // 事業の行にカーソル：この事業がこの支出先に払った契約の概要と契約方式
-              onMouseEnter={e => setHover({ x: e.clientX, y: e.clientY, name: recipient.name, title: p.name, subtitle: `→ ${recipient.name}`, amount: recipient.amounts[k], year, pids: [pid] })}
-              onMouseMove={e => setHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))}
-              onMouseLeave={() => setHover(null)}>
+              onMouseEnter={e => hoverCard.current?.show({ x: e.clientX, y: e.clientY, name: recipient.name, title: p.name, subtitle: `→ ${recipient.name}`, amount: recipient.amounts[k], year, pids: [pid] })}
+              onMouseMove={e => hoverCard.current?.move(e.clientX, e.clientY)}
+              onMouseLeave={() => hoverCard.current?.hide()}>
               <button
                 type="button"
-                onClick={() => { setHover(null); onSelectPoint(p); }}
+                onClick={() => { hoverCard.current?.hide(); onSelectPoint(p); }}
                 className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-mirai-surface"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(p) }} aria-hidden="true" />

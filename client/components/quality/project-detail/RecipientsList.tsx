@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link2, Loader2 } from 'lucide-react';
 import type { RecipientRow } from '@/app/lib/api/quality-recipients-loader';
 import { externalCorporateLinks } from '@/app/lib/api/links';
@@ -8,7 +8,7 @@ import { isOthersRowName, othersLabel, othersTitle } from '@/app/lib/others-coun
 import { NoRecipientsNote } from '@/client/components/unified-budget/UnifiedProjectBlocks';
 import { contractLines } from '@/app/lib/contract-method';
 import { Button } from '@/components/ui/button';
-import { RecipientHoverCard, type RecipientHover } from '@/client/components/RecipientHoverCard';
+import { RecipientHoverLayer, type RecipientHover, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { STATUS_META } from '@/client/components/quality/score-meta';
 import { ContractMethodBadge } from '../ContractMethodBadge';
@@ -110,7 +110,8 @@ export function RecipientsList({ recipients, spendNetTotal, search }: {
   const [sort, setSort] = useState<Sort>('amount');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
-  const [hover, setHover] = useState<RecipientHover | null>(null);
+  // カードの座標はカード側が持つ（ここで state にすると、マウスが動くたびに全行を描き直す）
+  const hoverCard = useRef<RecipientHoverHandle>(null);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -155,10 +156,10 @@ export function RecipientsList({ recipients, spendNetTotal, search }: {
           return (
             <li key={key} className={`border-b border-border ${open ? 'bg-mirai-surface' : ''}`}>
               <button type="button" aria-expanded={open}
-                onClick={() => { setHover(null); setOpenKey(open ? null : key); }}
-                onPointerEnter={e => { if (e.pointerType === 'mouse' && !open) setHover(hoverAt(e.clientX, e.clientY)); }}
-                onPointerMove={e => { if (e.pointerType === 'mouse') setHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev)); }}
-                onPointerLeave={() => setHover(null)}
+                onClick={() => { hoverCard.current?.hide(); setOpenKey(open ? null : key); }}
+                onPointerEnter={e => { if (e.pointerType === 'mouse' && !open) hoverCard.current?.show(hoverAt(e.clientX, e.clientY)); }}
+                onPointerMove={e => { if (e.pointerType === 'mouse') hoverCard.current?.move(e.clientX, e.clientY); }}
+                onPointerLeave={() => hoverCard.current?.hide()}
                 className={`flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-mirai-surface ${open ? 'rounded-b-none' : ''}`}>
                 <span className="flex min-w-0 flex-1 items-center gap-1.5">
                   <span className={`shrink-0 text-[10px] text-mirai-text-placeholder transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true">▶</span>
@@ -190,7 +191,7 @@ export function RecipientsList({ recipients, spendNetTotal, search }: {
           残り {(rows.length - shown.length).toLocaleString()}件を表示
         </Button>
       )}
-      <RecipientHoverCard hover={hover} />
+      <RecipientHoverLayer ref={hoverCard} />
     </div>
   );
 }

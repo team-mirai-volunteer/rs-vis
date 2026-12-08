@@ -10,7 +10,7 @@ import { BudgetExecutionSection } from '@/client/components/BudgetExecutionSecti
 import { UnifiedProjectSections } from '@/client/components/unified-budget/UnifiedProjectSections';
 import { NoRecipientsNote, UnifiedProjectBlocks, UnifiedBlockRecipients, useProjectBlocks } from '@/client/components/unified-budget/UnifiedProjectBlocks';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
-import { RecipientHoverCard, type RecipientHover } from '@/client/components/RecipientHoverCard';
+import { RecipientHoverLayer, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 
 const tabs = ['予算', '事業(支出)', 'ブロック', '支出先'] as const;
 
@@ -21,7 +21,8 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
   const [blockId, setBlockId] = useState<string | null>(null);
   const block = graph?.blocks.find(item => item.blockId === blockId);
   /** 支出先の行ホバーで契約の概要（何に支払ったか）を出す。行が持つ再委託構造の記載をそのまま使う */
-  const [recipientHover, setRecipientHover] = useState<RecipientHover | null>(null);
+  // 座標はカード側が持つ（ここで state にすると、マウスが動くたびにパネル全体を描き直す）
+  const hoverCard = useRef<RecipientHoverHandle>(null);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ block: 'nearest' });
@@ -30,9 +31,9 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
 
   /** 支出先の1行。ホバーで契約（方式つき）を出す。ブロックで絞り込んだときも同じ行を使う */
   const recipientRow = (recipient: { name: string; amount: number }, index: number) => <div key={index} className="flex justify-between gap-3 border-b border-border px-1 py-1.5 text-xs"
-    onMouseEnter={e => setRecipientHover({ x: e.clientX, y: e.clientY, name: recipient.name, amount: recipient.amount, year, pids: [point.pid] })}
-    onMouseMove={e => setRecipientHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))}
-    onMouseLeave={() => setRecipientHover(null)}>
+    onMouseEnter={e => hoverCard.current?.show({ x: e.clientX, y: e.clientY, name: recipient.name, amount: recipient.amount, year, pids: [point.pid] })}
+    onMouseMove={e => hoverCard.current?.move(e.clientX, e.clientY)}
+    onMouseLeave={() => hoverCard.current?.hide()}>
     <span>{recipient.name}</span><span className="shrink-0 text-[11px] tabular-nums">{formatBudgetFromYen(recipient.amount)}</span>
   </div>;
   return <section ref={ref} tabIndex={-1} aria-label={`${point.name} の詳細`}
@@ -76,6 +77,6 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
           </div>)}
         </>}
     </div>
-    <RecipientHoverCard hover={tab === '支出先' ? recipientHover : null} />
+    <RecipientHoverLayer ref={hoverCard} enabled={tab === '支出先'} />
   </section>;
 }

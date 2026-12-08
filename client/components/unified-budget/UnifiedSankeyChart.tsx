@@ -38,7 +38,7 @@ import { yearsRunning } from '@/client/components/ProjectDescription';
 import { NoRecipientsNote, UnifiedProjectBlocks, UnifiedBlockRecipients, useProjectBlocks, useProvisionalProject } from './UnifiedProjectBlocks';
 import { rsApiContractLines, rsApiToProjectDetail, rsApiToSubcontractGraph } from '@/app/lib/unified-budget/rs-api-panel-adapter';
 import { RecipientContractSummary } from '@/client/components/RecipientContractSummary';
-import { RecipientHoverCard, type RecipientHover } from '@/client/components/RecipientHoverCard';
+import { RecipientHoverLayer, type RecipientHover, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 import { recipientContractsInProject } from '@/app/lib/recipient-contracts';
 import { isOthersRowName, othersLabel, othersTitle, sumOthersCounts } from '@/app/lib/others-count';
 import type { BlockNode } from '@/types/subcontract';
@@ -360,7 +360,8 @@ export function UnifiedSankeyChart({
     .filter(t => t.column === 'program' || t.column === 'program-spending')
     .flatMap(t => t.items.map(n => n.details.projectId).filter((pid): pid is number => pid !== undefined))), [relatedColumnList]);
   /** 詳細パネルの「支出先」タブの行ホバー。クリックは選択の移動なので、契約の概要はホバーで出す */
-  const [panelRecipientHover, setPanelRecipientHover] = useState<RecipientHover | null>(null);
+  // カードの座標はカード側が持つ。ここで state にすると、行の上でマウスが動くたびに図とパネル全体を描き直す
+  const panelHoverCard = useRef<RecipientHoverHandle>(null);
   const recipientHoverFor = useCallback((item: UnifiedViewNode, x: number, y: number): RecipientHover => {
     // 個別事業を選んでいるときは、その事業の中の契約だけ。読み込み済みの再委託構造（暫定は RS 公開 API 由来）から手元で引く
     // 年度があれば API から引く（同じ再委託構造に加えて契約方式も返る）。暫定は API に無いので手元の構造を使う
@@ -454,15 +455,15 @@ export function UnifiedSankeyChart({
   const renderPanelRow = (item: UnifiedViewNode, others = activeTab === 'recipient' && !item.details.aggregated ? othersNote(item.name) : undefined) => (
     <div key={item.id} className="flex w-full items-baseline gap-1 border-b border-border py-1.5"
       {...(activeTab === 'recipient' ? {
-        onMouseEnter: (e: React.MouseEvent) => setPanelRecipientHover({ ...recipientHoverFor(item, e.clientX, e.clientY), ...(others ? { title: others.label, note: others.note } : {}) }),
-        onMouseMove: (e: React.MouseEvent) => setPanelRecipientHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev)),
-        onMouseLeave: () => setPanelRecipientHover(null),
+        onMouseEnter: (e: React.MouseEvent) => panelHoverCard.current?.show({ ...recipientHoverFor(item, e.clientX, e.clientY), ...(others ? { title: others.label, note: others.note } : {}) }),
+        onMouseMove: (e: React.MouseEvent) => panelHoverCard.current?.move(e.clientX, e.clientY),
+        onMouseLeave: () => panelHoverCard.current?.hide(),
       } : selectedRecipient && (activeTab === 'program' || activeTab === 'program-spending') ? {
-        onMouseEnter: (e: React.MouseEvent) => setPanelRecipientHover(projectHoverFor(item, e.clientX, e.clientY)),
-        onMouseMove: (e: React.MouseEvent) => setPanelRecipientHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev)),
-        onMouseLeave: () => setPanelRecipientHover(null),
+        onMouseEnter: (e: React.MouseEvent) => panelHoverCard.current?.show(projectHoverFor(item, e.clientX, e.clientY)),
+        onMouseMove: (e: React.MouseEvent) => panelHoverCard.current?.move(e.clientX, e.clientY),
+        onMouseLeave: () => panelHoverCard.current?.hide(),
       } : {})}>
-      <Button variant="ghost" onClick={() => { setPanelRecipientHover(null); onSelect(item.id); }} className="flex h-auto min-w-0 flex-1 items-baseline justify-between gap-3 rounded-md px-1 py-0 text-left font-normal hover:bg-mirai-surface">
+      <Button variant="ghost" onClick={() => { panelHoverCard.current?.hide(); onSelect(item.id); }} className="flex h-auto min-w-0 flex-1 items-baseline justify-between gap-3 rounded-md px-1 py-0 text-left font-normal hover:bg-mirai-surface">
         <span className="truncate text-xs text-mirai-text-secondary">{others?.label ?? item.name}</span>
         <span className="shrink-0 text-[11px] tabular-nums text-mirai-text-muted">{item.details.budgetUnmatched ? '予算未突合' : formatBudgetFromYen(item.value)}</span>
       </Button>
@@ -483,9 +484,9 @@ export function UnifiedSankeyChart({
       ...(contractSheetYear === null && projectBlocks ? { contracts: recipientContractsInProject(projectBlocks, recipient.name)?.contracts ?? [],
         lines: provisionalProject ? rsApiContractLines(provisionalProject, recipient.name) : undefined } : {}) });
     return <div key={`${recipient.name}-${index}`} className="flex w-full items-baseline justify-between gap-3 border-b border-border px-1 py-1.5"
-      onMouseEnter={e => setPanelRecipientHover(hover(e.clientX, e.clientY))}
-      onMouseMove={e => setPanelRecipientHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))}
-      onMouseLeave={() => setPanelRecipientHover(null)}>
+      onMouseEnter={e => panelHoverCard.current?.show(hover(e.clientX, e.clientY))}
+      onMouseMove={e => panelHoverCard.current?.move(e.clientX, e.clientY)}
+      onMouseLeave={() => panelHoverCard.current?.hide()}>
       <span className="truncate text-xs text-mirai-text-secondary" title={others ? undefined : '図に単独のノードが無い支出先（再委託先・表示件数の外など）'}>{others?.label ?? recipient.name}</span>
       <span className="shrink-0 text-[11px] tabular-nums text-mirai-text-muted">{formatBudgetFromYen(recipient.amount)}</span>
     </div>;
@@ -1060,7 +1061,7 @@ export function UnifiedSankeyChart({
       )}
 
 
-      <RecipientHoverCard hover={activeTab === 'recipient' || (selectedRecipient && (activeTab === 'program' || activeTab === 'program-spending')) ? panelRecipientHover : null} />
+      <RecipientHoverLayer ref={panelHoverCard} enabled={activeTab === 'recipient' || (!!selectedRecipient && (activeTab === 'program' || activeTab === 'program-spending'))} />
 
       {/* 左下: ミニマップ */}
       <MinimapOverlay show={showMinimap} onShow={() => setShowMinimap(true)} onHide={() => setShowMinimap(false)} left={panelOpenWidth + 12} minimapW={MINIMAP_W} minimapH={minimapH} canvasRef={minimapRef} navigate={minimapNavigate} dragging={minimapDragging} />

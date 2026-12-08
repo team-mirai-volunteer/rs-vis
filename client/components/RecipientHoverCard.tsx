@@ -7,7 +7,7 @@
  * 横は既定でポインタの右、画面右端に置いたパネルでは side="left" で左に出す。
  * 横は画面端で内側へ寄せ、上端に届くほど高いときだけ上端に合わせる。
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { RecipientContractSummary } from './RecipientContractSummary';
@@ -67,3 +67,29 @@ export function RecipientHoverCard({ hover, side = 'right' }: { hover: Recipient
     document.body,
   );
 }
+
+/** RecipientHoverLayer を動かす手綱。呼び出し側はこれを ref で持ち、自分の state には座標を置かない */
+export interface RecipientHoverHandle {
+  /** null は hide と同じ */
+  show: (hover: RecipientHover | null) => void;
+  /** ポインタに追従させる。表示中でなければ何もしない */
+  move: (x: number, y: number) => void;
+  hide: () => void;
+}
+
+/**
+ * 座標を自分で持つホバーカード。行の onMouseMove のたびに親の state を書き換えると、
+ * 親（一覧の全行やサンキー図全体）がマウスの1px ごとに描き直されるので、描き直すのはこのカードだけにする。
+ * enabled=false の間は出さない（タブを切り替えたときなど）
+ */
+export const RecipientHoverLayer = forwardRef<RecipientHoverHandle, { side?: 'left' | 'right'; enabled?: boolean }>(
+  function RecipientHoverLayer({ side, enabled = true }, ref) {
+    const [hover, setHover] = useState<RecipientHover | null>(null);
+    useImperativeHandle(ref, () => ({
+      show: setHover,
+      move: (x, y) => setHover(prev => (prev && (prev.x !== x || prev.y !== y) ? { ...prev, x, y } : prev)),
+      hide: () => setHover(null),
+    }), []);
+    return <RecipientHoverCard hover={enabled ? hover : null} side={side} />;
+  },
+);
