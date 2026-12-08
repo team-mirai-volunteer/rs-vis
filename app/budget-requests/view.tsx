@@ -117,9 +117,9 @@ export default function BudgetRequestsView() {
             </dl>
           )}
         </div>
-        <nav role="tablist" aria-label="表示" className="mt-3 flex gap-1 border-b border-mirai-border">
+        <nav aria-label="表示" className="mt-3 flex gap-1 border-b border-mirai-border">
           {([['kou', '項で見る'], ['records', '明細行を検索'], ['documents', '資料と取得状況']] as const).map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
+            <button key={key} type="button" aria-current={view === key ? 'page' : undefined} onClick={() => setView(key)}
               className={cn('-mb-px border-b-2 px-3 py-2 text-xs font-bold focus-visible:outline-primary', view === key ? 'border-primary text-primary-accent' : 'border-transparent text-mirai-text-muted hover:text-mirai-text')}>{label}</button>
           ))}
         </nav>
@@ -190,7 +190,16 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
     if (key === sortKey) setSortDir(dir => dir === 'asc' ? 'desc' : 'asc');
     else { setSortKey(key); setSortDir(['ministry', 'account', 'organization', 'kou'].includes(key) ? 'asc' : 'desc'); }
   };
-  const setFilter = <K extends keyof RequestKouFilterState>(key: K, value: RequestKouFilterState[K]) => setFilters(prev => ({ ...prev, [key]: value }));
+  // 上位（府省→会計→組織）を変えたら、選択肢から消えた下位の選択を外す（見えない条件で 0 件にならないように）
+  const setFilter = <K extends keyof RequestKouFilterState>(key: K, value: RequestKouFilterState[K]) => setFilters(prev => {
+    const next = { ...prev, [key]: value };
+    if (key !== 'ministry' && key !== 'account') return next;
+    const inMinistry = rows.filter(row => !next.ministry.length || row.ministries.some(m => next.ministry.includes(m)));
+    if (key === 'ministry') { const accounts = new Set(inMinistry.map(accountLabel)); next.account = next.account.filter(value => accounts.has(value)); }
+    const organizations = new Set(inMinistry.filter(row => !next.account.length || next.account.includes(accountLabel(row))).map(organizationLabel));
+    next.organization = next.organization.filter(value => organizations.has(value));
+    return next;
+  });
 
   if (error) return <div role="alert" className="m-4 rounded-xl border border-mirai-border bg-card p-5 text-sm"><p>{error}</p><p className="mt-2 text-mirai-text-muted">取得できていないことは、要求がないことを意味しません。</p><Button className="mt-3" variant="outline" onClick={onRetry}>再読み込み</Button></div>;
   if (!list) return <p role="status" className="p-6 text-sm text-mirai-text-muted">概算要求データを読み込み中…</p>;
@@ -218,7 +227,7 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
         </div>
         {selectedRow && (
           <div className="fixed inset-0 z-40 bg-background p-2 lg:static lg:z-auto lg:w-[440px] lg:shrink-0 lg:bg-transparent lg:p-0">
-            <RequestKouPanel row={selectedRow} detail={detail?.row.id === selectedRow.id ? detail : null} loading={detailLoading} error={detailError} onClose={close} onRetry={() => setDetailRetry(value => value + 1)} />
+            <RequestKouPanel row={selectedRow} requestedFY={list.requestedFY} detail={detail?.row.id === selectedRow.id ? detail : null} loading={detailLoading} error={detailError} onClose={close} onRetry={() => setDetailRetry(value => value + 1)} />
           </div>
         )}
       </div>

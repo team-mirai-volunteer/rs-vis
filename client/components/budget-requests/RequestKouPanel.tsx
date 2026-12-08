@@ -73,8 +73,9 @@ function Jikou({ jikou, max, url }: { jikou: RequestJikouRow; max: number; url: 
   );
 }
 
-export function RequestKouPanel({ row, detail, loading, error, onClose, onRetry }: {
+export function RequestKouPanel({ row, requestedFY, detail, loading, error, onClose, onRetry }: {
   row: RequestKouRow;
+  requestedFY: number;
   detail: RequestKouDetail | null;
   loading: boolean;
   error: string | null;
@@ -99,8 +100,8 @@ export function RequestKouPanel({ row, detail, loading, error, onClose, onRetry 
         </div>
         <h2 className="mt-1 text-lg font-bold leading-snug text-mirai-text">{row.kouName}<span className="ml-2 align-middle text-xs font-normal text-mirai-text-muted">項 {row.kouCode}</span></h2>
         <dl className="mt-3 grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-mirai-surface-teal p-2.5"><dt className="text-[11px] text-mirai-text-muted">2027年度 要求額</dt><dd className="mt-0.5 text-base font-bold tabular-nums text-mirai-text">{row.itemRequest && row.requestYen === null ? '事項要求' : formatYen(row.requestYen)}</dd></div>
-          <div className="rounded-lg bg-mirai-surface p-2.5"><dt className="text-[11px] text-mirai-text-muted">2026年度 予算</dt><dd className="mt-0.5 text-base font-bold tabular-nums text-mirai-text-subtle">{formatYen(row.previousYen)}</dd></div>
+          <div className="rounded-lg bg-mirai-surface-teal p-2.5"><dt className="text-[11px] text-mirai-text-muted">{requestedFY}年度 要求額</dt><dd className="mt-0.5 text-base font-bold tabular-nums text-mirai-text">{row.itemRequest && row.requestYen === null ? '事項要求' : formatYen(row.requestYen)}</dd></div>
+          <div className="rounded-lg bg-mirai-surface p-2.5"><dt className="text-[11px] text-mirai-text-muted">{requestedFY - 1}年度 予算</dt><dd className="mt-0.5 text-base font-bold tabular-nums text-mirai-text-subtle">{formatYen(row.previousYen)}</dd></div>
           <div className="rounded-lg bg-mirai-surface p-2.5"><dt className="text-[11px] text-mirai-text-muted">増減</dt><dd className={cn('mt-0.5 text-base font-bold tabular-nums', changeClass(diff))}>{row.pattern === 'new' ? '新規' : rateText(rate)}</dd><dd className={cn('text-[11px] tabular-nums', changeClass(diff))}>{signedYen(diff)}</dd></div>
         </dl>
         <p className="mt-2 text-[11px] text-mirai-text-muted"><SourceLink url={row.url} page={row.page}>{row.documentTitle || '原資料'}{row.page ? `（${row.page}ページ）` : ''}</SourceLink></p>
@@ -108,11 +109,11 @@ export function RequestKouPanel({ row, detail, loading, error, onClose, onRetry 
       </header>
       <div role="tablist" aria-label="詳細の表示" className="flex shrink-0 gap-1 border-b border-border px-3 pt-2">
         {([...(hasTrend ? [['trend', '推移']] : []), ['jikou', `事項・目（${row.jikouCount}）`], ['rs', `RS事業（${row.rsProjectCount}）`]] as ['trend' | 'jikou' | 'rs', string][]).map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={shownTab === key} onClick={() => setTab(key)}
+          <button key={key} id={`kou-tab-${key}`} type="button" role="tab" aria-selected={shownTab === key} aria-controls="kou-tabpanel" onClick={() => setTab(key)}
             className={cn('-mb-px border-b-2 px-3 py-1.5 text-xs font-bold focus-visible:outline-primary', shownTab === key ? 'border-primary text-primary-accent' : 'border-transparent text-mirai-text-muted hover:text-mirai-text')}>{label}</button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+      <div id="kou-tabpanel" role="tabpanel" aria-labelledby={`kou-tab-${shownTab}`} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {loading ? <p role="status" className="p-3 text-xs text-mirai-text-muted">内訳を読み込み中…</p>
           : error ? <div role="alert" className="p-3 text-xs"><p>{error}</p><Button variant="outline" size="xs" className="mt-2" onClick={onRetry}>再読み込み</Button></div>
           : !detail ? null

@@ -69,8 +69,9 @@ export function accountOf(record: Pick<BudgetRequestRecord, 'account' | 'itemCod
   return record.account;
 }
 
+/** 新規は前年度予算額が 0 と読めたときだけ。読めない（null）ときは継続扱い（増減は「—」）で、新規と言い切らない */
 export function patternOf(requestYen: number | null, previousYen: number | null, itemRequest: boolean): RequestKouPattern {
-  if (!previousYen && (requestYen || itemRequest)) return 'new';
+  if (previousYen === 0 && (requestYen || itemRequest)) return 'new';
   if (previousYen && requestYen === 0 && !itemRequest) return 'ended';
   return 'continuing';
 }
@@ -146,6 +147,18 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
       url: kou.provenance.url, page: kou.provenance.page, documentTitle: doc?.title ?? '', trend: [],
     };
     groups.set(key, { row, records: [kou], urls: new Set([kou.provenance.url]) });
+  }
+  // id: 会計・組織・項コード・項名から作り、額を含めない（要求書の訂正や抽出の改善で額が変わっても共有した URL が切れない）。
+  // 同じものが複数（共管で額が違う持ち分・分冊）あるときだけ、府省と資料の順で枝番を付ける
+  const byBase = new Map<string, KouGroup[]>();
+  for (const group of groups.values()) {
+    const base = [group.row.account, group.row.organization, group.row.kouCode, normalizeRequestName(group.row.kouName)].join('|');
+    byBase.set(base, [...(byBase.get(base) ?? []), group]);
+  }
+  for (const [base, list] of byBase) {
+    if (list.length === 1) { list[0].row.id = hashId(base); continue; }
+    list.sort((a, b) => a.row.ministries.join('・').localeCompare(b.row.ministries.join('・'), 'ja') || a.row.url.localeCompare(b.row.url) || (a.row.page ?? 0) - (b.row.page ?? 0));
+    list.forEach((group, i) => { group.row.id = hashId(`${base}|${group.row.ministries.join('・')}|${i}`); });
   }
   // RS 事業: 項・目の一致（kou-moku）だけを、原資料の URL と項の名前で項に結びつける
   const byUrlKou = new Map<string, KouGroup[]>();

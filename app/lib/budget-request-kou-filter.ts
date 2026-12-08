@@ -58,6 +58,7 @@ export function filterRequestKouRows(rows: RequestKouRow[], state: RequestKouFil
  * 絞り込んだ項の合計。会計をまたぐと会計間の繰入が二重に入るので、会計が 1 つに絞れているときだけ返す
  */
 export function requestKouTotal(rows: RequestKouRow[]): { requestYen: number; previousYen: number } | null {
-  if (!rows.length || new Set(rows.map(accountLabel)).size !== 1) return null;
+  // 会計が分からない行は、別々の特会かもしれないので合計しない
+  if (!rows.length || !rows[0].account || new Set(rows.map(accountLabel)).size !== 1) return null;
   return { requestYen: rows.reduce((sum, row) => sum + (row.requestYen ?? 0), 0), previousYen: rows.reduce((sum, row) => sum + (row.previousYen ?? 0), 0) };
 }

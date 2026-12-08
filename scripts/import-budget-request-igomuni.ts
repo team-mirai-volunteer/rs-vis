@@ -100,7 +100,7 @@ export function convertIgomuniDocument(doc: BudgetRequestDocument, files: Igomun
     if (total[i + 1]?.row_type === 'CODE3') orgKeys.add(key); else if (!orgKeys.has(key)) kouKeys.add(key);
   });
   // 総表が別の PDF にある分冊（文部科学省など）でも項を拾えるよう、明細表で直後に事項（NN-NN）が来る 3 桁コード行も項とする
-  const detailRows = objects(files.detailTable).filter(row => row.row_type !== 'CONTEXT');
+  const detailRows = detail.filter(row => row.row_type !== 'CONTEXT');
   detailRows.forEach((row, i) => {
     if (row.row_type !== 'CODE3' || detailRows[i + 1]?.row_type !== 'DETAIL') return;
     const parsed = splitCode('CODE3', row['事項']);
@@ -150,7 +150,7 @@ export function convertIgomuniDocument(doc: BudgetRequestDocument, files: Igomun
       if (!base) base = make(row, [parsed.code], parsed.name, null, 'subtotal'); // 既存の抽出と同じく、府省別合計（total）は一般会計の組織行だけ
       continue;
     }
-    if (type === 'CODE1' && (!kou || /勘定$/.test(parsed.name))) { // 勘定。1 書に複数の勘定がある（年金特会など）ときは項の後にも来る
+    if (type === 'CODE1' && (!kou || (special && /勘定$/.test(parsed.name)))) { // 勘定。1 書に複数の勘定がある（年金特会など）ときは項の後にも来る
       org = kou = jiko = group = mokuParent = null;
       subaccountName = parsed.name;
       subaccount = make(row, [...(base?.codes ?? []), parsed.code], parsed.name, base, 'subtotal');

@@ -22,11 +22,11 @@ export const REQUEST_KOU_COLUMNS: Column[] = [
   { key: 'account', label: '会計', width: 52 },
   { key: 'organization', label: '組織／勘定', width: 150 },
   { key: 'kou', label: '項', width: 260 },
-  { key: 'previous', label: '前年度予算', width: 104, numeric: true, title: '2026年度当初予算額（要求書に記載の前年度予算額）' },
-  { key: 'request', label: '要求額', width: 104, numeric: true, title: '2027年度概算要求額' },
+  { key: 'previous', label: '前年度予算', width: 104, numeric: true, title: '前年度の当初予算額（要求書に記載の前年度予算額）' },
+  { key: 'request', label: '要求額', width: 104, numeric: true, title: '概算要求額' },
   { key: 'diff', label: '増減', width: 100, numeric: true },
   { key: 'rate', label: '増減率', width: 132, numeric: true },
-  { key: 'trend', label: '推移', width: 76, numeric: true, title: '2023年度からの概算要求額の推移（並べ替えは、たどれた最も古い年度からの伸び率）' },
+  { key: 'trend', label: '推移', width: 76, numeric: true, title: '過年度からの概算要求額の推移（並べ替えは、たどれた最も古い年度からの伸び率）' },
   { key: 'jikou', label: '事項', width: 52, numeric: true, title: '項の下の事項（目的別の内訳）の数' },
   { key: 'moku', label: '目', width: 48, numeric: true, title: '項の下の目（性質別の内訳）の数' },
   { key: 'rs', label: 'RS事業', width: 64, numeric: true, title: 'この項の目と歳出予算項目が一致した行政事業レビューの事業数' },
@@ -138,7 +138,7 @@ export function RequestKouTable({ rows, years = [], sortKey, sortDir, onSort, se
           const rate = requestChangeRate(row);
           const selected = row.id === selectedId;
           return (
-            <tr key={row.id} aria-selected={selected} onClick={() => onSelect(row.id)}
+            <tr key={row.id} onClick={() => onSelect(row.id)}
               className={cn('cursor-pointer border-t border-border text-mirai-text-subtle', selected ? 'bg-mirai-surface-teal' : 'hover:bg-mirai-surface-teal/50')}>
               <td className="truncate px-2 py-1.5" title={row.ministries.join('・')}>
                 {row.ministries.length > 1 ? <Fragment>{row.ministries[0]}<span className="ml-1 text-[10px] text-mirai-text-muted">他{row.ministries.length - 1}</span></Fragment> : row.ministries[0]}
@@ -146,7 +146,7 @@ export function RequestKouTable({ rows, years = [], sortKey, sortDir, onSort, se
               <td className="px-2 py-1.5"><AccountChip account={row.account} /></td>
               <td className="truncate px-2 py-1.5" title={[row.account, row.organization].filter(Boolean).join(' / ')}>{organizationLabel(row)}</td>
               <td className="px-2 py-1.5">
-                <button type="button" onClick={event => { event.stopPropagation(); onSelect(row.id); }} className="flex w-full min-w-0 items-center gap-1 text-left focus-visible:outline-primary">
+                <button type="button" aria-current={selected ? 'true' : undefined} onClick={event => { event.stopPropagation(); onSelect(row.id); }} className="flex w-full min-w-0 items-center gap-1 text-left focus-visible:outline-primary">
                   <span className={cn('truncate font-medium', selected ? 'text-primary-accent' : 'text-mirai-text')} title={row.kouName}>{row.kouName}</span>
                   {row.pattern === 'new' && <span className="shrink-0 rounded bg-primary/15 px-1 text-[10px] font-bold text-primary-accent">新規</span>}
                   {row.pattern === 'ended' && <span className="shrink-0 rounded bg-mirai-surface px-1 text-[10px] font-bold text-mirai-text-muted">前年度限り</span>}

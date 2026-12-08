@@ -83,8 +83,8 @@ export function RequestKouTrendChart({ history, requestedFY }: { history: Reques
                 {row.budgetYen !== null && row.budgetYen > 0 && <path d={barPath(cx - barW - 1, y(row.budgetYen), barW, PAD.top + plotH - y(row.budgetYen))} className="fill-mirai-border" />}
                 {row.requestYen !== null && row.requestYen > 0 && <path d={barPath(cx + 1, y(row.requestYen), barW, PAD.top + plotH - y(row.requestYen))} className={row.fy === requestedFY ? 'fill-primary-accent' : 'fill-primary'} />}
                 <text x={cx} y={H - 6} textAnchor="middle" className={cn('text-[10px] tabular-nums', row.fy === requestedFY ? 'fill-mirai-text font-bold' : 'fill-mirai-text-muted')}>{row.fy}</text>
-                {/* 当たり判定は年度の枠全体 */}
-                <rect x={PAD.left + slot * i} y={0} width={slot} height={H} fill="transparent" onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} />
+                {/* 当たり判定は年度の枠全体。マウスだけ（同じ数値は下の表にある） */}
+                <rect x={PAD.left + slot * i} y={0} width={slot} height={H} fill="transparent" onMouseEnter={() => setHover(i)} />
               </g>
             );
           })}

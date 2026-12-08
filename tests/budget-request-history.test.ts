@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHistory, historyKey, type CurrentKou, type HistoryKou } from '../app/lib/budget-request-history';
 import { convertIgomuniDocument } from '../scripts/import-budget-request-igomuni';
-import { accountOf, attachRequestKouHistory, buildRequestKouIndex, requestKouDetail } from '../app/lib/budget-request-kou';
+import { accountOf, attachRequestKouHistory, buildRequestKouIndex, patternOf, requestKouDetail } from '../app/lib/budget-request-kou';
 import { trendRows } from '../client/components/budget-requests/RequestKouTrend';
 import { trendGrowth } from '../client/components/budget-requests/RequestKouTable';
 import type { BudgetRequestDataset, BudgetRequestDocument } from '../types/budget-requests';
@@ -89,4 +89,39 @@ test('推移の付与: 過年度の一覧と当年度の項を読み込み時に
   assert.deepEqual(trendRows(history).map(r => [r.fy, r.budgetYen, r.requestYen]), [[2025, 100, null], [2026, 120, 125], [2027, null, 130]]);
   assert.equal(trendGrowth([null, 100, 130]), 0.30000000000000004);
   assert.equal(trendGrowth([null, null, 130]), null);
+});
+
+test('推移: 過年度の 1 行は当年度の 1 つの項にだけ割り当てる（分冊の持ち分・組織の印字の無い過年度）', () => {
+  // 当年度: 本省 500 と スポーツ庁 3（同じ項名）。過年度は組織が空の 1 行（480）だけ
+  const now = [current(kou('一般会計', '本省', '振興費', 500, 490), 'hq'), current(kou('一般会計', 'スポーツ庁', '振興費', 3, 3), 'sp')];
+  const past = [{ year: 2026, rows: [kou('一般会計', null, '振興費', 480, 470)] }];
+  const { byKou } = buildHistory(now, past, 2027);
+  assert.deepEqual(byKou.hq.map(p => p.fy), [2026, 2027]);
+  assert.deepEqual(byKou.sp.map(p => p.fy), [2027], 'スポーツ庁の小さな項が本省の過年度を借りない');
+});
+
+test('推移: 府省が重ならない候補は、その府省がその年度に 1 行も無いときだけ', () => {
+  const now = [current(kou('東日本大震災復興特別会計', null, '機構関連事業費', 50, 40, '乙省'), 'share'), current(kou('一般会計', '衆議院', '衆議院施設費', 10, 9, '衆議院'), 'diet')];
+  const past = [{ year: 2026, rows: [kou('東日本大震災復興特別会計', null, '機構関連事業費', 300, 200, '丙庁'), kou('一般会計', '本省', '別の費', 1, 1, '乙省'), kou('一般会計', '衆議院', '衆議院施設費', 9, 8, '国会')] }];
+  const { byKou } = buildHistory(now, past, 2027);
+  assert.deepEqual(byKou.share.map(p => p.fy), [2027], '乙省はその年度にいるので、丙庁の合計とはつながない');
+  assert.deepEqual(byKou.diet.map(p => p.fy), [2026, 2027], '「衆議院」がその年度に無い（国会と呼ぶ）ので、つなぐ');
+});
+
+test('新規は前年度予算額が 0 のときだけ。読めない（null）ときは継続扱い', () => {
+  assert.equal(patternOf(100, 0, false), 'new');
+  assert.equal(patternOf(100, null, false), 'continuing');
+  assert.equal(patternOf(0, 100, false), 'ended');
+});
+
+test('項の id は額を含めない（額が変わっても共有した URL が切れない）', () => {
+  const A = 'https://example.go.jp/a.pdf';
+  const doc = { id: 'd', url: A, title: '', ministry: '甲省', account: '一般会計', validation: [] };
+  const make = (request: number) => {
+    const rec = (id: string, codes: string[], name: string, parentId: string | null) => ({ id, documentId: 'd', ministry: '甲省', department: '本省', account: '一般会計', subaccount: null,
+      itemCodes: codes, requestNumber: null, projectName: name, amounts: { request: { valueYen: request, status: 'numeric', raw: '' } }, previousYear: { valueYen: 100, status: 'numeric', raw: '' }, parentId,
+      provenance: { url: A, page: 1, validation: [] } });
+    return { requestedFY: 2027, documents: [doc], records: [rec('o', ['010'], '本省', null), rec('k', ['010', '100'], '振興費', 'o'), rec('j', ['010', '100', '01-95'], '経費', 'k')] } as unknown as BudgetRequestDataset;
+  };
+  assert.equal(buildRequestKouIndex(make(130), null).rows[0].id, buildRequestKouIndex(make(131), null).rows[0].id);
 });
