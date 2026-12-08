@@ -7,10 +7,7 @@
  * 照合は normalizeQuery と同一規則（NFKC + 小文字化 + 空白除去）で行い、正規化文字ごとに
  * 元テキストの位置を記録しておくことで、空白や NFKC による長さ変化があっても抜粋位置がずれない。
  */
-/**
- * fromIndex を渡すと、正規化後（空白除去後）の位置 fromIndex 以降で最初の一致を中心にする（何番目の一致を見せるかを選ぶため）。
- */
-export function buildExcerpt(text: string, normalizedQuery: string, radius = 60, fromIndex = 0): string {
+export function buildExcerpt(text: string, normalizedQuery: string, radius = 60): string {
   const head = radius * 2;
   const normChars: string[] = [];
   const origIndex: number[] = [];
@@ -21,7 +18,7 @@ export function buildExcerpt(text: string, normalizedQuery: string, radius = 60,
       origIndex.push(i);
     }
   }
-  const idx = normalizedQuery ? normChars.join('').indexOf(normalizedQuery, fromIndex) : -1;
+  const idx = normalizedQuery ? normChars.join('').indexOf(normalizedQuery) : -1;
   if (idx === -1 || origIndex.length === 0) {
     return text.length <= head ? text : `${text.slice(0, head)}…`;
   }
