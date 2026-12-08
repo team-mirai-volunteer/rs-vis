@@ -630,3 +630,21 @@ test.describe('budget-sankey (統合ビュー)', () => {
     await expect(page.getByTestId('unified-link-tooltip')).toContainText('→');
   });
 });
+
+test('落札の列: 支出先の右に落札が並び、推定の帯は点線、落札を選ぶと照合した RS の契約と事業だけが出る', async ({ page, request }) => {
+  const graph = await (await request.get(`/data/${unifiedGraphFileName(2025, 'initial')}`)).json() as { nodes: Array<{ id: string; col: string; value: number; award?: { tier: string; contracts: Array<{ projectId: number }> } }> };
+  // 一致の落札のうち金額が最大のもの（表示件数の窓に必ず入る）
+  const award = graph.nodes.filter(n => n.col === 'award' && n.award?.tier === 'exact').sort((a, b) => b.value - a.value)[0]!;
+  const pids = new Set(award.award!.contracts.map(c => c.projectId));
+  const errors = await openPage(page, `year=2025&cols=mi,pr,ps,re,aw&sel=${award.id}`);
+  // 落札列はプリセットの外の追加列なので、付けていても RSのみ のまま
+  await expect(page.getByLabel('表示プリセット')).toHaveValue('rs');
+  await expect(columnHeader(page, '落札')).toBeVisible();
+  expect(await page.locator('[data-estimated="true"]').count()).toBeGreaterThan(0);
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('落札価格');
+  await expect(panel.getByTestId('unified-award-contracts').locator('li')).toHaveCount(award.award!.contracts.length);
+  // 関連の事業は照合した契約の事業だけ（支出先を通して他の事業へ按分しない）
+  await expect(panel.getByRole('tab', { name: `事業 (${pids.size})`, exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});

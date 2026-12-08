@@ -17,8 +17,12 @@ export interface SankeyLink {
   source: string;
   target: string;
   value: number;
-  /** 予算書の目→RS事業の帯が、項・目の空欄を補足情報などで補った推定の対応を含む（統合サンキー） */
-  inferred?: 'note' | 'amount+name' | 'reviewed';
+  /**
+   * 推定の対応を含む帯（統合サンキー）。
+   * note / amount+name / reviewed: 予算書の目→RS事業で、項・目の空欄を補足情報などで補った
+   * procurement: 支出先→落札で、件名が似ていて RS の金額が落札価格より小さい（複数年契約の当年度払いなど）
+   */
+  inferred?: 'note' | 'amount+name' | 'reviewed' | 'procurement';
 }
 
 export interface SankeyData {

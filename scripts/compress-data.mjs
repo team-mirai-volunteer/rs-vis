@@ -40,6 +40,7 @@ export const DATA_PATTERNS = [
   /^mof-budget-overview-.*\.json$/,
   /^mof-rs-kou-moku-linkage-.*\.json$/,
   /^unified-budget-.*-graph\.json$/,
+  /^procurement-links-\d{4}\.json$/,
   /^mof-section-pages-.*\.json$/,
   /^mof-budget-\d.*\.json$/,
   /^mof-budget-descriptions-.*\.json$/,

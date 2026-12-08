@@ -30,7 +30,8 @@ export type UnifiedColumn =
   | 'koumoku'
   | 'program'
   | 'program-spending'
-  | 'recipient';
+  | 'recipient'
+  | 'award';
 
 export const UNIFIED_COLUMNS: readonly UnifiedColumn[] = [
   'revenue',
@@ -42,6 +43,7 @@ export const UNIFIED_COLUMNS: readonly UnifiedColumn[] = [
   'program',
   'program-spending',
   'recipient',
+  'award',
 ] as const;
 
 export const UNIFIED_COLUMN_LABELS: Record<UnifiedColumn, string> = {
@@ -54,6 +56,7 @@ export const UNIFIED_COLUMN_LABELS: Record<UnifiedColumn, string> = {
   program: '事業',
   'program-spending': '事業(支出)',
   recipient: '支出先',
+  award: '落札',
 };
 
 /**
@@ -154,6 +157,24 @@ export interface UnifiedNode {
   collapsedByDefault?: boolean;
   /** 上流を持たない擬似ノード（列畳み込み時にそのまま残す） */
   standalone?: boolean;
+  /** 落札列のノード: 調達ポータルの落札 1 件（procurement-links-{シート年度}.json） */
+  award?: UnifiedAward;
+}
+
+/** 落札列のノードが持つ落札の情報と、照合した RS の契約 */
+export interface UnifiedAward {
+  caseNo: string;
+  /** 落札決定日（YYYY-MM-DD） */
+  date: string;
+  /** 落札価格（円。税抜） */
+  yen: number;
+  ministry: string;
+  method: string;
+  vendor: string;
+  corporateNumber: string;
+  /** 照合した RS の契約（一致が 1 件でもあれば tier は exact） */
+  tier: 'exact' | 'estimated';
+  contracts: { projectId: number; recipientName: string; overview: string; amount: number; tier: 'exact' | 'estimated'; rule: string }[];
 }
 
 export interface UnifiedEdge {
@@ -166,8 +187,11 @@ export interface UnifiedEdge {
   rawValue?: number;
   /** 推定値（決算の按分など） */
   estimated?: boolean;
-  /** RS 2-2 の項・目が空欄の行を、補足情報・金額と名前・確認済みの対応表で結びつけた補完リンクを含む（推定の対応） */
-  inferred?: 'note' | 'amount+name' | 'reviewed';
+  /**
+   * 推定の対応。note / amount+name / reviewed: RS 2-2 の項・目が空欄の行を、補足情報・金額と名前・確認済みの対応表で結びつけた。
+   * procurement: 支出先→落札で、件名が似ていて RS の金額が落札価格より小さい（金額では確かめられない）
+   */
+  inferred?: 'note' | 'amount+name' | 'reviewed' | 'procurement';
 }
 
 /**
@@ -233,8 +257,8 @@ export const UNIFIED_BASES_BY_YEAR: Record<number, readonly UnifiedBasis[]> = {
 
 export const unifiedGraphFileName = (budgetYear: number, basis: UnifiedBasis) => `unified-budget-${budgetYear}-${unifiedFileBasis(basis)}-graph.json`;
 
-/** 府省庁基準で使う列（予算総計 → RS府省庁 → 事業 → 事業(支出) → 支出先。総計は会計列に置く） */
-export const UNIFIED_RS_MINISTRY_COLUMNS: readonly UnifiedColumn[] = ['account', 'ministry', 'program', 'program-spending', 'recipient'];
+/** 府省庁基準で使う列（予算総計 → RS府省庁 → 事業 → 事業(支出) → 支出先 → 落札。総計は会計列に置く） */
+export const UNIFIED_RS_MINISTRY_COLUMNS: readonly UnifiedColumn[] = ['account', 'ministry', 'program', 'program-spending', 'recipient', 'award'];
 /** 府省庁基準の列見出し（会計列は予算総計、所管列は府省庁） */
 export const UNIFIED_RS_MINISTRY_COLUMN_LABELS: Partial<Record<UnifiedColumn, string>> = { account: '予算総計', ministry: '府省庁' };
 /** 府省庁基準の事業の値（旧 /sankey-svg と同じ歳出予算現額） */

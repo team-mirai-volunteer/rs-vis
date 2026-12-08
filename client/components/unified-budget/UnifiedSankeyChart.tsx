@@ -523,6 +523,7 @@ export function UnifiedSankeyChart({
     }
     if (column === 'program-spending') return { label: `${base}_${budgetYear}`, measure: '支出額' };
     if (column === 'recipient') return { label: `${base}_${budgetYear}`, measure: '支出額' };
+    if (column === 'award') return { label: `${base}`, measure: '支出額のうち落札と照合できた分' };
     return { label: `${base}_${budgetYear}`, measure: basisMeasureLabel ?? '当初予算' };
   };
 
@@ -638,13 +639,18 @@ export function UnifiedSankeyChart({
             const offHover = hoveredRelated !== null && !(hoveredRelated.has(link.source.id) && hoveredRelated.has(link.target.id));
             const dim = offSelection || offHover;
             const isHovered = hoveredLink === link;
+            // 落札との照合が推定（件名が似ているだけ）の帯は、薄く塗って点線で縁取る
+            const estimated = link.inferred === 'procurement';
+            const color = unifiedNodeColor(link.target.details);
             return (
               <path
                 key={`${link.source.id}-${link.target.id}-${i}`}
                 data-testid={testId('unified-link')}
+                data-estimated={estimated || undefined}
                 d={mofRibbonPath(link)}
-                fill={unifiedNodeColor(link.target.details)}
-                opacity={dim ? 0.06 : isHovered ? 0.5 : 0.28}
+                fill={color}
+                opacity={dim ? 0.06 : isHovered ? 0.5 : estimated ? 0.16 : 0.28}
+                {...(estimated ? { stroke: color, strokeWidth: 1, strokeDasharray: '4 3', strokeOpacity: dim ? 0.2 : 0.9 } : {})}
                 style={{ cursor: 'default' }}
                 onMouseEnter={e => {
                   setHoveredLink(link);
@@ -1084,7 +1090,17 @@ function nodeFactContent(details: UnifiedViewDetails) {
   if (details.subItemName) rows.push(['目', `${details.subItemName}${details.subItemCode ? `（${details.subItemCode}）` : ''}`]);
   if (details.majorExpenseCode) rows.push(['主要経費', MAJOR_EXPENSE_NAMES[details.majorExpenseCode] ?? `コード ${details.majorExpenseCode}`]);
   if (details.purposeCode) rows.push(['使途別分類', PURPOSE_NAMES[details.purposeCode] ?? `コード ${details.purposeCode}`]);
-  const hasNote = details.kind === 'outside' || details.column === 'revenue' || details.revenueKind === 'internal-transfer'
+  const aw = details.award;
+  if (aw) {
+    rows.push(['落札価格', `${formatBudgetFromYen(aw.yen)}（税抜 ${Math.round(aw.yen).toLocaleString()}円）`]);
+    rows.push(['落札決定日', aw.date]);
+    rows.push(['入札方式', aw.method]);
+    rows.push(['府省', aw.ministry]);
+    rows.push(['落札者', `${aw.vendor}（${aw.corporateNumber}）`]);
+    rows.push(['調達案件番号', aw.caseNo]);
+    rows.push(['照合', aw.tier === 'exact' ? '一致（金額で確かめた契約を含む）' : '推定（件名が似ている契約だけ）']);
+  }
+  const hasNote = !!aw || details.kind === 'outside' || details.column === 'revenue' || details.revenueKind === 'internal-transfer'
     || (details.column === 'account' && details.revenueAmount !== undefined);
   return { rows, hasNote };
 }
@@ -1119,6 +1135,26 @@ function NodeFacts({ details }: { details: UnifiedViewDetails }) {
       {details.column === 'account' && details.revenueAmount !== undefined && <p className="mt-2 text-[11px] text-mirai-text-muted">
         会計の表示額は{details.revenueBasis === 'settlement' ? '支出済歳出額' : '歳出予算額'}です。歳入と歳出が異なる場合も、金額を合わせる補正はしていません。帯の太さは両方を収めるための値です。
       </p>}
+      {details.award && (
+        <div className="mt-2">
+          <p className="text-[11px] text-mirai-text-muted">
+            調達ポータルの落札実績です。ノードの金額は、この落札と照合できた RS の支出額の合計で、落札価格ではありません。
+            「一致」は法人番号・府省が同じで、RS の金額が落札価格の税込額（または 2〜3 件の合計）と一致したもの。
+            「推定」は件名が似ていて RS の金額が税込の落札価格より小さいもの（複数年契約の当年度払い・分割払いなど）です。
+          </p>
+          <div className="mt-2 font-semibold text-mirai-text">照合した RS の契約</div>
+          <ul className="mt-1 space-y-1" data-testid={testId('unified-award-contracts')}>
+            {details.award.contracts.map((c, i) => (
+              <li key={i} className="border-l-2 pl-2" style={{ borderStyle: c.tier === 'exact' ? 'solid' : 'dashed' }}>
+                <div className="text-mirai-text">{c.overview || '（契約概要の記載なし）'}</div>
+                <div className="text-[11px] text-mirai-text-muted">
+                  {formatBudgetFromYen(c.amount)}・{c.tier === 'exact' ? '一致' : '推定'}・{c.recipientName}・予算事業ID {c.projectId}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {details.kind === 'unmatched' && (
         <p className="mt-2 text-[11px] text-stance-neutral">RS事業が1件も紐づかず、国債費・交付税・繰入・予備費・人件費等・給付や金融取引のいずれにも当たらない目の残余です。事業費・補助・委託・施設などで、本来はRS事業に結びつくはずの対応づけ漏れの可能性があります（要精査）。</p>
       )}
@@ -1166,6 +1202,12 @@ function UnifiedTooltip({ node, x, y, amountLabel, contract }: {
       {d?.aggregated && <div className="mt-1 text-xs text-mirai-text-subtle">表示数から溢れた {d.aggregatedCount} 件をまとめたもの</div>}
       {d?.column === 'program' && (!d.kind || d.kind === 'rs') && d.rsMinistry && <div className="mt-1 text-xs text-mirai-text-subtle">{d.rsMinistry}（{amountLabel}）</div>}
       {d?.sectionName && d.column === 'koumoku' && <div className="mt-1 text-xs text-mirai-text-subtle">項: {d.sectionName}</div>}
+      {d?.award && (
+        <div className="mt-1 text-xs text-mirai-text-subtle">
+          落札価格 {formatBudgetFromYen(d.award.yen)}（税抜）・{d.award.date}・{d.award.method}
+          <div>{d.award.vendor}・{d.award.ministry}・{d.award.tier === 'exact' ? '金額が一致' : '推定（件名が似ている）'}</div>
+        </div>
+      )}
       {contract && contract.pids.length > 0 && <RecipientContractSummary className="mt-1.5 border-t border-border pt-1.5" year={contract.year} name={node.name} pids={contract.pids} />}
     </div>
   );
@@ -1186,7 +1228,11 @@ function UnifiedLinkTooltip({ link, x, y, contractSheetYear }: { link: MOFLayout
       </div>
       {accountTypes.length > 0 && <div className="text-xs text-mirai-text-subtle">会計区分：{accountTypes.map(type => ACCOUNT_TYPE_LABELS[type]).join(' → ')}</div>}
       <div className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(link.value)}</div>
-      {link.inferred && <div className="mt-1 text-xs text-stance-neutral">推定の対応：レビューシートの項・目が空欄のため、{INFERRED_LABELS[link.inferred]}で予算書の目に結びつけています。</div>}
+      {link.inferred === 'procurement'
+        ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：法人番号・府省が同じで件名が似ており、RS の支出額が落札価格（税込）より小さい契約です（複数年契約の当年度払い・分割払いなど）。金額では同じ契約と確かめられていません。</div>
+        : link.inferred
+          ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：レビューシートの項・目が空欄のため、{INFERRED_LABELS[link.inferred]}で予算書の目に結びつけています。</div>
+          : link.target.details?.column === 'award' && <div className="mt-1 text-xs text-mirai-text-subtle">落札と一致：法人番号・府省が同じで、RS の支出額が落札価格（税込）と一致する契約を含みます。</div>}
       {contractPid !== undefined && contractSheetYear !== null && (
         <RecipientContractSummary className="mt-1.5 border-t border-border pt-1.5" year={contractSheetYear} name={link.target.name} pids={[contractPid]} />
       )}

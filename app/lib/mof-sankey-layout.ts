@@ -37,7 +37,7 @@ export interface MOFLayoutLink<D = unknown> {
   y1: number;
   width: number;
   /** 入力の帯の推定の印（SankeyLink.inferred）をそのまま渡す */
-  inferred?: 'note' | 'amount+name' | 'reviewed';
+  inferred?: SankeyLink['inferred'];
 }
 
 export interface MOFSankeyLayout<D = unknown> {

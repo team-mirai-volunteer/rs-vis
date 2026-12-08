@@ -489,6 +489,7 @@ function mergeLink(merged: Map<string, SankeyLink>, source: string, target: stri
 /**
  * 3. 列の畳み込み。
  * 非表示列のノードを左から順に取り除き、流入 s→h と流出 h→t を s→t（vin × vout / Σout）に繋ぎ直す。
+ * 支出先だけは Σout の代わりに max(Σin, Σout)（落札へは一部しか流れないため）。
  * - 流出の無いノード（終端。RS事業が無い年度の事業、非事業区分など）は落とす。金額は図から消える
  * - 流入の無いノード（起点。会計、擬似ノード outside）は、standalone なら表示列のうち最も近い左の列へ
  *   移して残す（事業の歳出予算現額を保つため）。会計のような普通の起点は落とし、下流の値は再計算で保つ
@@ -525,7 +526,10 @@ export function collapseColumns(view: UnifiedViewGraph, visible: UnifiedColumn[]
       const ins = inBy.get(h) ?? [];
       const outs = outBy.get(h) ?? [];
       if (ins.length === 0 || outs.length === 0) continue; // 起点・終端は落とす
-      const total = outs.reduce((s, o) => s + o.value, 0);
+      const outTotal = outs.reduce((s, o) => s + o.value, 0);
+      // 支出先 → 落札 は支出先のうち落札と照合できた分だけが流れる（部分流出）。流出で割ると
+      // 支出先の流入がすべて落札へ流れたことになるので、支出先だけは max(流入, 流出) で割る
+      const total = col === 'recipient' ? Math.max(outTotal, ins.reduce((s, i) => s + i.value, 0)) : outTotal;
       // 繋ぎ直した帯は、流入・流出のどちらかが推定ならその推定方法を引き継ぐ
       for (const i of ins) for (const o of outs) push(i.source, o.target, (i.value * o.value) / total, i.inferred ?? o.inferred);
     }

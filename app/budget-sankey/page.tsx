@@ -80,6 +80,7 @@ const COL_KEY: Record<UnifiedColumn, string> = {
   program: 'pr',
   'program-spending': 'ps',
   recipient: 're',
+  award: 'aw',
 };
 const KEY_COL = Object.fromEntries(Object.entries(COL_KEY).map(([c, k]) => [k, c])) as Record<string, UnifiedColumn>;
 
