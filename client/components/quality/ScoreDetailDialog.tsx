@@ -4,9 +4,10 @@
  * 事業の詳細ダイアログ。/quality（評価一覧）・サンキー図・委託構造で共用する。
  * 評価一覧は実質この事業ページの入口なので、評価だけでなく事業の詳細をひととおり出す。
  *
- * 並び: 見出し → AI 評価（参考）→ 事業内容 → お金 → 支出先と委託構造 → 成果目標・実績 → 外部の調査・関連ページ。
- * みんなの意見はデスクトップでは右の列、狭い画面では事業内容の下。
- * 予算・執行の数字は「お金」節にだけ出し、軸の所見は「AI 評価」節にだけ出す（以前は 3〜4 か所に重複していた）。
+ * 並び: 見出し → AI 評価（参考。デスクトップは右に予算・執行）→ 事業内容 → 予算・執行（狭い画面）→ 成果目標・実績 → 外部の調査・関連ページ → 支出先と委託構造（表が長いので最後）。
+ * 節の見出しは 16px にそろえる（SECTION_HEADING_PX）。
+ * みんなの意見はデスクトップでは見出しの右上、狭い画面では事業内容の下。
+ * 予算・執行の数字は「予算・執行」節にだけ出し、軸の所見は「AI 評価」節にだけ出す（以前は 3〜4 か所に重複していた）。
  * 節の部品は ./project-detail/ にある。データ取得は useScoreDetailData。
  */
 
@@ -29,13 +30,13 @@ import { ProjectAuditReport } from '@/client/components/unified-budget/ProjectAu
 import { ProjectRelatedPages } from '@/client/components/unified-budget/ProjectRelatedPages';
 import { formatAmount } from '@/client/components/quality/score-format';
 import { ProjectDetailShare } from './ProjectDetailShare';
-import { DetailNav, DetailSection, useDetailNav } from './project-detail/DetailSection';
+import { DetailNav, DetailSection, SECTION_HEADING_PX, useDetailNav } from './project-detail/DetailSection';
 import { AiEvaluationSection } from './project-detail/AiEvaluationSection';
 import { MoneySection } from './project-detail/MoneySection';
 import { RecipientsSection } from './project-detail/RecipientsSection';
 
 /**
- * デスクトップ（Tailwind の `lg` = 1024px 以上）では 目次｜本文｜みんなの意見 の 3 列（意見が無い環境では 2 列）。
+ * デスクトップ（Tailwind の `lg` = 1024px 以上）では 目次｜本文 の 2 列（みんなの意見は見出しの右上）。
  * 共有部品（推移グラフ・概算要求など）は CSS だけで大きくできないので、同じ境界をフックでも見る。
  */
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -52,12 +53,12 @@ const SECTION = {
 
 const NAV_ITEMS = [
   { id: SECTION.ai, label: 'AI 評価' },
+  { id: SECTION.money, label: '予算・執行' },
   { id: SECTION.about, label: '事業内容' },
   { id: SECTION.comments, label: 'みんなの意見' },
-  { id: SECTION.money, label: 'お金' },
-  { id: SECTION.recipients, label: '支出先と委託構造' },
   { id: SECTION.outcomes, label: '成果目標・実績' },
   { id: SECTION.external, label: '外部の調査・関連' },
+  { id: SECTION.recipients, label: '支出先と委託構造' },
 ] as const;
 
 export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, navigation }: {
@@ -102,6 +103,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
       {recipientsAvailable ? (
         <ProjectComments
           bare
+          headingPx={SECTION_HEADING_PX}
           scaleFont={scaleFont}
           context={{
             pid: item.pid,
@@ -115,6 +117,11 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
         />
       ) : <p className="m-0 text-xs lg:text-sm text-mirai-text-muted">{year}年度は予算要求の表示です。この年度の意見投稿・一覧はまだ対応していません。</p>}
     </div>
+  );
+
+  const money = (
+    <MoneySection id={SECTION.money} item={item} policy={policy} recipientsAvailable={recipientsAvailable}
+      year={year} sourceYear={sourceYear} scaleFont={scaleFont} className="lg:border-l" />
   );
 
   return (
@@ -147,8 +154,9 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
               ))}
             </div>
             <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs lg:text-sm">
-              <span><span className="text-mirai-text-muted">予算 </span><span className="font-bold tabular-nums text-mirai-text">{formatAmount(item.budgetAmount)}</span></span>
-              <span><span className="text-mirai-text-muted">執行 </span><span className="font-bold tabular-nums text-mirai-text">{recipientsAvailable ? formatAmount(item.execAmount ?? 0) : '未収録'}</span></span>
+              {/* 予算・執行はデスクトップではすぐ下の「予算・執行」に出るので、狭い画面だけ見出しにも出す */}
+              <span className="lg:hidden"><span className="text-mirai-text-muted">予算 </span><span className="font-bold tabular-nums text-mirai-text">{formatAmount(item.budgetAmount)}</span></span>
+              <span className="lg:hidden"><span className="text-mirai-text-muted">執行 </span><span className="font-bold tabular-nums text-mirai-text">{recipientsAvailable ? formatAmount(item.execAmount ?? 0) : '未収録'}</span></span>
               <Link href={unifiedProjectUrl(item.pid, sourceYear)} className="text-primary-accent hover:underline">
                 サンキー図で見る{!recipientsAvailable && `（${fiscalYearLabel(sourceYear)}）`} ↗
               </Link>
@@ -157,6 +165,13 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
               </Link>
             </div>
           </div>
+          {/* みんなの意見（AIインタビューで集めた匿名意見）。デスクトップは見出しの右上に置き、開いた瞬間に評価と並べて見えるようにする。
+              一覧を開くと伸びるので、高さに上限を付けて本文のスクロール領域を潰さない */}
+          {desktop && (
+            <aside aria-label="みんなの意見" className="w-[26rem] shrink-0 max-h-[36dvh] overflow-y-auto rounded-2xl border border-mirai-border bg-card px-4 py-3 [&:has(>div:empty)]:hidden">
+              {comments}
+            </aside>
+          )}
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="閉じる（Esc）" title="閉じる（Esc）" className="shrink-0 text-mirai-text-muted hover:bg-mirai-surface-light hover:text-mirai-text">
             <X className="size-4" />
           </Button>
@@ -175,8 +190,12 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
             {desktop && <div className="w-44 shrink-0 border-r border-mirai-border"><DetailNav nav={nav} variant="side" /></div>}
 
             <div className="min-w-0 lg:flex-1">
-              <AiEvaluationSection key={`ai-${sectionKey}`} id={SECTION.ai} item={item} policy={policy} policyError={policyError}
-                policyExpected={recipientsAvailable} sourceYear={sourceYear} onShowOutcomes={() => setOutcomeFocusTick(t => t + 1)} />
+              {/* デスクトップは AI 評価と「予算・執行」（数字・推移・予算内訳・概算要求）を横に並べ、点数と金額を一緒に読めるようにする。狭い画面の予算・執行は事業内容の後 */}
+              <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <AiEvaluationSection key={`ai-${sectionKey}`} id={SECTION.ai} item={item} policy={policy} policyError={policyError}
+                  policyExpected={recipientsAvailable} sourceYear={sourceYear} onShowOutcomes={() => setOutcomeFocusTick(t => t + 1)} />
+                {desktop && money}
+              </div>
 
               <DetailSection id={SECTION.about} title="事業内容">
                 {projectInfo === undefined && (
@@ -190,16 +209,12 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
 
               {!desktop && <div className="border-b border-mirai-border px-6 py-4 [&:has(>div:empty)]:hidden">{comments}</div>}
 
-              <MoneySection id={SECTION.money} item={item} policy={policy} recipientsAvailable={recipientsAvailable}
-                year={year} sourceYear={sourceYear} desktop={desktop} scaleFont={scaleFont} />
-
-              <RecipientsSection key={`rc-${sectionKey}`} id={SECTION.recipients} item={item} recipients={recipients}
-                recipientsError={recipientsError} recipientsAvailable={recipientsAvailable} year={year} sourceYear={sourceYear} />
+              {!desktop && money}
 
               {/* 成果目標・実績（RS 3-1）。見出しは部品側が持つ。記載が無い事業は部品が null を返し、枠ごと消える */}
               <div id={SECTION.outcomes} className="scroll-mt-14 lg:scroll-mt-0 border-b border-mirai-border px-6 py-2 lg:px-8 lg:py-4 [&:not(:has(*))]:hidden">
                 <ProjectOutcomeIndicators key={`${item.pid}-${sourceYear}`} pid={item.pid} year={sourceYear} scaleFont={scaleFont} defaultOpen
-                  id="score-outcome-indicators" focusTick={outcomeFocusTick} padding="py-1" />
+                  id="score-outcome-indicators" focusTick={outcomeFocusTick} padding="py-1" headingPx={SECTION_HEADING_PX} />
               </div>
 
               {/* 政府・検査機関による調査（財務省 予算執行調査・会計検査院 決算検査報告）と関連ページ。どれも無ければ節ごと消える */}
@@ -208,14 +223,12 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
                 <ProjectAuditReport pid={Number(item.pid)} scaleFont={desktop ? scaleFont : px => px} padding="py-1.5" />
                 <ProjectRelatedPages pid={Number(item.pid)} scaleFont={scaleFont} padding="py-1.5" />
               </DetailSection>
+
+              {/* 支出先の表は長いので最後に置く */}
+              <RecipientsSection key={`rc-${sectionKey}`} id={SECTION.recipients} item={item} recipients={recipients}
+                recipientsError={recipientsError} recipientsAvailable={recipientsAvailable} year={year} sourceYear={sourceYear} />
             </div>
 
-            {/* みんなの意見（AIインタビューで集めた匿名意見）。評価・事業の中身と並べて読めるよう右の列に置く */}
-            {desktop && (
-              <aside aria-label="みんなの意見" className="w-[22rem] shrink-0 border-l border-mirai-border px-5 py-6 [&:has(>div:empty)]:hidden">
-                {comments}
-              </aside>
-            )}
           </div>
         </div>
       </div>

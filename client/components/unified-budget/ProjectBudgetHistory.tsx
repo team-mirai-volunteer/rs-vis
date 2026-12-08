@@ -25,7 +25,7 @@ const format = (amount: number | null) => amount === null ? '—' : formatBudget
  */
 const SIZES = {
   default: { chartH: 96, plotTop: 6, plotBottom: 76, axisLabelY: 90, plotLeft: 66, tickPx: 9, textPx: 12, legendPx: 10, strokeWidth: 1.5, dotR: 2, activeDotR: 3.5, gridRatios: [0, 0.5, 1] },
-  large: { chartH: 260, plotTop: 12, plotBottom: 228, axisLabelY: 250, plotLeft: 84, tickPx: 12, textPx: 15, legendPx: 12, strokeWidth: 2.25, dotR: 3.5, activeDotR: 5.5, gridRatios: [0, 0.25, 0.5, 0.75, 1] },
+  large: { chartH: 260, plotTop: 12, plotBottom: 228, axisLabelY: 250, plotLeft: 84, tickPx: 12, textPx: 16, legendPx: 12, strokeWidth: 2.25, dotR: 3.5, activeDotR: 5.5, gridRatios: [0, 0.25, 0.5, 0.75, 1] },
 } as const;
 const PLOT_RIGHT_PAD = 14;
 

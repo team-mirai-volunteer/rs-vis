@@ -29,9 +29,11 @@ export interface ProjectCommentsProps {
   previewCount?: number;
   /** 外側の余白・罫線を消す（ダイアログ内など、親がレイアウトを持つ場合） */
   bare?: boolean;
+  /** 見出し「みんなの意見」の文字サイズ（px）。親が節の見出しの大きさをそろえるときに渡す。既定は scaleFont(13) */
+  headingPx?: number;
 }
 
-export function ProjectComments({ context, scaleFont = px => px, previewCount = 3, bare = false }: ProjectCommentsProps) {
+export function ProjectComments({ context, scaleFont = px => px, previewCount = 3, bare = false, headingPx }: ProjectCommentsProps) {
   const enabled = FEATURE_PROJECT_COMMENTS;
   const state = useProjectComments(enabled ? context.pid : null);
   const [open, setOpen] = useState(false);
@@ -51,7 +53,7 @@ export function ProjectComments({ context, scaleFont = px => px, previewCount = 
     return (
       <div className={cn(!bare && 'shrink-0 border-b border-border px-3.5 pb-2.5 pt-2')} data-testid="project-comments-disabled">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-mirai-text-subtle" style={{ fontSize: scaleFont(13) }}>みんなの意見</span>
+          <span className="font-bold text-mirai-text-subtle" style={{ fontSize: headingPx ?? scaleFont(13) }}>みんなの意見</span>
           <span className="whitespace-nowrap text-mirai-text-placeholder" style={{ fontSize: META_PX }} title="コメント機能に必要な Supabase の接続情報がこの環境に無いため">この環境では無効</span>
           <span className="flex-1" />
           <Button variant="default" size="xs" disabled title="この環境では事業コメント機能が無効です" className="h-auto" style={BUTTON_STYLE}>
@@ -81,7 +83,7 @@ export function ProjectComments({ context, scaleFont = px => px, previewCount = 
             title={listOpen ? '意見の一覧を閉じる' : '意見の一覧を開く'}
             className="h-auto justify-start gap-[5px] rounded-md p-0 font-normal hover:bg-transparent hover:text-mirai-text has-[>svg]:px-0"
           >
-            <span className="font-bold text-mirai-text-subtle" style={{ fontSize: scaleFont(13) }}>みんなの意見</span>
+            <span className="font-bold text-mirai-text-subtle" style={{ fontSize: headingPx ?? scaleFont(13) }}>みんなの意見</span>
             <span className="text-mirai-text-muted" style={{ fontSize: META_PX }}>{countLabel}</span>
             {/* 事業概要（ProjectOverviewSection）と同じく、見出しの右に閉＝右向き・開＝下向きのシェブロン */}
             {listOpen
@@ -90,7 +92,7 @@ export function ProjectComments({ context, scaleFont = px => px, previewCount = 
           </Button>
         ) : (
           <>
-            <span className="font-bold text-mirai-text-subtle" style={{ fontSize: scaleFont(13) }}>みんなの意見</span>
+            <span className="font-bold text-mirai-text-subtle" style={{ fontSize: headingPx ?? scaleFont(13) }}>みんなの意見</span>
             <span className="text-mirai-text-muted" style={{ fontSize: META_PX }}>{countLabel}</span>
           </>
         )}

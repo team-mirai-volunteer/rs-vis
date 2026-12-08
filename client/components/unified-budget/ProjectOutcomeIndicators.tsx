@@ -105,12 +105,14 @@ function IndicatorCard({ indicator, scaleFont, sheetYear }: { indicator: Project
  * @param scaleFont 共有部品の文字サイズ倍率（サイドパネル基準 11px）
  * @param defaultOpen 初期状態で開くか。評価一覧の詳細パネルは開く
  */
-export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3.5 py-2', defaultOpen = false, id, focusTick = 0 }: {
+export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3.5 py-2', defaultOpen = false, id, focusTick = 0, headingPx }: {
   pid: number | string; year: number | string; scaleFont: (px: number) => number; padding?: string; defaultOpen?: boolean;
   /** 節の要素 id。政策評価の所見（検証可能性）からここへ飛ぶリンクの飛び先に使う */
   id?: string;
   /** 0 より大きい値に変わるたびに節を開いて画面内へスクロールする（所見のリンクが押されたとき） */
   focusTick?: number;
+  /** 見出し「成果目標・実績」の文字サイズ（px）。親が節の見出しの大きさをそろえるときに渡す。既定は scaleFont(11) */
+  headingPx?: number;
 }) {
   const key = `${year}-${pid}`;
   const data = useCached(cache, key, `/api/project-indicators/${pid}?year=${year}`, extract);
@@ -136,7 +138,7 @@ export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3
   // 指標の記載が無い事業も 1 行で示す（「無い」こと自体が成果設計の情報。LP の洞察では 954 事業がこれに当たる）
   if (data === null || data.indicators.length === 0) {
     return <section id={id} aria-label="成果目標・実績" className={padding} style={{ fontSize: scaleFont(11) }}>
-      <span className="font-bold text-mirai-text-subtle">成果目標・実績</span>
+      <span className="font-bold text-mirai-text-subtle" style={headingPx ? { fontSize: headingPx } : undefined}>成果目標・実績</span>
       <span className="ml-[5px] text-mirai-text-muted" style={{ fontSize: scaleFont(10) }}>レビューシートに成果指標の記載なし</span>
     </section>;
   }
@@ -152,7 +154,7 @@ export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3
   return <section id={id} aria-label={title} className={padding} style={{ fontSize: scaleFont(11) }}>
     <Button variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen(v => !v)} title={`${open ? '成果目標・実績を閉じる' : '成果目標・実績を開く'}。${explanation}`}
       className="h-auto justify-start gap-[5px] rounded-md p-0 font-normal hover:bg-transparent hover:text-mirai-text has-[>svg]:px-0">
-      <span className="font-bold text-mirai-text-subtle" style={{ fontSize: scaleFont(11) }}>{title}</span>
+      <span className="font-bold text-mirai-text-subtle" style={{ fontSize: headingPx ?? scaleFont(11) }}>{title}</span>
       <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>{summary}</span>
       {open
         ? <ChevronDown aria-hidden="true" className="shrink-0 text-mirai-text-muted" style={{ width: metaPx, height: metaPx }} />

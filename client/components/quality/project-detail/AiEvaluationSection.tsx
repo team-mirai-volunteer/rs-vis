@@ -34,7 +34,7 @@ function axisDetail(key: AxisKey, p: PolicyEvaluation): { raw: string | null; fi
 
 /**
  * 「AI 評価（参考）」節。点数 → 推奨 → 軸ごとの所見 → 計算根拠（折りたたみ）。
- * 以前は「政策評価」と「スコア計算根拠」で同じ所見・予算執行の数字を二度出していた。数字は「お金」節に、所見はここの軸ごとに 1 回だけ。
+ * 以前は「政策評価」と「スコア計算根拠」で同じ所見・予算執行の数字を二度出していた。数字は「予算・執行」節に、所見はここの軸ごとに 1 回だけ。
  */
 export function AiEvaluationSection({ id, item, policy, policyError, policyExpected, sourceYear, onShowOutcomes }: {
   id: string;
@@ -196,7 +196,7 @@ export function AiEvaluationSection({ id, item, policy, policyError, policyExpec
               <div className="font-bold text-mirai-text-secondary mb-1">予算と執行の扱い（総合点に不算入・縮小判定にのみ使用）</div>
               不用額の返納は適切な行動のため減点しません。見直すのは事業ではなく翌年度の計上額です。
               単年度の不用は入札差金でも発生するため、「縮小」は2年連続で不用率が上位帯にある場合に限っています。
-              前年度の実績が無い事業は判定不能として扱い、欠測を不利には扱いません。（金額は「お金」節）
+              前年度の実績が無い事業は判定不能として扱い、欠測を不利には扱いません。（金額は「予算・執行」節）
             </div>
 
             <div>
