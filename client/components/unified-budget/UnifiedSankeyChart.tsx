@@ -829,6 +829,8 @@ export function UnifiedSankeyChart({
           filterActive={hasActiveUnifiedFilter(filter)}
           // 解除 × は条件だけを戻す。表示オプション（ギア側）は保つ
           onClearFilter={() => onFilterChange({ ...UNIFIED_FILTER_DEFAULT, showNonRs: filter.showNonRs, includeCollapsedAccounts: filter.includeCollapsedAccounts })}
+          // 内容検索の pid は契約の照合と同じシート年度で引く（2026 年版は 2025 年版の事業IDで照合）
+          contentYear={contractSheetYear}
         />
         {searchTrailing}
       </div>

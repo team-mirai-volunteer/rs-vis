@@ -39,7 +39,7 @@ export async function GET(req: Request) {
     const nextOffset = offset + limit < totalHits ? offset + limit : null;
     const body = {
       metadata: buildMetadata(year, { query: q, scope, totalHits, limit, offset, sortBy }),
-      items: items.map(({ item: i, matchedIn }) => ({
+      items: items.map(({ item: i, matchedIn, excerpt }) => ({
         pid: i.pid,
         name: i.name,
         ministry: i.ministry,
@@ -50,6 +50,7 @@ export async function GET(req: Request) {
         hasRedelegation: i.hasRedelegation,
         redelegationDepth: i.redelegationDepth,
         matchedIn,
+        ...(excerpt !== undefined ? { excerpt } : {}),
         links: {
           ...projectLinks(i.pid, year),
           sankeyView: sankeyProjectViewLink(i.name, year),

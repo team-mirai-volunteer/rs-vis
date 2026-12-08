@@ -5,6 +5,7 @@
  */
 import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
 import type { ProjectDetailsData } from '@/types/project-details';
+import { buildExcerpt } from '@/app/lib/search/excerpt';
 
 /** 検索用正規化: NFKC + 小文字化 + 空白除去 */
 export function normalizeQuery(s: string): string {
@@ -29,6 +30,25 @@ export interface ProjectSearchHit {
   item: QualityScoreItem;
   /** マッチ箇所。事業名・詳細の両方にマッチした場合は 'name' を優先する */
   matchedIn: 'name' | 'details';
+  /** matchedIn='details' のとき、マッチした詳細テキストの前後の抜粋（約120字） */
+  excerpt?: string;
+}
+
+const DETAIL_FIELDS = ['purpose', 'overview', 'currentIssues'] as const;
+
+/** 事業詳細の正規化済みテキスト。データは年度ごとに読み込み後キャッシュされ不変なので、オブジェクト単位で覚える */
+const normalizedDetailsCache = new WeakMap<ProjectDetailsData, Map<string, string[]>>();
+
+function normalizedDetailsOf(details: ProjectDetailsData): Map<string, string[]> {
+  let m = normalizedDetailsCache.get(details);
+  if (!m) {
+    m = new Map();
+    for (const [pid, d] of Object.entries(details)) {
+      m.set(pid, DETAIL_FIELDS.map(f => normalizeQuery(d[f] ?? '')));
+    }
+    normalizedDetailsCache.set(details, m);
+  }
+  return m;
 }
 
 export interface ProjectSearchResult {
@@ -46,15 +66,14 @@ export function searchProjects(
 
   const scope = opts.scope ?? 'name';
   const details = opts.projectDetails;
-
-  const matchesDetails = (pid: string): boolean => {
-    const d = details?.[pid];
-    if (!d) return false;
-    return (
-      normalizeQuery(d.purpose ?? '').includes(q) ||
-      normalizeQuery(d.overview ?? '').includes(q) ||
-      normalizeQuery(d.currentIssues ?? '').includes(q)
-    );
+  const normalizedDetails = scope === 'details' && details ? normalizedDetailsOf(details) : undefined;
+  /** マッチした詳細欄の抜粋。マッチしなければ undefined */
+  const detailsExcerpt = (pid: string): string | undefined => {
+    const texts = normalizedDetails?.get(pid);
+    if (!texts) return undefined;
+    const i = texts.findIndex(t => t.includes(q));
+    if (i === -1) return undefined;
+    return buildExcerpt(details?.[pid]?.[DETAIL_FIELDS[i]] ?? '', q);
   };
 
   const hits: ProjectSearchHit[] = [];
@@ -64,8 +83,9 @@ export function searchProjects(
       hits.push({ item, matchedIn: 'name' });
       continue;
     }
-    if (scope === 'details' && matchesDetails(item.pid)) {
-      hits.push({ item, matchedIn: 'details' });
+    const excerpt = detailsExcerpt(item.pid);
+    if (excerpt !== undefined) {
+      hits.push({ item, matchedIn: 'details', excerpt });
     }
   }
 
