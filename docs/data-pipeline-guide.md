@@ -4,6 +4,8 @@
 
 RS System CSV → 各種JSON → 各ページ表示 までのデータパイプライン詳細。
 
+支出先の名寄せ（`generate-recipient-resolution.py --year {版}`）は法人番号DB `data/houjin.db`（約1.3GB・Git 管理外）を使う。無ければ国税庁 法人番号公表サイトの全件データ（CSV形式・Unicode・全国）の zip から `python scripts/build-houjin-db.py <zip>` で作る。取得手順はスクリプト冒頭。
+
 事業詳細の見出しに出す1行要約（AI）は `npm run generate-project-oneliners`（要 `OPENROUTER_API_KEY`）。事業IDごとに最新の版の事業名・目的・現状・概要から作り、`project-oneliners.json.gz`（サーバ専用）に出す。キャッシュが効くので、新しい版を取り込んだら再実行すれば変わった事業だけ作り直す。
 
 ---
