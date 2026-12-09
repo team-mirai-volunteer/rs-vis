@@ -4,7 +4,7 @@
  * 概算要求の項一覧の表。並べ替え・行選択を持つ（詳細は右のパネル）。
  * 見た目は /mof-kou の項一覧（KouTable）に揃える。
  */
-import { Fragment } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { TrendSparkline } from './RequestKouTrend';
 import { getAccountBadgeStyle, classifyAccountCategory } from '@/app/lib/account-badge';
@@ -16,11 +16,15 @@ import type { RequestKouRow } from '@/types/budget-request-kou';
 export type RequestKouSortKey = 'ministry' | 'account' | 'organization' | 'kou' | 'previous' | 'request' | 'diff' | 'rate' | 'trend' | 'jikou' | 'moku' | 'rs';
 export type SortDir = 'asc' | 'desc';
 
-interface Column { key: RequestKouSortKey; label: string; width: number; numeric?: boolean; title?: string }
+/** wide: スマホ幅（sm 未満）では隠し、項の下の小さな行に出す */
+interface Column { key: RequestKouSortKey; label: string; width: number; numeric?: boolean; title?: string; wide?: boolean }
+
+/** スマホ幅での項の列の幅（左に固定する） */
+const KOU_WIDTH_MOBILE = 168;
 export const REQUEST_KOU_COLUMNS: Column[] = [
-  { key: 'ministry', label: '府省', width: 112 },
-  { key: 'account', label: '会計', width: 52 },
-  { key: 'organization', label: '組織／勘定', width: 150 },
+  { key: 'ministry', label: '府省', width: 112, wide: true },
+  { key: 'account', label: '会計', width: 52, wide: true },
+  { key: 'organization', label: '組織／勘定', width: 150, wide: true },
   { key: 'kou', label: '項', width: 260 },
   { key: 'previous', label: '前年度予算', width: 104, numeric: true, title: '前年度の当初予算額（要求書に記載の前年度予算額）' },
   { key: 'request', label: '要求額', width: 104, numeric: true, title: '概算要求額' },
@@ -113,15 +117,21 @@ export function RequestKouTable({ rows, years = [], sortKey, sortDir, onSort, se
 }) {
   if (!rows.length) return <p className="p-6 text-sm text-mirai-text-muted">条件に合う項がありません。絞り込みを緩めてください。</p>;
   const width = REQUEST_KOU_COLUMNS.reduce((sum, column) => sum + column.width, 0);
+  const mobileWidth = REQUEST_KOU_COLUMNS.reduce((sum, column) => sum + (column.wide ? 0 : column.key === 'kou' ? KOU_WIDTH_MOBILE : column.width), 0);
   return (
-    <table className="w-full table-fixed border-collapse text-xs" style={{ minWidth: width }}>
-      <colgroup>{REQUEST_KOU_COLUMNS.map(column => <col key={column.key} style={{ width: column.width }} />)}</colgroup>
+    <table className="w-full table-fixed border-collapse text-xs max-sm:min-w-[var(--table-w-mobile)] sm:min-w-[var(--table-w)]"
+      style={{ '--table-w': `${width}px`, '--table-w-mobile': `${mobileWidth}px`, '--kou-w-mobile': `${KOU_WIDTH_MOBILE}px` } as CSSProperties}>
+      <colgroup>{REQUEST_KOU_COLUMNS.map(column => (
+        <col key={column.key} style={{ width: column.width }}
+          className={cn(column.wide && 'max-sm:hidden', column.key === 'kou' && 'max-sm:!w-[var(--kou-w-mobile)]')} />
+      ))}</colgroup>
       <thead className="sticky top-0 z-10 bg-mirai-surface text-left text-[11px] font-bold text-mirai-text-subtle">
         <tr>
           {REQUEST_KOU_COLUMNS.map(column => {
             const active = column.key === sortKey;
             return (
-              <th key={column.key} scope="col" aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'} className="p-0">
+              <th key={column.key} scope="col" aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                className={cn('p-0', column.wide && 'max-sm:hidden', column.key === 'kou' && 'max-sm:sticky max-sm:left-0 max-sm:z-[1] max-sm:bg-mirai-surface')}>
                 <button type="button" title={column.title} onClick={() => onSort(column.key)}
                   className={cn('flex w-full items-center gap-0.5 px-2 py-2 hover:bg-mirai-surface-light focus-visible:outline-primary', column.numeric ? 'justify-end' : 'justify-start', active && 'text-primary-accent')}>
                   <span className="truncate">{column.label}</span>
@@ -140,12 +150,12 @@ export function RequestKouTable({ rows, years = [], sortKey, sortDir, onSort, se
           return (
             <tr key={row.id} onClick={() => onSelect(row.id)}
               className={cn('cursor-pointer border-t border-border text-mirai-text-subtle', selected ? 'bg-mirai-surface-teal' : 'hover:bg-mirai-surface-teal/50')}>
-              <td className="truncate px-2 py-1.5" title={row.ministries.join('・')}>
+              <td className="truncate px-2 py-1.5 max-sm:hidden" title={row.ministries.join('・')}>
                 {row.ministries.length > 1 ? <Fragment>{row.ministries[0]}<span className="ml-1 text-[10px] text-mirai-text-muted">他{row.ministries.length - 1}</span></Fragment> : row.ministries[0]}
               </td>
-              <td className="px-2 py-1.5"><AccountChip account={row.account} /></td>
-              <td className="truncate px-2 py-1.5" title={[row.account, row.organization].filter(Boolean).join(' / ')}>{organizationLabel(row)}</td>
-              <td className="px-2 py-1.5">
+              <td className="px-2 py-1.5 max-sm:hidden"><AccountChip account={row.account} /></td>
+              <td className="truncate px-2 py-1.5 max-sm:hidden" title={[row.account, row.organization].filter(Boolean).join(' / ')}>{organizationLabel(row)}</td>
+              <td className={cn('px-2 py-1.5 max-sm:sticky max-sm:left-0 max-sm:z-[1] max-sm:shadow-[1px_0_0_rgba(0,0,0,0.08)]', selected ? 'max-sm:bg-mirai-surface-teal' : 'max-sm:bg-white')}>
                 <button type="button" aria-current={selected ? 'true' : undefined} onClick={event => { event.stopPropagation(); onSelect(row.id); }} className="flex w-full min-w-0 items-center gap-1 text-left focus-visible:outline-primary">
                   <span className={cn('truncate font-medium', selected ? 'text-primary-accent' : 'text-mirai-text')} title={row.kouName}>{row.kouName}</span>
                   {row.pattern === 'new' && <span className="shrink-0 rounded bg-primary/15 px-1 text-[10px] font-bold text-primary-accent">新規</span>}
@@ -153,6 +163,10 @@ export function RequestKouTable({ rows, years = [], sortKey, sortDir, onSort, se
                   {row.transfer && <span className="shrink-0 rounded border border-mirai-border px-1 text-[10px] text-mirai-text-muted" title="他の会計への繰入。会計をまたいで足すと二重計上">繰入</span>}
                   {row.itemRequest && <span className="shrink-0 rounded border border-mirai-border px-1 text-[10px] text-mirai-text-muted" title="額を示さない事項要求を含む">事項要求</span>}
                 </button>
+                <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-mirai-text-muted sm:hidden">
+                  <AccountChip account={row.account} />
+                  <span className="truncate" title={[...row.ministries, organizationLabel(row)].join(' / ')}>{row.ministries[0]}{row.ministries.length > 1 ? ` 他${row.ministries.length - 1}` : ''}・{organizationLabel(row)}</span>
+                </span>
               </td>
               <td className="px-2 py-1.5 text-right tabular-nums text-mirai-text-muted">{formatYen(row.previousYen)}</td>
               <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-mirai-text">{formatYen(row.requestYen)}</td>
