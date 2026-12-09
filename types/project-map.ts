@@ -86,7 +86,7 @@ export interface ProjectMapResponse {
   summary: {
     /** マップに載った事業数 */
     total: number;
-    /** 事業数の多い順の府省庁。凡例の色割り当てはこの順に従う */
+    /** 選択肢用の府省庁一覧（事業数の多い順）。配色は府省庁名に固定 */
     ministries: Array<{ name: string; count: number }>;
     /** 総合点が付いている事業数 */
     scored: number;
