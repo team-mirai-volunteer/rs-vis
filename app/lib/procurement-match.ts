@@ -25,7 +25,7 @@
 import { withConsumptionTax } from '@/app/lib/procurement';
 
 export type ProcurementMatchTier = 'exact' | 'estimated';
-export type ProcurementMatchRule = 'tax' | 'pretax' | 'tax-near' | 'name-partial';
+export type ProcurementMatchRule = 'tax' | 'pretax' | 'tax-near' | 'name-partial' | 'prior-year';
 
 /** 件名の頭の年度の幅（西暦の会計年度。単年度なら from = to） */
 export interface TitleYears { from: number; to: number }
@@ -123,7 +123,7 @@ export function dice(a: Set<string>, b: Set<string>): number {
 }
 
 const yearsDisjoint = (a?: TitleYears | null, b?: TitleYears | null) => !!a && !!b && (a.to < b.from || b.to < a.from);
-const RULE_ORDER: Record<ProcurementMatchRule, number> = { tax: 0, pretax: 1, 'tax-near': 2, 'name-partial': 3 };
+const RULE_ORDER: Record<ProcurementMatchRule, number> = { tax: 0, pretax: 1, 'tax-near': 2, 'name-partial': 3, 'prior-year': 4 };
 
 /**
  * 同じ法人・同じ親府省の RS の契約と落札をまとめて照合する。返り値は contracts と同じ並び（照合できなければ null）。
@@ -187,4 +187,25 @@ export function matchContracts(contracts: readonly MatchableContract[], candidat
 /** 契約 1 行だけを照合する（matchContracts の 1 行版） */
 export function matchContract(contract: MatchableContract, candidates: readonly MatchableAward[], execYear: number): ProcurementMatchResult | null {
   return matchContracts([contract], candidates, execYear)[0] ?? null;
+}
+
+/**
+ * まだ支払いの実績（RS の執行）が無い年度の落札を、前年度の RS の契約から事業へ仮につなぐ（すべて推定）。
+ * 同じ法人・同じ親府省の前年度の契約のうち、件名が最も似ている（Dice 0.6 以上）ものを 1 つ選ぶ。
+ * 件名の頭の年度は比べない（「令和７年度…」の翌年度分が「令和８年度…」になるのが普通なので）。
+ * 同点は、前年度の契約の金額が税込の落札価格に近いもの。返り値は awards と同じ並びの、契約の添字（無ければ null）
+ */
+export function matchPriorYear(awards: readonly MatchableAward[], priorContracts: readonly MatchableContract[]): (number | null)[] {
+  return awards.map(a => {
+    const tax = withConsumptionTax(a.yen);
+    let best: { ci: number; score: number; gap: number } | null = null;
+    priorContracts.forEach((c, ci) => {
+      if (!(c.amount > 0)) return;
+      const score = dice(c.grams, a.grams);
+      if (score < NAME_SIMILARITY) return;
+      const gap = Math.abs(Math.log(Math.max(tax, 1) / c.amount));
+      if (!best || score > best.score || (score === best.score && gap < best.gap)) best = { ci, score, gap };
+    });
+    return best ? (best as { ci: number }).ci : null;
+  });
 }

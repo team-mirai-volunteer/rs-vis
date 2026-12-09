@@ -30,8 +30,10 @@ export interface ProcurementLinkMatch {
   recipientName: string;
   /** RS の契約概要 */
   overview: string;
-  /** RS の契約金額（円） */
+  /** RS の契約金額（円）。basis が prior-year のときは、つないだ額（税込の落札価格） */
   amount: number;
+  /** basis が prior-year のときの、手がかりにした前年度の RS の契約金額（円） */
+  priorAmount?: number;
   tier: ProcurementMatchTier;
   rule: ProcurementMatchRule;
   awards: { id: string; amount: number }[];
@@ -49,6 +51,11 @@ export interface ProcurementLinksFile {
     matched: { exact: number; estimated: number };
     /** 名寄せの補完で法人番号を埋めて照合した行 */
     supplementedCorporateNumbers: number;
+    /**
+     * paid: RS の支払い（執行）と照合した。prior-year: 執行が未公開の年度の落札を、前年度の契約から事業へ仮につないだ
+     * （procurement-links-next-{N}.json。すべて推定）
+     */
+    basis: 'paid' | 'prior-year';
   };
   awards: Record<string, ProcurementLinkAward>;
   matches: ProcurementLinkMatch[];

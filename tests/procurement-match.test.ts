@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bigrams, matchContract, matchContracts, titleYears, type MatchableAward, type MatchableContract } from '../app/lib/procurement-match';
+import { bigrams, matchContract, matchContracts, matchPriorYear, titleYears, type MatchableAward, type MatchableContract } from '../app/lib/procurement-match';
 import { applyTopN, collapseColumns, restrictAwards } from '../app/lib/unified-budget/transform';
 import { ancestorsByColumn, relatedNodeIds } from '../app/lib/unified-budget/focus';
 import type { UnifiedAward } from '../types/unified-budget';
@@ -220,4 +220,24 @@ test('支出先を畳むとき、落札へ直接つないだ分は別の落札�
   const links = collapseColumns(view, ['ministry', 'program-spending', 'award']).links;
   const out2 = links.filter(l => l.source === 'project-spending-2').reduce((s, l) => s + l.value, 0);
   assert.ok(out2 <= 100 + 1e-9, `事業 2 から出る合計 ${out2} が流入 100 を超えない`);
+});
+
+test('前年度の契約から事業へつないだ落札: 件名の最も似ている前年度の契約を選ぶ（年度の違いは問わない）', () => {
+  const awards = [award('a', 2026, 1_000_000, '令和８年度庁舎清掃業務'), award('b', 2026, 1_000_000, '全く別の調達')];
+  const prior = [contract(900_000, 'システム保守'), contract(1_050_000, '令和７年度庁舎清掃業務')];
+  assert.deepEqual(matchPriorYear(awards, prior), [1, null]);
+});
+
+test('事業 → 落札（前年度の契約から推定）を選んだとき、上流の金額を二重に数えない', () => {
+  const view: UnifiedViewGraph = {
+    nodes: [
+      node('min-a', 'ministry', 500),
+      node('project-budget-7', 'program', 500, { projectId: 7, kind: 'rs' }),
+      node('aw-a', 'award', 300, { award: { ...awardInfo([{ ...c(7, 300, 'estimated'), rule: 'prior-year', priorAmount: 10 }]), basis: 'prior-year' } }),
+    ],
+    links: [{ source: 'min-a', target: 'project-budget-7', value: 500 }, { source: 'project-budget-7', target: 'aw-a', value: 300, inferred: 'procurement' }],
+  };
+  const ancestors = ancestorsByColumn(view.nodes, view.links, 'aw-a');
+  assert.deepEqual(ancestors.get('program')?.map(n => n.value), [300]);
+  assert.deepEqual(ancestors.get('ministry')?.map(n => n.value), [300]);
 });

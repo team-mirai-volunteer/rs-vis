@@ -559,6 +559,7 @@ function main() {
     addAwards(nodes, addEdge);
   } else {
     console.log('  執行年度ではないため無し');
+    if (BUDGET_YEAR === SHEET_YEAR) addPriorYearAwards(nodes, addEdge);
   }
 
   const revenue = BASIS_KEY === 'ministry' ? null : readUnifiedRevenue(BUDGET_YEAR as number, BASIS_KEY);
@@ -703,6 +704,55 @@ function addAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: string, ta
   }
   for (const n of awardNodes.values()) if (n.value <= 0) nodes.delete(n.id);
   console.log(`  落札 ${awardNodes.size.toLocaleString()} 件 / 一致 ${(exactYen / 1e8).toFixed(0)} 億円・推定 ${(estimatedYen / 1e8).toFixed(0)} 億円（支出先が見つからない契約 ${missing.toLocaleString()} 行、支出先の値で抑えた帯 ${scaled.toLocaleString()} 本）`);
+}
+
+/**
+ * 支払いの実績がまだ無い予算年度（予算年度 = シート年度）の落札列: 事業 → 落札（すべて推定）。
+ * procurement-links-next-{シート年度}.json（前年度の契約から事業へ仮につないだもの）を読む。
+ * 帯の額は税込の落札価格で、支払額ではない。事業ごとの合計は事業の値を超えないよう抑える。
+ */
+function addPriorYearAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: string, target: string, value: number, extra?: Partial<UnifiedEdge>) => void) {
+  const links = readJsonMaybeGz<ProcurementLinksFile>(path.join(DATA_DIR, `procurement-links-next-${SHEET_YEAR}.json`));
+  if (!links) {
+    console.log(`  落札: procurement-links-next-${SHEET_YEAR} が無いため無し`);
+    return;
+  }
+  const flows: { source: string; node: UnifiedNode & { award: UnifiedAward }; value: number }[] = [];
+  let missing = 0;
+  for (const m of links.matches) {
+    const program = nodes.get(programId(m.projectId));
+    const a = m.awards[0];
+    const src = a && links.awards[a.id];
+    if (!program || !src) { missing++; continue; }
+    flows.push({
+      source: program.id,
+      value: a.amount,
+      node: {
+        id: `aw-${a.id}`, col: 'award', name: src.name, value: 0,
+        award: {
+          caseNo: src.caseNo, date: src.date, yen: src.yen, ministry: src.ministry, method: src.method, vendor: src.vendor, corporateNumber: src.corporateNumber,
+          tier: 'estimated', basis: 'prior-year',
+          contracts: [{ projectId: m.projectId, recipientName: m.recipientName, overview: m.overview, amount: a.amount, priorAmount: m.priorAmount, tier: 'estimated', rule: 'prior-year' }],
+        },
+      },
+    });
+  }
+  const outBy = new Map<string, number>();
+  for (const f of flows) outBy.set(f.source, (outBy.get(f.source) ?? 0) + f.value);
+  let scaled = 0, total = 0;
+  for (const f of flows) {
+    const cap = nodes.get(f.source)!.value;
+    const out = outBy.get(f.source)!;
+    const v = out > cap ? Math.floor((f.value * cap) / out) : f.value;
+    if (out > cap) scaled++;
+    if (v <= 0) continue;
+    f.node.value = v;
+    f.node.award.contracts[0]!.amount = v;
+    nodes.set(f.node.id, f.node);
+    addEdge(f.source, f.node.id, v, { inferred: 'procurement' });
+    total += v;
+  }
+  console.log(`  落札（前年度の契約から推定）${flows.length.toLocaleString()} 件 / ${(total / 1e8).toFixed(0)} 億円（事業が見つからない ${missing.toLocaleString()} 件、事業の値で抑えた帯 ${scaled.toLocaleString()} 本）`);
 }
 
 main();

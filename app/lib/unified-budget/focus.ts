@@ -169,7 +169,11 @@ export function ancestorsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[],
     const total = ins.reduce((s, l) => s + l.value, 0);
     if (total <= 0) continue;
     const ratio = Math.min(1, w / Math.max(total, 1e-9));
-    for (const l of ins) weight.set(l.source, (weight.get(l.source) ?? 0) + l.value * ratio);
+    for (const l of ins) {
+      // 落札から直接の親が契約の事業（支払い実績の無い年度の事業 → 落札）なら、種で数え済みなので足さない
+      if (seeds && n.id === selectedId && seeds.has(l.source)) continue;
+      weight.set(l.source, (weight.get(l.source) ?? 0) + l.value * ratio);
+    }
   }
   const result = new Map<UnifiedColumn, UnifiedViewNode[]>();
   for (const [id, w] of weight) {

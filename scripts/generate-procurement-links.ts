@@ -3,6 +3,12 @@
  * 照合の規則は app/lib/procurement-match.ts（一致 / 推定）。設計: docs/tasks/20261209_0344_サンキー図の落札列.md
  *
  *   npx tsx scripts/generate-procurement-links.ts --sheet 2026
+ *   npx tsx scripts/generate-procurement-links.ts --sheet 2026 --next
+ *
+ * --next: RS の執行がまだ公開されていない年度（シート年度 N の年度。2026 年版なら 2026 年度）の落札を、
+ *   N 年版の契約（前年度 N-1 の執行）から事業へ仮につなぐ（すべて推定。app/lib/procurement-match.ts の matchPriorYear）。
+ *   落札は N 年度の全件と、N-1 年度に決まった件名の頭が N 年度以降のもの（年度開始前の入札）。
+ *   出力: public/data/procurement-links-next-{N}.json。統合ビューの予算年度 N（支出先の無い年度）が読む。
  *
  * 入力:
  *   data/year_{N}/5-1_RS_{N}_支出先_支出情報.csv / 5-2_..._支出ブロックのつながり.csv
@@ -19,7 +25,8 @@ import * as zlib from 'zlib';
 import { readShiftJISCSV, parseAmount } from '@/scripts/csv-reader';
 import { resolveRecipientKey, type RecipientResolution } from '@/app/lib/recipient-key';
 import { topMinistry } from '@/app/lib/procurement';
-import { bigrams, matchContracts, titleYears, ESTIMATED_YEARS_BACK, type MatchableAward, type MatchableContract } from '@/app/lib/procurement-match';
+import { bigrams, matchContracts, matchPriorYear, titleYears, ESTIMATED_YEARS_BACK, type MatchableAward, type MatchableContract } from '@/app/lib/procurement-match';
+import { withConsumptionTax } from '@/app/lib/procurement';
 import type { ProcurementYearData } from '@/types/procurement';
 import type { ProcurementLinkAward, ProcurementLinkMatch, ProcurementLinksFile } from '@/types/procurement-links';
 import codeTables from './data/p-portal-code-tables.json';
@@ -30,10 +37,11 @@ if (!Number.isInteger(SHEET_YEAR)) {
   console.error('使用法: tsx scripts/generate-procurement-links.ts --sheet 2026');
   process.exit(1);
 }
+const NEXT = process.argv.includes('--next');
 const EXEC_YEAR = SHEET_YEAR - 1;
 const DATA_DIR = path.join(__dirname, `../data/year_${SHEET_YEAR}`);
 const OUT_DIR = path.join(__dirname, '../public/data');
-const OUTPUT_FILE = path.join(OUT_DIR, `procurement-links-${SHEET_YEAR}.json`);
+const OUTPUT_FILE = path.join(OUT_DIR, NEXT ? `procurement-links-next-${SHEET_YEAR}.json` : `procurement-links-${SHEET_YEAR}.json`);
 
 function readJsonMaybeGz<T>(file: string): T | null {
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf-8')) as T;
@@ -47,7 +55,7 @@ const METHOD_NAME = new Map(codeTables.methods as [string, string][]);
 const NOT_PROCUREMENT = /^subsidy|補助金|management-expense-grant|運営費交付金/;
 
 function main() {
-  console.log(`落札との照合: RS ${SHEET_YEAR}年版（${EXEC_YEAR}年度の執行）`);
+  console.log(NEXT ? `落札との照合: ${SHEET_YEAR}年度の落札 × RS ${SHEET_YEAR}年版（前年度 ${EXEC_YEAR}年度の契約）` : `落札との照合: RS ${SHEET_YEAR}年版（${EXEC_YEAR}年度の執行）`);
   const resolution = readJsonMaybeGz<RecipientResolution>(path.join(OUT_DIR, `recipient-resolution-${SHEET_YEAR}.json`)) ?? undefined;
   if (!resolution) console.warn(`  ! recipient-resolution-${SHEET_YEAR} が無いため、法人番号の補完をしない`);
 
@@ -55,13 +63,16 @@ function main() {
   const awardYears: number[] = [];
   const awards = new Map<string, ProcurementLinkAward>();
   const byCorpMinistry = new Map<string, MatchableAward[]>();
-  for (let y = EXEC_YEAR - ESTIMATED_YEARS_BACK; y <= EXEC_YEAR; y++) {
+  const [fromYear, toYear] = NEXT ? [SHEET_YEAR - 1, SHEET_YEAR] : [EXEC_YEAR - ESTIMATED_YEARS_BACK, EXEC_YEAR];
+  for (let y = fromYear; y <= toYear; y++) {
     const d = readJsonMaybeGz<ProcurementYearData>(path.join(OUT_DIR, `procurement-${y}.json`));
     if (!d) continue;
     awardYears.push(y);
     d.rows.forEach((r, i) => {
       const [vendor, cn] = d.vendors[r[6]]!;
       if (!cn) return;
+      // --next: 前年度に決まった落札は、件名の頭が対象年度以降のもの（年度開始前の入札）だけ
+      if (NEXT && y < SHEET_YEAR && !((titleYears(r[1])?.from ?? 0) >= SHEET_YEAR)) return;
       const id = `${y}-${i}`;
       const ministry = MINISTRY_NAME.get(r[4]) ?? r[4];
       awards.set(id, { id, caseNo: r[0], name: r[1], date: r[2], year: y, yen: r[3], ministry, method: METHOD_NAME.get(r[5]) ?? r[5], vendor, corporateNumber: cn });
@@ -70,7 +81,7 @@ function main() {
     });
   }
   console.log(`  落札 ${awards.size.toLocaleString()} 件（${awardYears.join('・')}年度、法人番号あり）`);
-  if (!awardYears.includes(EXEC_YEAR) && !awardYears.includes(EXEC_YEAR - 1)) console.warn('  ! 執行年度・前年度の落札が無いため、一致は出ない');
+  if (!NEXT && !awardYears.includes(EXEC_YEAR) && !awardYears.includes(EXEC_YEAR - 1)) console.warn('  ! 執行年度・前年度の落札が無いため、一致は出ない');
 
   // 直接支出ブロック（sankey-svg と同じ判定: FALSE だけのブロックは再委託）
   const directBlocks = new Set<string>();
@@ -106,13 +117,28 @@ function main() {
   }
   const matches: ProcurementLinkMatch[] = [];
   const used = new Set<string>();
-  for (const [key, rows] of buckets) {
+  for (const [key, rows] of NEXT ? [] : buckets) {
     matchContracts(rows, byCorpMinistry.get(key)!, EXEC_YEAR).forEach((m, i) => {
       if (!m) return;
       const r = rows[i]!;
       for (const a of m.awards) used.add(a.id);
       matches.push({ projectId: r.pid, corporateNumber: r.cn, recipientName: r.name, overview: r.overview, amount: r.amount, tier: m.tier, rule: m.rule, awards: m.awards });
     });
+  }
+
+  if (NEXT) {
+    for (const [key, rows] of buckets) {
+      const cands = byCorpMinistry.get(key)!;
+      matchPriorYear(cands, rows).forEach((ci, ai) => {
+        if (ci === null) return;
+        const r = rows[ci]!;
+        const a = cands[ai]!;
+        const tax = withConsumptionTax(a.yen);
+        if (!(tax > 0)) return;
+        used.add(a.id);
+        matches.push({ projectId: r.pid, corporateNumber: r.cn, recipientName: r.name, overview: r.overview, amount: tax, priorAmount: r.amount, tier: 'estimated', rule: 'prior-year', awards: [{ id: a.id, amount: tax }] });
+      });
+    }
   }
 
   const count = (tier: string) => matches.filter(m => m.tier === tier).length;
@@ -126,6 +152,7 @@ function main() {
       contracts,
       matched: { exact: count('exact'), estimated: count('estimated') },
       supplementedCorporateNumbers: supplemented,
+      basis: NEXT ? 'prior-year' : 'paid',
     },
     awards: Object.fromEntries([...awards].filter(([id]) => used.has(id))),
     matches,

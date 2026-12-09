@@ -648,3 +648,17 @@ test('落札の列: 支出先の右に落札が並び、推定の帯は点線、
   await expect(panel.getByRole('tab', { name: `事業 (${pids.size})`, exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('落札の列（支払いの記載が未公開の 2026 年度）: 事業から前年度の契約をもとに推定でつなぎ、パネルにその旨と前年度の契約が出る', async ({ page, request }) => {
+  const graph = await (await request.get(`/data/${unifiedGraphFileName(2026, 'initial')}`)).json() as { nodes: Array<{ id: string; col: string; value: number; award?: { basis?: string } }> };
+  const award = graph.nodes.filter(n => n.col === 'award').sort((a, b) => b.value - a.value)[0]!;
+  expect(award.award?.basis).toBe('prior-year');
+  const errors = await openPage(page, `year=2026&cols=mi,pr,aw&sel=${award.id}`);
+  await expect(columnHeader(page, '落札_2026')).toBeVisible();
+  expect(await page.locator('[data-estimated="true"]').count()).toBeGreaterThan(0);
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('まだ公開されていない');
+  await expect(panel).toContainText('手がかりにした前年度の RS の契約');
+  await expect(panel.getByRole('tab', { name: '事業 (1)', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});

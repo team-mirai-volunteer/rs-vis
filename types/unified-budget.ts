@@ -175,7 +175,12 @@ export interface UnifiedAward {
   corporateNumber: string;
   /** 照合した RS の契約がすべて一致なら exact、すべて推定なら estimated、混ざっていれば mixed */
   tier: 'exact' | 'estimated' | 'mixed';
-  contracts: { projectId: number; recipientName: string; overview: string; amount: number; tier: ProcurementMatchTier; rule: ProcurementMatchRule }[];
+  /**
+   * prior-year: 支払いの実績（RS の執行）がまだ無い年度の落札を、前年度の RS の契約から事業へ仮につないだもの。
+   * 帯の額は税込の落札価格で、contracts は手がかりにした前年度の契約（priorAmount がその金額）
+   */
+  basis?: 'prior-year';
+  contracts: { projectId: number; recipientName: string; overview: string; amount: number; priorAmount?: number; tier: ProcurementMatchTier; rule: ProcurementMatchRule }[];
 }
 
 export interface UnifiedEdge {
