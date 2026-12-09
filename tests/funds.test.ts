@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fundSignals, fundsHeldBy, fundsOfProject, spendingYears } from '../app/lib/funds';
+import { fundSearchEntries, fundSignals, fundYearAt, fundsHeldBy, fundsOfProject, matchFundSearch, searchSnippet, spendingYears } from '../app/lib/funds';
+import { shapeFundSearch } from '../app/lib/ai/tool-shaping-extra';
 import type { Fund, FundYear } from '../types/funds';
 
 const year = (over: Partial<FundYear>): FundYear => ({ sheetYear: 2026, balance: 1000, nationalBalance: null, granted: null, income: null, expense: 100,
@@ -34,4 +35,26 @@ test('保有法人名・事業IDで基金を引く', () => {
   const funds = [fund({ key: 'a' }), fund({ key: 'b', owner: '別法人', relatedPids: [] })];
   assert.deepEqual(fundsHeldBy(funds, ['株式会社 テスト']).map(f => f.key), ['a']);
   assert.deepEqual(fundsOfProject(funds, '12').map(f => f.key), ['a']);
+});
+
+test('年度を指定した値は、その年版が無ければそれ以前で最後に載った年版', () => {
+  const f = fund({}, {});
+  f.years = [year({ sheetYear: 2024, balance: 1 }), year({ sheetYear: 2025, balance: 2 })];
+  assert.equal(fundYearAt(f, 2026)?.balance, 2);
+  assert.equal(fundYearAt(f, 2024)?.balance, 1);
+  assert.equal(fundYearAt(f, 2023), null);
+  assert.deepEqual(fundSignals(f, f.years[0]), [], '過去の年版の値で判定できる');
+});
+
+test('検索は通称・必要性の記載にも当たり、当たった欄を返す', () => {
+  const cj = fund({ name: '株式会社海外需要開拓支援機構', owner: '株式会社海外需要開拓支援機構' });
+  assert.equal(matchFundSearch(fundSearchEntries(cj), 'クールジャパン')?.field, '通称');
+  assert.equal(matchFundSearch(fundSearchEntries(cj), 'ｸｰﾙｼﾞｬﾊﾟﾝ')?.field, '通称', '半角カナも同じ');
+  const g = fund({ necessity: '半導体の 研究開発を複数年度で行うため' });
+  assert.equal(matchFundSearch(fundSearchEntries(g), '研究開発')?.field, '基金で行う必要性');
+  assert.equal(matchFundSearch(fundSearchEntries(g), '基金 研究開発')?.field, '基金で行う必要性', '空白区切りは AND、ヒントは後ろの欄');
+  assert.equal(matchFundSearch(fundSearchEntries(g), '基金 宇宙'), null);
+  assert.equal(matchFundSearch(fundSearchEntries(g), '  '), null);
+  assert.match(searchSnippet('半導体の 研究開発を複数年度で行うため', '研究開発', 3, 3), /研究開発/);
+  assert.equal(shapeFundSearch([cj, g], 'クールジャパン', null).totalHits, 1, 'AI の基金検索も同じ');
 });

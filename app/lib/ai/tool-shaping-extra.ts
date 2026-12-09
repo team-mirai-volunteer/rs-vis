@@ -8,7 +8,7 @@ import type { Fund } from '@/types/funds';
 import type { Vendor, VendorYear } from '@/types/vendors';
 import type { BudgetRequestProjectLinks } from '@/types/budget-request-links';
 import { CONTRACT_METHOD_LABELS, isContractMethodCode } from '@/app/lib/contract-method';
-import { FUND_SIGNAL_LABELS, fundSignals, fundsOfProject, latestYear } from '@/app/lib/funds';
+import { FUND_SIGNAL_LABELS, fundSearchEntries, fundSignals, fundsOfProject, latestYear, matchFundSearch } from '@/app/lib/funds';
 import { matchVendor, unpackVendorYear, type VendorRow } from '@/app/lib/vendors';
 import { clampText } from '@/app/lib/ai/tool-shaping';
 
@@ -78,13 +78,10 @@ function shapeFundSummary(f: Fund) {
   };
 }
 
-/** 基金の検索。q は名前・シート名・保有法人・府省の部分一致。pid があればその事業に関連する基金に限る */
+/** 基金の検索。q は名前・保有法人（通称を含む）・府省・関連事業・必要性・点検の記載などの部分一致（空白区切りは AND）。pid があればその事業に関連する基金に限る */
 export function shapeFundSearch(funds: readonly Fund[], q: string, pid: string | null) {
   let candidates = pid ? fundsOfProject(funds, pid) : [...funds];
-  const query = q.trim().toLowerCase();
-  if (query) {
-    candidates = candidates.filter(f => [f.name, f.sheetTitle ?? '', f.owner, f.ministry].some(v => v.toLowerCase().includes(query)));
-  }
+  if (q.trim()) candidates = candidates.filter(f => matchFundSearch(fundSearchEntries(f), q) !== null);
   candidates.sort((a, b) => (latestYear(b)?.balance ?? 0) - (latestYear(a)?.balance ?? 0));
   return {
     totalHits: candidates.length,

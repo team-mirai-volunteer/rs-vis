@@ -418,12 +418,12 @@ export const TOOLS: LlmToolDef[] = [
     function: {
       name: 'search_funds',
       description:
-        '基金（国が法人に積んだ資金）を名前・保有法人・府省で検索し、残高・国庫返納・終了予定・点検結果の要点を返す（上位10件）。' +
+        '基金（国が法人に積んだ資金）を名前・保有法人（クールジャパン機構などの通称も可）・府省・関連事業・必要性の記載などで検索し、残高・国庫返納・終了予定・点検結果の要点を返す（上位10件）。' +
         'pid を指定すると、その事業が造成した／関連する基金を返す。詳細は get_fund。',
       parameters: {
         type: 'object',
         properties: {
-          q: { type: 'string', description: '基金名・保有法人名・府省名の部分一致。pid 指定時は省略可' },
+          q: { type: 'string', description: '基金名・保有法人名（通称を含む）・府省名・関連事業名・必要性や点検の記載の部分一致。空白区切りは AND。pid 指定時は省略可' },
           pid: { type: 'string', description: '事業ID。この事業に関連する基金だけを返す' },
         },
       },

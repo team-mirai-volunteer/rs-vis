@@ -8,16 +8,19 @@ import { useEffect, useState } from 'react';
 import type { FundPaymentGroup } from '@/types/funds';
 import { PaymentGroupList } from '@/client/components/PaymentGroupList';
 
-export function FundPayments({ fundKey }: { fundKey: string }) {
+/** preferSheetYear があれば、その年版の支出先を最初に開く（一覧で選んでいる年度に合わせる） */
+export function FundPayments({ fundKey, preferSheetYear }: { fundKey: string; preferSheetYear?: number }) {
   const [years, setYears] = useState<Record<string, FundPaymentGroup[]> | null | undefined>(undefined);
   const [year, setYear] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     setYears(undefined);
     fetch(`/api/fund-payments?fund=${encodeURIComponent(fundKey)}`).then(r => (r.ok ? r.json() : null))
-      .then(d => { if (!cancelled) { const y = d?.years ?? null; setYears(y); setYear(y ? Object.keys(y).sort().at(-1) ?? null : null); } })
+      .then(d => { if (!cancelled) { const y = d?.years ?? null; setYears(y); setYear(y ? (preferSheetYear && y[String(preferSheetYear)] ? String(preferSheetYear) : Object.keys(y).sort().at(-1) ?? null) : null); } })
       .catch(() => { if (!cancelled) setYears(null); });
     return () => { cancelled = true; };
+    // 年度は読み込み時にだけ合わせる（開いたあと手で選んだ年度を、一覧の切り替えで上書きしない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fundKey]);
   if (years === undefined) return null;
   const available = years ? Object.keys(years).sort() : [];
