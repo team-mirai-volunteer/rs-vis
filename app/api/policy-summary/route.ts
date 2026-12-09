@@ -9,7 +9,7 @@ import { API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes'
 import { loadPolicyEvaluations } from '@/app/lib/api/policy-evaluations-loader';
 import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
 import { loadOutcomeCounts } from '@/app/lib/api/outcome-counts';
-import { parseQualityYear, qualitySourceYear, QUALITY_YEAR_ERROR, type QualityYear, qualityYearValue, type QualityYearValue } from '@/app/lib/api/quality-year';
+import { parseQualityApiYear, qualitySourceYear, QUALITY_YEAR_ERROR, type QualityYear, qualityYearValue, type QualityYearValue } from '@/app/lib/api/quality-year';
 
 /**
  * Sankey 図に重ねるための、事業ごとの政策評価サマリ。
@@ -122,7 +122,7 @@ function build(year: QualityYear): PolicySummaryResponse {
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    const year = parseQualityYear(url.searchParams.get('year'));
+    const year = parseQualityApiYear(url.searchParams);
     if (year === null) {
       return NextResponse.json({ error: QUALITY_YEAR_ERROR }, { status: 400 });
     }

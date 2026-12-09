@@ -28,13 +28,13 @@ export function ProjectProcurement({ pid, scaleFont, padding = 'px-3.5 py-2' }: 
   if (!data || data.matches.length === 0) return null;
   const metaPx = scaleFont(10);
   const title = '調達ポータルの該当案件';
-  const explanation = 'この事業のRSの契約のうち、調達ポータルの落札と同じ契約とみなせたもの（法人番号・府省が同じで、落札価格×1.1がRSの契約金額と1円単位で一致）。落札価格は税抜とみられます';
+  const explanation = 'この事業のRSの契約のうち、調達ポータルの落札との対応候補（法人番号・府省が同じで、落札価格×1.1がRSの契約金額と1円単位で一致）。落札価格は税抜とみられます';
   const shown = data.matches.slice(0, MAX_ROWS);
   return <section aria-label={title} title={explanation} className={padding} style={{ fontSize: scaleFont(11) }}>
     <Button variant="ghost" size="xs" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(v => !v)} title={`${open ? '該当案件を閉じる' : '該当案件を開く'}。${explanation}`}
       className="h-auto justify-start gap-[5px] rounded-md p-0 font-normal hover:bg-transparent hover:text-mirai-text has-[>svg]:px-0">
       <span className="font-bold text-mirai-text-subtle" style={{ fontSize: scaleFont(11) }}>{title}</span>
-      <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>RSの契約{data.matches.length}件が落札と一致</span>
+      <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>RSの契約{data.matches.length}件に落札候補あり</span>
       {open
         ? <ChevronDown aria-hidden="true" className="shrink-0 text-mirai-text-muted" style={{ width: metaPx, height: metaPx }} />
         : <ChevronRight aria-hidden="true" className="shrink-0 text-mirai-text-muted" style={{ width: metaPx, height: metaPx }} />}

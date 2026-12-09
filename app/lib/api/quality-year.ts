@@ -23,6 +23,18 @@ export function parseQualityYear(value: string | null): QualityYear | null {
   return (QUALITY_YEARS as readonly string[]).includes(value) ? (value as QualityYear) : null;
 }
 
+// 公開済みの year=2026 は要求年度。2026年版の実績は sheetYear=2026 で指定する。
+export function parseQualityApiYear(params: URLSearchParams): QualityYear | null {
+  const sheet = params.get('sheetYear');
+  if (sheet !== null) return SUPPORTED_YEARS.find(year => year === sheet) ?? null;
+  const year = params.get('year');
+  return year === '2026' ? 'r2026' : parseQualityYear(year);
+}
+
+export function qualityYearQuery(year: string | number): string {
+  return String(year) === '2026' ? 'sheetYear=2026' : `year=${year}`;
+}
+
 /** 採点結果・事業詳細を読むシート年度 */
 export function qualitySourceYear(year: QualityYear): SupportedYear {
   return SOURCE_YEAR[year] ?? (year as SupportedYear);

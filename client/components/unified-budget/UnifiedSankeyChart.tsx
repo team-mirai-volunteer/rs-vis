@@ -1174,8 +1174,8 @@ function NodeFacts({ details }: { details: UnifiedViewDetails }) {
           ) : (
             <p className="text-[11px] text-mirai-text-muted">
               調達ポータルの落札実績です。ノードの金額は、この落札と照合できた RS の支出額の合計で、落札価格ではありません。
-              「一致」は法人番号・府省が同じで、RS の金額が落札価格の税込額（税込で落札したものは落札価格そのもの）と一致、または税込で 0.1% 以内のもの。
-              「推定」は件名が似ていて RS の金額が税込の落札価格より小さいもの（複数年契約の当年度払い・分割払いなど）です。
+              「一致」は法人番号・府省が同じで件名も似ており、RS の金額が落札価格の税込額（税込で落札したものは落札価格そのもの）と一致、または税込で 0.1% 以内のもの。
+              「推定」には、前年度にも一致した落札、金額だけが合う候補、件名が似ていて RS の金額が税込の落札価格より小さいもの（複数年契約の当年度払い・分割払いなど）があります。
             </p>
           )}
           <div className="mt-2 font-semibold text-mirai-text">{details.award.basis === 'prior-year' ? '手がかりにした前年度の RS の契約' : '照合した RS の契約'}</div>
@@ -1184,7 +1184,7 @@ function NodeFacts({ details }: { details: UnifiedViewDetails }) {
               <li key={i} className="border-l-2 pl-2" style={{ borderStyle: c.tier === 'exact' ? 'solid' : 'dashed' }}>
                 <div className="text-mirai-text">{c.overview || '（契約概要の記載なし）'}</div>
                 <div className="text-[11px] text-mirai-text-muted">
-                  {c.priorAmount !== undefined ? `前年度 ${formatBudgetFromYen(c.priorAmount)}` : formatBudgetFromYen(c.amount)}・{AWARD_RULE_LABELS[c.rule]}・{c.recipientName}・予算事業ID {c.projectId}
+                  {c.priorAmount !== undefined ? `前年度 ${formatBudgetFromYen(c.priorAmount)}` : formatBudgetFromYen(c.amount)}・{`${c.tier === 'exact' ? '一致' : '推定'}（${AWARD_RULE_LABELS[c.rule]}）`}・{c.recipientName}・予算事業ID {c.projectId}
                 </div>
               </li>
             ))}
@@ -1249,8 +1249,8 @@ function UnifiedTooltip({ node, x, y, amountLabel, contract }: {
   );
 }
 
-const AWARD_TIER_LABELS = { exact: '一致（金額で確かめた契約だけ）', estimated: '推定（件名が似ている契約だけ）', mixed: '一致と推定が混在' } as const;
-const AWARD_RULE_LABELS = { tax: '一致（税込額）', pretax: '一致（落札価格そのまま）', 'tax-near': '一致（税込で 0.1% 以内）', 'name-partial': '推定（件名が似ていて RS が小さい）', 'prior-year': '推定（前年度の契約と件名が似ている）' } as const;
+const AWARD_TIER_LABELS = { exact: '一致（金額・件名）', estimated: '推定（契約の候補）', mixed: '一致と推定が混在' } as const;
+const AWARD_RULE_LABELS = { tax: '税込額', pretax: '落札価格そのまま', 'tax-near': '税込で 0.1% 以内', 'name-partial': '件名が似ていて RS が小さい', 'prior-year': '前年度の契約と件名が似ている' } as const;
 
 const INFERRED_LABELS = { note: '補足情報に書かれた項・目', 'amount+name': '金額と名前の一致', reviewed: '候補を確認した対応表' } as const;
 
@@ -1270,10 +1270,10 @@ function UnifiedLinkTooltip({ link, x, y, contractSheetYear }: { link: MOFLayout
       {link.target.details?.award?.basis === 'prior-year'
         ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：この年度の支払いの記載はまだ公開されていません。前年度に同じ法人・同じ府省へ件名の似た契約を出した事業につないでいます。帯の額は税込の落札価格で、支払額ではありません。</div>
         : link.inferred === 'procurement'
-        ? <div className="mt-1 text-xs text-stance-neutral">推定の対応を含む：法人番号・府省が同じで件名が似ており、RS の支出額が落札価格（税込）より小さい契約を含みます（複数年契約の当年度払い・分割払いなど）。その分は金額では同じ契約と確かめられていません。</div>
+        ? <div className="mt-1 text-xs text-stance-neutral">推定の対応を含みます。前年度にも一致した場合、金額だけが合う場合、件名は似ていても支払額と落札価格が異なる場合があります。</div>
         : link.inferred
           ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：レビューシートの項・目が空欄のため、{INFERRED_LABELS[link.inferred]}で予算書の目に結びつけています。</div>
-          : link.target.details?.column === 'award' && <div className="mt-1 text-xs text-mirai-text-subtle">落札と一致：法人番号・府省が同じで、RS の支出額が落札価格の税込額（税込で落札したものは落札価格そのもの）と一致、または税込で 0.1% 以内の契約です。</div>}
+          : link.target.details?.column === 'award' && <div className="mt-1 text-xs text-mirai-text-subtle">落札と一致：法人番号・府省が同じで件名も似ており、RS の支出額が落札価格の税込額（税込で落札したものは落札価格そのもの）と一致、または税込で 0.1% 以内の契約です。</div>}
       {contractPid !== undefined && contractSheetYear !== null && (
         <RecipientContractSummary className="mt-1.5 border-t border-border pt-1.5" year={contractSheetYear} name={link.target.name} pids={[contractPid]} />
       )}

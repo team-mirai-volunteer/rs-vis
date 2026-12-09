@@ -60,6 +60,10 @@ function main() {
   if (!resolution) console.warn(`  ! recipient-resolution-${SHEET_YEAR} が無いため、法人番号の補完をしない`);
 
   // 落札: 法人番号 → 親府省 → 落札
+  const prior = NEXT ? null : readJsonMaybeGz<ProcurementLinksFile>(path.join(OUT_DIR, `procurement-links-${SHEET_YEAR - 1}.json`));
+  const awardKey = (a: ProcurementLinkAward) => JSON.stringify([a.caseNo, a.date, a.corporateNumber, a.yen, a.name]);
+  const usedPreviously = new Set(prior?.matches.filter(m => m.tier === 'exact')
+    .flatMap(m => m.awards.map(a => awardKey(prior.awards[a.id]))));
   const awardYears: number[] = [];
   const awards = new Map<string, ProcurementLinkAward>();
   const byCorpMinistry = new Map<string, MatchableAward[]>();
@@ -77,7 +81,7 @@ function main() {
       const ministry = MINISTRY_NAME.get(r[4]) ?? r[4];
       awards.set(id, { id, caseNo: r[0], name: r[1], date: r[2], year: y, yen: r[3], ministry, method: METHOD_NAME.get(r[5]) ?? r[5], vendor, corporateNumber: cn });
       const key = `${cn}\t${topMinistry(ministry)}`;
-      (byCorpMinistry.get(key) ?? byCorpMinistry.set(key, []).get(key)!).push({ id, year: y, yen: r[3], grams: bigrams(r[1]), titleYears: titleYears(r[1]) });
+      (byCorpMinistry.get(key) ?? byCorpMinistry.set(key, []).get(key)!).push({ id, year: y, priorExact: y < EXEC_YEAR && (!prior || usedPreviously.has(awardKey(awards.get(id)!))), yen: r[3], grams: bigrams(r[1]), titleYears: titleYears(r[1]) });
     });
   }
   console.log(`  落札 ${awards.size.toLocaleString()} 件（${awardYears.join('・')}年度、法人番号あり）`);

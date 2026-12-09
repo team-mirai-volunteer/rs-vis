@@ -70,3 +70,12 @@ test('絞り込みと合計: 会計が 1 つのときだけ合計する', () => 
   assert.deepEqual(requestKouTotal(index.rows), { requestYen: 300, previousYen: 200 });
   assert.equal(requestKouTotal([...index.rows, { ...index.rows[0], account: '特許特別会計' }]), null);
 });
+
+test('項の詳細から引ける事業だけを重複なく数える', () => {
+  const fixture = structuredClone(links);
+  const entry = fixture.byPid['42'];
+  entry.items.push({ ...entry.items[0], kou: '特別会計へ繰入' });
+  fixture.byPid['43'] = { ...entry, items: [{ ...entry.items[0], matchedBy: 'moku-unique' }] };
+  fixture.byPid['44'] = { ...entry, items: [{ ...entry.items[0], kou: '項が未収録' }] };
+  assert.equal(buildRequestKouIndex(data, fixture).rsLinkedProjects, 1);
+});

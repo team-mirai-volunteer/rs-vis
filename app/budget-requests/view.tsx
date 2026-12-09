@@ -265,7 +265,7 @@ function SearchView({ view, params, updateUrl }: { view: 'records' | 'documents'
   const [retry, setRetry] = useState(0);
   const apiSearch = useMemo(() => {
     const next = new URLSearchParams();
-    for (const key of ['q', 'ministry', 'status', 'kind', 'page']) { const value = params.get(key); if (value) next.set(key, value); }
+    for (const key of ['q', 'ministry', 'status', 'kind', 'page', 'limit']) { const value = params.get(key); if (value) next.set(key, value); }
     if (view === 'documents') next.set('view', 'documents');
     return next.size ? `?${next}` : '';
   }, [params, view]);

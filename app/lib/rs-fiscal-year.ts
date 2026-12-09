@@ -37,7 +37,8 @@ export function sheetYearFromParams(
   if (sheets.includes(fiscal + 1)) return String(fiscal + 1);
   if (allowRequest && (REQUEST_FISCAL_YEARS as readonly number[]).includes(fiscal)) return requestYearKey(fiscal);
   const legacy = params.get(legacyKey) ?? '';
-  if (sheets.includes(Number(legacy))) return legacy;
+  if (allowRequest && legacy === '2026') return 'r2026';
+  if (sheets.map(String).includes(legacy)) return legacy;
   if (allowRequest && isRequestYearKey(legacy) && (REQUEST_FISCAL_YEARS as readonly number[]).includes(fiscalYear(legacy))) return legacy;
   return String(defaultSheetYear);
 }

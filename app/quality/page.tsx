@@ -1,5 +1,6 @@
 'use client';
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import { QualityHelp } from '@/client/components/quality/QualityHelp';
 import { fiscalYear, fiscalYearLabel, rsSheetLabel } from '@/app/lib/rs-fiscal-year';
 
@@ -223,7 +224,7 @@ export default function QualityPage() {
     setLoading(true);
     setError(null);
     setSelectedMinistry('');
-    fetch(`/api/quality-scores?year=${year}`, { signal: controller.signal })
+    fetch(`/api/quality-scores?${qualityYearQuery(year)}`, { signal: controller.signal })
       .then(res => res.ok ? res.json() : Promise.reject(res.status))
       .then((json: QualityScoresResponse) => { if (!controller.signal.aborted) setData({ year, value: json }); })
       .catch(e => { if (!controller.signal.aborted) setError(String(e)); })
