@@ -170,6 +170,14 @@ export function UnifiedSankeyChart({
   const [hoveredTwin, setHoveredTwin] = useState<TwinConnector<MOFLayoutNode<UnifiedViewDetails>> | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);
+  /**
+   * 最後にタッチした時刻。スマホのブラウザはタップのあとに疑似の mouseenter/mousemove を送り、
+   * 別の場所をタップするまで mouseleave が来ないので、タップ直後のホバーは無視する（ツールチップが残らないように）
+   */
+  const touchAt = useRef(-Infinity);
+  const isTouchEmulated = () => performance.now() - touchAt.current < 1500;
+  /** マウスのときだけ呼ぶホバーの処理 */
+  const mouseOnly = <E,>(handler: (e: E) => void) => (e: E) => { if (!isTouchEmulated()) handler(e); };
 
   /** 表示列 → 図の列番号（畳んだ列を詰める） */
   const displayColumnIndex = useMemo(() => {
@@ -348,6 +356,25 @@ export function UnifiedSankeyChart({
   /** 詳細パネルの「支出先」タブの行ホバー。クリックは選択の移動なので、契約の概要はホバーで出す */
   // カードの座標はカード側が持つ。ここで state にすると、行の上でマウスが動くたびに図とパネル全体を描き直す
   const panelHoverCard = useRef<RecipientHoverHandle>(null);
+  useEffect(() => {
+    const onTouch = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      touchAt.current = performance.now();
+      if (e.type !== 'pointerdown') return;
+      // タッチし始めたら出ているツールチップを閉じる
+      setHovered(null);
+      setHoveredLink(null);
+      setHoveredTwin(null);
+      setPointer(null);
+      panelHoverCard.current?.hide();
+    };
+    window.addEventListener('pointerdown', onTouch, true);
+    window.addEventListener('pointerup', onTouch, true);
+    return () => {
+      window.removeEventListener('pointerdown', onTouch, true);
+      window.removeEventListener('pointerup', onTouch, true);
+    };
+  }, []);
   const recipientHoverFor = useCallback((item: UnifiedViewNode, x: number, y: number): RecipientHover => {
     // 個別事業を選んでいるときは、その事業の中の契約だけ（API から引く。再委託構造に加えて契約方式も返る）
     if (isIndividualProject && selectedDetails?.projectId !== undefined && projectBlocks) {
@@ -426,12 +453,12 @@ export function UnifiedSankeyChart({
   const renderPanelRow = (item: UnifiedViewNode, others = activeTab === 'recipient' && !item.details.aggregated ? othersNote(item.name) : undefined) => (
     <div key={item.id} className="flex w-full items-baseline gap-1 border-b border-border py-1.5"
       {...(activeTab === 'recipient' ? {
-        onMouseEnter: (e: React.MouseEvent) => panelHoverCard.current?.show({ ...recipientHoverFor(item, e.clientX, e.clientY), ...(others ? { title: others.label, note: others.note } : {}) }),
-        onMouseMove: (e: React.MouseEvent) => panelHoverCard.current?.move(e.clientX, e.clientY),
+        onMouseEnter: mouseOnly((e: React.MouseEvent) => panelHoverCard.current?.show({ ...recipientHoverFor(item, e.clientX, e.clientY), ...(others ? { title: others.label, note: others.note } : {}) })),
+        onMouseMove: mouseOnly((e: React.MouseEvent) => panelHoverCard.current?.move(e.clientX, e.clientY)),
         onMouseLeave: () => panelHoverCard.current?.hide(),
       } : selectedRecipient && (activeTab === 'program' || activeTab === 'program-spending') ? {
-        onMouseEnter: (e: React.MouseEvent) => panelHoverCard.current?.show(projectHoverFor(item, e.clientX, e.clientY)),
-        onMouseMove: (e: React.MouseEvent) => panelHoverCard.current?.move(e.clientX, e.clientY),
+        onMouseEnter: mouseOnly((e: React.MouseEvent) => panelHoverCard.current?.show(projectHoverFor(item, e.clientX, e.clientY))),
+        onMouseMove: mouseOnly((e: React.MouseEvent) => panelHoverCard.current?.move(e.clientX, e.clientY)),
         onMouseLeave: () => panelHoverCard.current?.hide(),
       } : {})}>
       <Button variant="ghost" onClick={() => { panelHoverCard.current?.hide(); onSelect(item.id); }} className="flex h-auto min-w-0 flex-1 items-baseline justify-between gap-3 rounded-md px-1 py-0 text-left font-normal hover:bg-mirai-surface">
@@ -454,8 +481,8 @@ export function UnifiedSankeyChart({
       pids: selectedDetails?.projectId !== undefined ? [selectedDetails.projectId] : [],
       ...(contractSheetYear === null && projectBlocks ? { contracts: recipientContractsInProject(projectBlocks, recipient.name)?.contracts ?? [] } : {}) });
     return <div key={`${recipient.name}-${index}`} className="flex w-full items-baseline justify-between gap-3 border-b border-border px-1 py-1.5"
-      onMouseEnter={e => panelHoverCard.current?.show(hover(e.clientX, e.clientY))}
-      onMouseMove={e => panelHoverCard.current?.move(e.clientX, e.clientY)}
+      onMouseEnter={mouseOnly((e: React.MouseEvent) => panelHoverCard.current?.show(hover(e.clientX, e.clientY)))}
+      onMouseMove={mouseOnly((e: React.MouseEvent) => panelHoverCard.current?.move(e.clientX, e.clientY))}
       onMouseLeave={() => panelHoverCard.current?.hide()}>
       <span className="truncate text-xs text-mirai-text-secondary" title={others ? undefined : '図に単独のノードが無い支出先（再委託先・表示件数の外など）'}>{others?.label ?? recipient.name}</span>
       <span className="shrink-0 text-[11px] tabular-nums text-mirai-text-muted">{formatBudgetFromYen(recipient.amount)}</span>
@@ -654,11 +681,11 @@ export function UnifiedSankeyChart({
                 opacity={dim ? 0.06 : isHovered ? 0.5 : estimated ? 0.16 : 0.28}
                 {...(estimated ? { stroke: color, strokeWidth: 1, strokeDasharray: '4 3', strokeOpacity: dim ? 0.2 : 0.9 } : {})}
                 style={{ cursor: 'default' }}
-                onMouseEnter={e => {
+                onMouseEnter={mouseOnly((e: React.MouseEvent) => {
                   setHoveredLink(link);
                   setPointer({ x: e.clientX, y: e.clientY });
-                }}
-                onMouseMove={e => setPointer({ x: e.clientX, y: e.clientY })}
+                })}
+                onMouseMove={mouseOnly((e: React.MouseEvent) => setPointer({ x: e.clientX, y: e.clientY }))}
                 onMouseLeave={() => {
                   setHoveredLink(null);
                   setPointer(null);
@@ -677,11 +704,11 @@ export function UnifiedSankeyChart({
             const d = twinConnectorPath(program, spending);
             return (
               <g key={`twin-${spending.id}`} data-testid={testId('unified-twin-connector')}
-                onMouseEnter={e => {
+                onMouseEnter={mouseOnly((e: React.MouseEvent) => {
                   setHoveredTwin(twin);
                   setPointer({ x: e.clientX, y: e.clientY });
-                }}
-                onMouseMove={e => setPointer({ x: e.clientX, y: e.clientY })}
+                })}
+                onMouseMove={mouseOnly((e: React.MouseEvent) => setPointer({ x: e.clientX, y: e.clientY }))}
                 onMouseLeave={() => {
                   setHoveredTwin(null);
                   setPointer(null);
@@ -714,11 +741,11 @@ export function UnifiedSankeyChart({
                 data-testid={testId('unified-node')}
                 data-selected={isSelected ? 'true' : undefined}
                 data-column={testId(details?.column ?? '')}
-                onMouseEnter={e => {
+                onMouseEnter={mouseOnly((e: React.MouseEvent) => {
                   setHovered(node);
                   setPointer({ x: e.clientX, y: e.clientY });
-                }}
-                onMouseMove={e => setPointer({ x: e.clientX, y: e.clientY })}
+                })}
+                onMouseMove={mouseOnly((e: React.MouseEvent) => setPointer({ x: e.clientX, y: e.clientY }))}
                 onMouseLeave={() => {
                   setHovered(null);
                   setPointer(null);
