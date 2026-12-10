@@ -167,12 +167,12 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
     byUrlKou.set(k, [...(byUrlKou.get(k) ?? []), group]);
   }
   const projects = new Map<string, Map<string, RequestKouProject>>();
-  let rsLinkedProjects = 0;
+  const linkedPids = new Set<string>();
   for (const [pid, entry] of Object.entries(links?.byPid ?? {})) {
-    if (entry.items.length) rsLinkedProjects++;
     for (const item of entry.items) {
       if (item.matchedBy !== 'kou-moku') continue;
       const targets = byUrlKou.get(`${item.url}|${normalizeRequestName(item.kou)}`) ?? [];
+      if (targets.length) linkedPids.add(pid);
       for (const group of targets) {
         const perKou = projects.get(group.row.id) ?? new Map<string, RequestKouProject>();
         const label = projectLabels?.get(pid);
@@ -195,7 +195,7 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
   }
   const rows = [...groups.values()].map(group => group.row)
     .sort((a, b) => (b.requestYen ?? 0) - (a.requestYen ?? 0));
-  return { rows, byId, children, projectsByKou, rsSheetYear: links?.sheetYear ?? 0, rsLinkedProjects, history: new Map(), historyYears: [], historySource: null, historyStats: {} };
+  return { rows, byId, children, projectsByKou, rsSheetYear: links?.sheetYear ?? 0, rsLinkedProjects: linkedPids.size, history: new Map(), historyYears: [], historySource: null, historyStats: {} };
 }
 
 /**

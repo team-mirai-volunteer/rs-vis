@@ -1,5 +1,6 @@
 'use client';
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import { fiscalYear } from '@/app/lib/rs-fiscal-year';
 
 /**
@@ -58,7 +59,7 @@ export function SectionScoreTable({ year, onOpenProject }: { year: string; onOpe
     setData(null);
     setSelectedId(null);
     setError(null);
-    fetch(`/api/quality-sections?year=${year}`)
+    fetch(`/api/quality-sections?${qualityYearQuery(year)}`)
       .then(res => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((json: QualitySectionsResponse) => {
         if (!cancelled) setData(json);

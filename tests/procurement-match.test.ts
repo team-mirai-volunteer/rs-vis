@@ -26,6 +26,13 @@ test('税込で 0.1% 以内は一致。ただし差が 1,000 円を超えるな�
   assert.equal(matchContract(contract(1_100_500_000, '庁舎清掃業務'), [award('a', 2025, 1_000_000_000, '庁舎清掃業務')], 2025)?.rule, 'tax-near');
 });
 
+test('金額だけが同じ別件は候補にとどめる', () => {
+  const a = award('2024-28236', 2024, 4_390_000, '執務室内装等変更作業');
+  assert.equal(matchContract(contract(4_829_000, '執務室内装等変更作業'), [a], 2024)?.tier, 'exact');
+  assert.equal(matchContract(contract(4_829_000, '執務室内装等変更作業'), [{ ...a, priorExact: true }], 2025)?.tier, 'estimated');
+  assert.equal(matchContract(contract(4_829_000, 'レーザープリンター３台ほか５点買入'), [a], 2025)?.tier, 'estimated');
+});
+
 test('複数の落札の合計では一致にしない（件名の関係ない組み合わせを拾うため）', () => {
   assert.equal(matchContract(contract(3_300_000, '別件'), [award('a', 2025, 1_000_000), award('b', 2025, 2_000_000)], 2025), null);
 });

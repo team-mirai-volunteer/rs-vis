@@ -45,7 +45,7 @@ for (const [year, pid] of [['2024', '2826'], ['2025', '1503'], ['2026', '1503'],
     const detail = page.getByRole('dialog');
     await expect(detail).toBeVisible();
     await expect(detail.getByText(`PID ${pid}`, { exact: true })).toBeVisible();
-    if (year === 'r2026') await expect(detail.getByText(/2026年度は予算要求の表示です。以下の事業概要/)).toBeVisible();
+    if (year === '2026' || year === 'r2026') await expect(detail.getByText(/2026年度は予算要求の表示です。以下の事業概要/)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`year=${year}&detail=${pid}$`));
     await detail.getByRole('button', { name: '閉じる（Esc）', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

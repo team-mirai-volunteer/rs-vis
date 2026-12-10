@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
-import { parseQualityYear, QUALITY_YEAR_ERROR } from '@/app/lib/api/quality-year';
+import { parseQualityApiYear, QUALITY_YEAR_ERROR } from '@/app/lib/api/quality-year';
 import { loadQualitySections } from '@/app/lib/api/quality-sections-loader';
 
 export type { QualitySectionItem, QualitySectionsResponse } from '@/types/quality-sections';
@@ -12,7 +12,7 @@ export type { QualitySectionItem, QualitySectionsResponse } from '@/types/qualit
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    const year = parseQualityYear(url.searchParams.get('year'));
+    const year = parseQualityApiYear(url.searchParams);
     if (year === null) {
       return NextResponse.json({ error: QUALITY_YEAR_ERROR }, { status: 400 });
     }

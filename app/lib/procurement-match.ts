@@ -7,7 +7,7 @@
  * 照合は、その組（法人 × 親府省）の契約と落札をまとめて割り当てる（matchContracts）。
  * 1 件の落札には、税込の落札価格を超えて RS の金額を割り当てない（同じ額の別の契約が 1 件の落札に集まらないように）。
  *
- * 一致（exact）: 取り違えはまず起きない。落札 1 件に RS の契約 1 行
+ * 一致（exact）: 件名の Dice 係数が 0.6 以上で、以下の金額条件を満たす。件名の裏付けが弱い金額一致は推定。落札 1 件に RS の契約 1 行
  *   - 落札価格 × 1.1（円未満切り捨て）が RS の金額と 1 円単位で一致（落札は税抜、RS は税込とみられる）
  *   - 落札価格がそのまま RS の金額と一致（税込で落札した契約）
  *   - 税込で 0.1% 以内（端数処理の差）。ただし差が 1,000 円を超えるものは件名も似ていること
@@ -34,6 +34,8 @@ export interface MatchableAward {
   id: string;
   /** 落札決定日の会計年度 */
   year: number;
+  /** 前の執行年度で既に一致した落札。前年度の索引が欠けている場合も確定を避ける */
+  priorExact?: boolean;
   /** 落札価格（円。税抜。小数 2 桁まで） */
   yen: number;
   /** 案件名の文字 2-gram */
@@ -153,11 +155,12 @@ export function matchContracts(contracts: readonly MatchableContract[], candidat
       }
     }
   });
-  exactPairs.sort((x, y) => RULE_ORDER[x.rule] - RULE_ORDER[y.rule] || y.score - x.score || Math.abs(execYear - x.a.year) - Math.abs(execYear - y.a.year) || x.ci - y.ci);
+  const confirmed = (p: Pair) => !p.a.priorExact && p.score >= NAME_SIMILARITY;
+  exactPairs.sort((x, y) => Number(confirmed(y)) - Number(confirmed(x)) || RULE_ORDER[x.rule] - RULE_ORDER[y.rule] || y.score - x.score || Math.abs(execYear - x.a.year) - Math.abs(execYear - y.a.year) || x.ci - y.ci);
   for (const p of exactPairs) {
     if (result[p.ci] || allocated.has(p.a.id)) continue;
     const amount = contracts[p.ci]!.amount;
-    result[p.ci] = { tier: 'exact', rule: p.rule, awards: [{ id: p.a.id, amount }] };
+    result[p.ci] = { tier: confirmed(p) ? 'exact' : 'estimated', rule: p.rule, awards: [{ id: p.a.id, amount }] };
     allocated.set(p.a.id, Math.max(amount, taxOf.get(p.a.id)!)); // 一致した落札は使い切る
   }
 

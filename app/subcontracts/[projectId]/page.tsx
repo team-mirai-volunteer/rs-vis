@@ -1,5 +1,6 @@
 'use client';
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { SubcontractsHelp } from '@/client/components/subcontract/SubcontractsHelp';
 import { BlockSources } from '@/client/components/subcontract/BlockSources';
@@ -495,7 +496,7 @@ function SidePane({
   const [scoreDialogLoading, setScoreDialogLoading] = useState(false);
   const openScoreDialog = useCallback((pid: string | number) => {
     setScoreDialogLoading(true);
-    fetch(`/api/quality-scores/${pid}?year=${year}&full=1`)
+    fetch(`/api/quality-scores/${pid}?${qualityYearQuery(year)}&full=1`)
       .then(res => res.ok ? res.json() : Promise.reject())
       .then((data: { score?: QualityScoreItem }) => { if (data.score) setScoreDialogItem(data.score); })
       .catch(() => { /* スコアなし等は何もしない */ })
@@ -1565,7 +1566,7 @@ function SubcontractDetailPageInner() {
     setPolicyError(null);
     const controller = new AbortController();
     // 組織階層は品質スコアの1事業分から取る（従来は全件 9MB を落としていた）
-    fetch(`/api/quality-scores/${projectId}?year=${year}&full=1`, { signal: controller.signal })
+    fetch(`/api/quality-scores/${projectId}?${qualityYearQuery(year)}&full=1`, { signal: controller.signal })
       .then((r) => r.ok ? r.json() : null)
       .then((data: { score?: ProjectQualityOrg } | null) => {
         if (controller.signal.aborted) return;
@@ -1578,7 +1579,7 @@ function SubcontractDetailPageInner() {
       })
       .catch((e: Error) => { if (e.name !== 'AbortError') setOrgChain([]); });
     // 政策評価は母集団依存のためサーバ側で全件計算した結果を1事業だけ引く
-    fetch(`/api/policy-summary?year=${year}&pid=${projectId}`, { signal: controller.signal })
+    fetch(`/api/policy-summary?${qualityYearQuery(year)}&pid=${projectId}`, { signal: controller.signal })
       .then((r) => {
         if (r.ok) return r.json();
         // 404 =「その事業の評価が無い」＝確定。それ以外は失敗として表示する

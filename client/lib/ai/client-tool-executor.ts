@@ -12,6 +12,7 @@
  *   BYOK設計（公開API利用）の採用理由と衝突するため行わない（設計 20260718_1542 2節）
  * - fetch 失敗・404 は { error } payload に変換して LLM に正直に伝える（ループは壊さない）
  */
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import type { GraphData } from '@/types/sankey-svg';
 import type { SubcontractGraph } from '@/types/subcontract';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
@@ -54,7 +55,7 @@ function policyScores(year: SupportedYear): Promise<SankeyPolicyScores> {
   let p = policyScoresCache.get(year);
   if (!p) {
     p = (async () => {
-      const r = await fetchApi(`/api/policy-summary?year=${year}`);
+      const r = await fetchApi(`/api/policy-summary?${qualityYearQuery(year)}`);
       const items = 'fetchError' in r || r.status !== 200 ? {} : ((r.json as { items?: Record<string, { o: number | null; d: number | null; e: number | null; t: number | null; x: number | null; n: number | null; y?: number | null }> } | null)?.items ?? {});
       return new Map(Object.entries(items).map(([pid, e]) => [pid, { overall: e.o, design: e.d, evidence: e.e, transparency: e.t, proportionality: e.x, necessity: e.n, years: e.y ?? null }]));
     })();
@@ -193,7 +194,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
 
     async getProjectDetail(year, pid) {
       const [scoreRes, detailRes] = await Promise.all([
-        fetchApi(`/api/quality-scores/${encodeURIComponent(pid)}?year=${year}`),
+        fetchApi(`/api/quality-scores/${encodeURIComponent(pid)}?${qualityYearQuery(year)}`),
         fetchApi(`/api/project-details/${encodeURIComponent(pid)}?year=${year}`),
       ]);
       const score = !('fetchError' in scoreRes) && scoreRes.status === 200
@@ -240,7 +241,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
     async getQualityScores(year, pidsRaw) {
       const validated = validateQualityScorePids(pidsRaw);
       if ('error' in validated) return validated;
-      const r = await fetchApi(`/api/quality-scores?year=${year}&pids=${encodeURIComponent(validated.pids.join(','))}`);
+      const r = await fetchApi(`/api/quality-scores?${qualityYearQuery(year)}&pids=${encodeURIComponent(validated.pids.join(','))}`);
       if ('fetchError' in r || r.status !== 200) return apiError(r);
       const json = r.json as { metadata?: { missingPids?: string[] }; items?: QualityScoreProjection[] };
       const found = new Map((json.items ?? []).map(i => [i.pid, i]));

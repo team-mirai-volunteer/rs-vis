@@ -28,7 +28,7 @@ function Award({ a, label, meta }: { a: ProcurementAwardView; label: React.CSSPr
     <div className="text-mirai-text-muted" style={meta}>{shortDate(a.date)} · {a.ministry} · {a.method}</div>
     {a.rs?.map(m => <div key={`${m.sheetYear}-${m.pid}`} className="mt-1" style={meta}>
       <span className="mr-1 rounded-full bg-status-good-bg px-1.5 py-0.5 font-bold text-status-good-fg"
-        title="法人番号・府省が同じで、落札価格×1.1（税込）がRSの契約金額と1円単位で一致した契約">RSの契約と一致</span>
+        title="法人番号・府省が同じで、落札価格×1.1（税込）がRSの契約金額と1円単位で一致した契約">RSの契約候補</span>
       <a href={unifiedProjectUrlForSheet(m.pid, m.sheetYear)} className="text-primary underline underline-offset-4 hover:text-primary-accent">
         {m.projectName ?? `事業ID ${m.pid}`}</a>
       <span className="ml-1 text-mirai-text-muted">{m.sheetYear - 1}年度の支出 {formatBudgetFromYen(m.amount)}</span>
@@ -56,7 +56,7 @@ export function RecipientProcurement({ corporateNumber, label, meta }: {
       <span className="ml-1 font-normal text-mirai-text-muted">{range} 計{data.totalCount.toLocaleString()}件</span></div>
     <p className="mb-1.5 leading-relaxed text-mirai-text-muted" style={meta}>
       国の機関が調達ポータルで公表した落札です。RSにまだ載っていない今年度の契約も入っています。
-      {data.matchedCount > 0 && `うち${data.matchedCount}件は、RSの契約と同じ契約とみなせました（法人番号・府省が同じで、税込の金額が一致）。`}
+      {data.matchedCount > 0 && `うち${data.matchedCount}件は、RSの契約候補です（法人番号・府省が同じで、税込の金額が一致）。`}
     </p>
     <table className="mb-2 w-full table-fixed border-collapse" style={meta}>
       <thead><tr className="text-left text-mirai-text-muted">
@@ -73,7 +73,7 @@ export function RecipientProcurement({ corporateNumber, label, meta }: {
       </tbody>
     </table>
     {data.matchedCount > 0 && <div role="group" aria-label="表示する落札" className="mb-1.5 flex gap-1" style={meta}>
-      {([['all', `新しい順（${data.totalCount.toLocaleString()}件）`], ['matched', `RSの契約と一致（${data.matchedCount.toLocaleString()}件）`]] as const).map(([key, text]) =>
+      {([['all', `新しい順（${data.totalCount.toLocaleString()}件）`], ['matched', `RSの契約候補（${data.matchedCount.toLocaleString()}件）`]] as const).map(([key, text]) =>
         <button key={key} type="button" aria-pressed={view === key} onClick={() => { setView(key); setExpanded(false); }}
           className={`rounded-full border px-2 py-0.5 ${view === key ? 'border-primary-accent bg-mirai-surface-teal font-bold text-primary-accent' : 'border-mirai-border bg-card text-mirai-text-subtle hover:border-primary-accent'}`}>{text}</button>)}
     </div>}

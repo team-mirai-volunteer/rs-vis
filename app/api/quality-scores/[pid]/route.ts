@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getQualityScore, toQualityScoreProjection } from '@/app/lib/api/quality-scores-loader';
 import { buildMetadata, QUALITY_SCORE_NOTES, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
-import { parseQualityYear, QUALITY_YEAR_ERROR, qualitySourceYear } from '@/app/lib/api/quality-year';
+import { parseQualityApiYear, QUALITY_YEAR_ERROR, qualitySourceYear } from '@/app/lib/api/quality-year';
+import { rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { projectLinks } from '@/app/lib/api/links';
 
 export async function GET(
@@ -10,7 +11,7 @@ export async function GET(
 ) {
   try {
     const { pid } = await params;
-    const year = parseQualityYear(request.nextUrl.searchParams.get('year'));
+    const year = parseQualityApiYear(request.nextUrl.searchParams);
     if (year === null) {
       return NextResponse.json({ error: QUALITY_YEAR_ERROR }, { status: 400 });
     }
@@ -31,7 +32,7 @@ export async function GET(
       score: full ? item : toQualityScoreProjection(item),
       links: {
         ...projectLinks(pid, qualitySourceYear(year)),
-        qualityWeb: `/quality?year=${year}`,
+        qualityWeb: rsViewUrl('/quality', year),
       },
     };
 

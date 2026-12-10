@@ -34,7 +34,10 @@ export function useQualityLocation() {
     const next = { ...readLocation(), ...change };
     const url = new URL(window.location.href);
     // 旧共有URLはそのまま読める。新規リンクは実績年度を明示する。
-    if (url.searchParams.has('year') && !url.searchParams.has('fiscalYear')) url.searchParams.set('year', next.year);
+    if (url.searchParams.has('year') && !url.searchParams.has('fiscalYear') && next.year !== '2026') {
+      const legacy = url.searchParams.get('year');
+      url.searchParams.set('year', legacy === '2026' && next.year === 'r2026' ? legacy : next.year);
+    }
     else { url.searchParams.delete('year'); url.searchParams.set('fiscalYear', String(fiscalYear(next.year))); }
     if (next.mode !== 'project') url.searchParams.set('mode', next.mode);
     else url.searchParams.delete('mode');

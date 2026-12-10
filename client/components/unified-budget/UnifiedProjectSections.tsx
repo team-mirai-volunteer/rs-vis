@@ -10,6 +10,7 @@
  * 取得結果はモジュール内キャッシュに持ち、ノードを行き来しても再取得しない。
  */
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import { rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -75,7 +76,7 @@ export function UnifiedProjectSections({
 
   const openScoreDialog = useCallback(() => {
     setScoreLoading(true);
-    fetch(`/api/quality-scores/${pid}?year=${year}&full=1`)
+    fetch(`/api/quality-scores/${pid}?${qualityYearQuery(year)}&full=1`)
       .then(res => (res.ok ? res.json() : Promise.reject()))
       .then((data: { score?: QualityScoreItem }) => {
         if (data.score) setScoreItem(data.score);
