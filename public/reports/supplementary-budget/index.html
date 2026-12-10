@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>「補正予算はほとんど精査されない」って本当？｜政府予算ビューで分析してみた</title>
+<meta name="description" content="補正予算の審議時間、補正予算だけで続く事業、新設事業の説明の薄さを、政府予算ビューの公開データで確かめた分析の作例です（エディ個人の作例。チームみらいの公式見解ではありません）。">
+<link rel="canonical" href="https://rs-vis.team-mir.ai/reports/supplementary-budget">
+<link rel="icon" href="/favicon.ico">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="政府予算ビュー">
+<meta property="og:title" content="「補正予算はほとんど精査されない」って本当？｜政府予算ビューで分析してみた">
+<meta property="og:description" content="補正予算の審議時間、補正予算だけで続く事業、新設事業の説明の薄さを、政府予算ビューの公開データで確かめた分析の作例です。">
+<meta property="og:url" content="https://rs-vis.team-mir.ai/reports/supplementary-budget">
+<meta property="og:image" content="https://rs-vis.team-mir.ai/reports/supplementary-budget/rsvis.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#111312;--ink2:#4b4f4d;--ink3:#7a7f7c;--paper:#fff;--surface:#f4f4f2;--hair:#e2e3e0;--red:#D7372B;--init:#a3a6a3;--supp:#D7372B;--teal:#dcddd9;--gold:#fff;--text:var(--ink);--muted:var(--ink3);--border:var(--hair);
+--font:"Noto Sans JP",-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;--latin:"Poppins","Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:16px;font-weight:500;line-height:1.9;letter-spacing:.03em;font-feature-settings:"palt";-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:0 clamp(20px,4vw,40px)}
+h1,h2,h3{line-height:1.35;margin:0;font-weight:700}
+a{color:var(--ink);text-underline-offset:3px}
+.draft{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;background:var(--ink);color:#fff;font-size:14.5px;font-weight:700;text-align:left;padding:13px 16px;letter-spacing:.08em;line-height:1.6}
+html{scroll-padding-top:calc(var(--bar,52px) + 14px)}
+.draft .by{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.draft .sep{opacity:.55}
+.draft img{flex:none;width:26px;height:26px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1.5px rgba(255,255,255,.85)}
+@media(max-width:560px){.draft .sep{display:none}}
+.dark{background:var(--ink);color:#fff}
+/* hero：赤は「問い」にだけ使う */
+.hero{padding:clamp(56px,9vw,120px) 0 clamp(32px,4vw,48px);position:relative;overflow:hidden}
+.hero .wrap{position:relative;z-index:1}
+.bills{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.bills{display:none}}
+.file{display:inline-flex;align-items:center;gap:12px;color:var(--red);font-size:12px;font-weight:700;letter-spacing:.2em}
+.file a{display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:underline;text-underline-offset:4px}
+.file a .xl{color:inherit}
+.file a:hover{color:var(--ink)}
+.file::before{content:"";width:28px;height:2px;background:var(--red)}
+.hero h1{font-size:clamp(26px,7.4vw,84px);font-weight:900;line-height:1.22;margin:28px 0 clamp(64px,8vw,104px);letter-spacing:.02em;text-indent:-.5em;padding-left:.5em}
+.hero h1 em{font-style:normal;color:var(--red);white-space:nowrap}
+.note-card{display:flex;align-items:flex-start;gap:20px}
+.note-card+.ast{margin-top:32px}
+.note-card .who{flex:none;width:72px;height:72px;border-radius:50%}
+.bub{position:relative;background:#fff;border-radius:18px;padding:18px 26px;filter:drop-shadow(0 1px 2px rgba(17,19,18,.08)) drop-shadow(0 10px 22px rgba(17,19,18,.12))}
+.bub::before{content:"";position:absolute;left:-6px;top:28px;width:14px;height:14px;background:#fff;transform:rotate(45deg)}
+@media(max-width:700px){.note-card{gap:16px}.note-card .who{width:52px;height:52px}.bub{padding:14px 18px}.bub::before{top:18px}}
+.note-card .q{font-size:clamp(16px,2vw,19px);font-weight:700;line-height:1.9;margin:0}
+.bt{background:linear-gradient(transparent 58%,rgba(215,55,43,.24) 58%)}
+.hero .note-card .q{font-size:clamp(16px,2.3vw,22px)}
+.note-card .src{font-size:12.5px;color:var(--ink3);margin:8px 0 0}
+section{padding:clamp(72px,10vw,128px) 0 0}
+.lead{font-size:clamp(19px,2.4vw,24px);font-weight:700;line-height:1.85;margin:0 0 20px}
+.body{margin:0 0 16px;color:var(--ink2)}
+.qs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:44px 0 0}
+@media(max-width:820px){.qs{grid-template-columns:1fr;gap:12px}}
+.qs a{position:relative;display:block;background:#fbeeec;border:0;border-radius:16px;padding:24px 26px 58px;color:var(--red);text-decoration:none;font-size:clamp(18px,2.1vw,22px);font-weight:700;line-height:1.55;letter-spacing:.04em;word-break:auto-phrase;text-wrap:balance;transition:transform .25s,background .25s}
+.qs a::after{content:"";position:absolute;left:50%;margin-left:-9px;bottom:24px;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:11px solid var(--red)}
+.qs a:hover{transform:translateY(-2px);background:#f8dfdb}
+.qs span{display:block;width:max-content;font-family:var(--latin);background:var(--red);color:#fff;font-size:12.5px;letter-spacing:.2em;line-height:1.5;padding:5px 14px;border-radius:999px;margin-bottom:14px}
+.ql{display:inline-flex;align-items:center;gap:14px;font-size:14px;font-weight:700;color:var(--ink3);letter-spacing:.06em}
+.ql b{font-family:var(--latin);background:var(--ink);color:#fff;font-size:11.5px;letter-spacing:.2em;padding:4px 12px;border-radius:999px;white-space:nowrap}
+.ql.q b{background:var(--red);font-size:12.5px;padding:5px 14px}
+.ql.q{font-size:clamp(18px,2.2vw,22px);color:var(--red);letter-spacing:.04em;line-height:1.5}
+.big{font-size:clamp(30px,5vw,56px);font-weight:900;line-height:1.35;margin:18px 0 28px;letter-spacing:.02em}
+.mean{font-size:clamp(16px,1.9vw,18.5px);line-height:2;margin:0 0 40px;color:var(--ink2)}
+.mean .n{font-family:var(--latin);font-size:1.7em;font-weight:700;line-height:1;margin:0 .08em;vertical-align:-.05em}
+.mean strong{font-weight:700;color:var(--ink);background:linear-gradient(transparent 70%,rgba(215,55,43,.24) 70%)}
+.fig{border-top:1px solid var(--ink);padding:24px 0 8px;margin:0 0 20px}
+.fig h3{font-size:16px;margin-bottom:4px}
+.fsub{font-size:13px;color:var(--ink3);margin:0 0 22px;line-height:1.7}
+.ast{font-size:12.5px;color:var(--ink3);line-height:1.8;margin:12px 0 0}
+.sub2{margin-top:88px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2);margin:14px 0 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+/* timeline */
+.tl{display:grid;grid-template-columns:110px 1fr;gap:14px 16px;align-items:center}
+.tl .lane+.nm,.tl .lane+.nm+.lane{margin-top:20px}
+.tl .nm{font-weight:700;font-size:15px;line-height:1.4}
+.tl .nm small{display:block;font-weight:500;font-size:12px;color:var(--ink3)}
+.lane{position:relative;height:54px;background:repeating-linear-gradient(90deg,var(--surface) 0 calc(100%/17 - 1px),var(--hair) calc(100%/17 - 1px) calc(100%/17))}
+.seg{position:absolute;top:8px;bottom:8px;border-radius:2px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;overflow:visible}
+.seg[style*="--ph-use"]{color:var(--ink2)}
+.tl{--ph-gov:#8f9390;--ph-diet:var(--red);--ph-use:#e4e5e1}
+.fig .legend{--ph-gov:#8f9390;--ph-diet:var(--red);--ph-use:#e4e5e1}
+.years{display:flex;font-family:var(--latin);font-size:13px;font-weight:700;line-height:1.4}
+.years span{border-left:2px solid var(--ink);padding:0 0 2px 8px}
+.years span:first-child{border-left-color:transparent}
+.lane::after{content:"";position:absolute;left:29.41%;top:-7px;bottom:-7px;width:2px;background:var(--ink)}
+.seg em.d{left:auto;right:0;color:var(--red);font-weight:700}
+.seg em.d span{color:var(--ink2)}
+.seg em{font-style:normal;position:absolute;top:-22px;left:0;color:var(--ink);font-size:12px}
+.months span::after{content:"月"}
+.months{display:grid;grid-template-columns:repeat(17,1fr);font-family:var(--latin);font-size:12px;color:var(--ink3);text-align:left}
+@media(max-width:700px){.tl{grid-template-columns:1fr}.seg{font-size:10px;overflow:hidden}.seg em{display:none}.big br{display:none}.row{grid-template-columns:1fr 56px 56px!important;gap:6px!important}}
+.rule{background:var(--surface);border-left:3px solid var(--ink);padding:22px 28px;margin:28px 0 0;font-size:16px;font-weight:700;line-height:1.9}
+.rule em{font-style:normal;border-bottom:2px solid var(--ink)}
+/* unit chart */
+.unit{display:grid;grid-template-columns:150px 1fr;gap:22px 18px;align-items:center}
+.unit .nm{font-weight:700;font-size:15px;line-height:1.4}
+.unit .nm small{display:block;font-weight:500;font-size:12px;color:var(--ink3)}
+.blocks{display:flex;gap:5px;align-items:center}
+.blocks i{width:24px;height:44px;border-radius:2px;flex:none}
+.blocks b{font-family:var(--latin);font-size:32px;font-weight:600;margin-left:14px;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.unit{grid-template-columns:1fr}.blocks{gap:2px}.blocks i{width:8px;height:30px;border-radius:1px}.blocks b{font-size:20px;margin-left:8px;white-space:nowrap}}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:0 28px;margin:28px 0 0}
+@media(max-width:760px){.three{grid-template-columns:1fr}}
+.three div{border-top:1px solid var(--hair);padding:18px 0;font-size:14px;line-height:1.75;color:var(--ink2)}
+.three b{display:block;font-size:17px;font-weight:700;line-height:1.5;color:var(--ink);margin-bottom:4px}
+.quote{border-left:3px solid var(--ink);padding:4px 0 4px 20px;margin:28px 0 0;font-weight:700}
+.quote small{display:block;color:var(--ink3);font-weight:500;font-size:12.5px;margin-top:4px}
+/* matrix */
+.mxh{display:flex;gap:24px;font-size:12.5px;font-weight:700;margin-bottom:8px;flex-wrap:wrap}
+.mx{display:grid;grid-template-columns:1fr 1fr;gap:0 44px}
+@media(max-width:760px){.mx{grid-template-columns:1fr}.mx>div+div .hd{display:none}}
+.row{display:grid;grid-template-columns:1fr 84px 84px;gap:10px;align-items:center;padding:2.5px 0;font-size:12.5px;line-height:1.4;letter-spacing:.01em}
+.row{cursor:pointer;border-radius:6px}
+.mx .row[data-i]{padding:6px 8px;margin:0 -8px}
+.mx .row[data-i]:hover{background:var(--surface)}
+.mx .row.hd{padding:2.5px 8px;margin:0 -8px}
+.row.hd{cursor:default}
+.mx .row.sel,.mx .row.sel:hover{background:#fdf0ee}
+.rw{display:flex;align-items:center;gap:5px;min-width:0}
+.rn{font:inherit;letter-spacing:inherit;background:none;border:0;padding:0;margin:0;color:var(--ink);cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;padding:3px 0}
+.row:hover .rn{text-decoration:underline}
+.row.sel .rn{font-weight:700;color:var(--red)}
+.rn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.rw a{flex:none;display:inline-flex}
+.pd{position:sticky;top:calc(var(--bar,52px) + 10px);z-index:3;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px;align-items:end;background:var(--surface);border-radius:16px;padding:22px 28px;margin:0 0 24px;box-shadow:0 10px 24px -18px rgba(17,19,18,.45)}
+@media(max-width:760px){.pd{position:static;grid-template-columns:1fr;gap:18px;padding:18px 18px}}
+.pd .pk{font-size:12px;font-weight:700;color:var(--ink3);letter-spacing:.08em}
+.pd h4{font-size:19px;line-height:1.5;margin:6px 0 4px}
+.pd .pm{font-size:12.5px;color:var(--ink3);margin:0 0 10px}
+.pd .ps{font-size:14px;color:var(--ink2);line-height:1.8;margin:0 0 14px}
+.pd .ps b{color:var(--ink);font-family:var(--latin);font-size:1.25em}
+.pd a.go{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:700;border:1.5px solid var(--ink);border-radius:999px;padding:6px 16px;text-decoration:none;background:#fff}
+.pd a.go:hover{background:var(--ink);color:#fff}
+.pd a.go:hover .xl{color:#fff}
+.pc{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;height:180px}
+.yc{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-family:var(--latin);font-size:12px;color:var(--ink3);min-width:0}
+.bw{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:6px;border-bottom:1.5px solid var(--ink);padding-top:22px}
+.bw i{position:relative;display:block;width:34%;border-radius:2px 2px 0 0;min-height:2px;transition:height .35s cubic-bezier(.16,1,.3,1)}
+.bw i.b0{background:var(--ink);height:3px;border-radius:0}
+.bw i.b1{background:var(--supp)}
+.bw i em{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-style:normal;font-size:11.5px;font-weight:600;color:var(--ink);white-space:nowrap;padding-bottom:3px}
+.bw i.b0 em{color:var(--ink);font-family:var(--font);font-size:14px;font-weight:900;padding-bottom:4px}
+.yc span{padding-top:6px}
+.pd .legend{margin:10px 0 0}
+.xl{flex:none;display:inline-block;width:11px;height:11px;color:var(--ink3);vertical-align:-1px}
+td a .xl{margin-left:5px}
+a:hover .xl{color:var(--red)}
+.cells{display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.cells i{height:16px;border-radius:1px}
+.cells.e i{border:1px dashed #c5c7c3}
+.row.hd{font-weight:700;color:var(--ink3);font-size:11px}
+.row.hd span{text-align:center}
+.row.hd{align-items:end;padding-bottom:6px}
+.hc{display:block}
+.hc b{display:block;font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:3px;white-space:nowrap}
+.hc.s b{color:var(--red)}
+.yr{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;font-family:var(--latin);font-size:9.5px;font-weight:500;color:var(--ink3);letter-spacing:0}
+.yr i{font-style:normal}
+@media(max-width:700px){.yr{font-size:8px}.hc b{font-size:11px}}
+.dots{display:grid;grid-template-columns:repeat(42,1fr);gap:4px}
+.dots i{aspect-ratio:1;border-radius:50%;background:#d9dad6}
+.dots i.z{background:var(--supp)}
+/* butterfly */
+.bf{display:grid;grid-template-columns:1fr 54px 1fr;gap:4px 8px;align-items:center;max-width:820px;margin:0 auto}
+.bf .l{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.bf .r{display:flex;align-items:center;gap:8px}
+.bf i{display:block;height:24px;border-radius:1px;min-width:2px}
+.bf .sc{text-align:center;font-family:var(--latin);font-weight:600;font-size:13px}
+.bf .v{font-family:var(--latin);font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.bf .hd{font-weight:700;font-size:14px}
+.bf>*{position:relative}
+.bf .l{grid-column:1}.bf .sc{grid-column:2}.bf .r{grid-column:3}
+.bf .band{grid-column:1/-1;grid-row:9/13;align-self:stretch;margin:-5px -12px;background:#fbe4e0;border-radius:8px}
+.bf .zone{grid-column:1/-1;font-size:13px;font-weight:700;color:var(--ink);text-align:center;margin-top:14px}
+.bf .zone i{display:inline-block;width:14px;height:14px;border-radius:2px;background:#fbe4e0;border:1px solid #f1c4bd;margin-right:8px;vertical-align:-2px}
+.exs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:24px 0 0}
+@media(max-width:820px){.exs{grid-template-columns:1fr}}
+.exs div{border:1px solid var(--hair);border-radius:14px;padding:18px 20px;font-size:13.5px;line-height:1.7}
+.exs b{display:block;font-size:15px;line-height:1.5}
+.exs q{display:block;margin-top:10px;padding-left:12px;border-left:2px solid var(--ink);font-weight:500;color:var(--ink2);quotes:none}
+.mn{font-size:12px;color:var(--ink3)}
+/* conclusion */
+.concl{padding:clamp(88px,12vw,160px) 0;margin-top:clamp(88px,12vw,144px)}
+.kl{display:flex;align-items:center;flex-wrap:wrap;gap:14px 22px}
+.kl b{background:var(--red);color:#fff;font-size:clamp(22px,2.9vw,32px);font-weight:900;letter-spacing:.24em;line-height:1.3;padding:8px 18px 8px 26px;border-radius:10px;white-space:nowrap}
+.kl span{font-size:clamp(15px,1.8vw,19px);font-weight:700;color:#c9cbc8;letter-spacing:.04em}
+.concl .big{font-size:clamp(28px,4.8vw,54px);line-height:1.5;color:#fff;margin:18px 0 30px}
+.concl p{font-size:clamp(18px,2.2vw,22px);font-weight:700;line-height:2;margin:0 0 14px}
+.concl p.s{font-size:15px;font-weight:500;color:#b9bcb9}
+.sum{list-style:none;margin:44px 0 0;padding:0;border-top:1px solid #3a3d3b}
+.sum li{padding:24px 0 26px;border-bottom:1px solid #3a3d3b}
+.sq{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;font-size:clamp(15px,1.7vw,17.5px);font-weight:700;color:#ff8479;letter-spacing:.04em;margin-bottom:12px}
+.sq b{font-size:12px;letter-spacing:.08em;color:#ff8479;border:1px solid #ff8479;border-radius:999px;padding:2px 12px;line-height:1.5;white-space:nowrap}
+.sa{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:baseline;font-size:clamp(16px,1.85vw,19px);font-weight:700;line-height:1.85;color:#fff}
+.sa b{font-size:12px;letter-spacing:.08em;color:var(--ink);background:#fff;border-radius:999px;padding:2px 12px;line-height:1.5;white-space:nowrap}
+.sum i{font-style:normal}
+@media(max-width:700px){.sa{grid-template-columns:1fr;gap:8px}.sa b{justify-self:start}}
+.about{background:var(--surface);padding-bottom:clamp(64px,9vw,112px)}
+.ab3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 32px;margin:36px 0 40px}
+@media(max-width:820px){.ab3{grid-template-columns:1fr}}
+.ab3>div{border-top:1px solid var(--ink);padding:20px 0 26px;font-size:14.5px;line-height:1.9;color:var(--ink2)}
+.ab3 h3{font-size:18px;margin-bottom:8px;color:var(--ink)}
+.shot{margin:0}
+.shot img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--hair);background:#fff;box-shadow:0 18px 50px -24px rgba(17,19,18,.35)}
+.shot figcaption{font-size:12.5px;color:var(--ink3);margin-top:12px;text-align:center}
+.cta{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:40px}
+.cta-b{display:inline-flex;align-items:center;gap:10px;background:var(--ink);color:#fff;font-weight:700;font-size:clamp(16px,1.8vw,19px);text-decoration:none;border-radius:999px;padding:18px 44px;transition:background .2s}
+.cta-b:hover{background:var(--red)}
+.cta-b .xl,.cta-b:hover .xl{color:#fff;width:14px;height:14px}
+.fair{display:grid;grid-template-columns:repeat(2,1fr);gap:0 40px}
+@media(max-width:760px){.fair{grid-template-columns:1fr}}
+.fair>div{border-top:1px solid var(--ink);padding:22px 0 30px;font-size:14.5px;line-height:1.9;color:var(--ink2)}
+.fair h3{font-size:18px;margin-bottom:8px;color:var(--ink)}
+.scale{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--hair);margin:12px 0 6px}
+.scale i{background:var(--supp)}
+h2.sec{font-size:clamp(26px,3.8vw,40px);font-weight:900;margin:14px 0 28px;letter-spacing:.02em}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:12px 8px;border-bottom:1px solid var(--hair);text-align:left;vertical-align:middle;line-height:1.5}
+th{font-size:12px;color:var(--ink3);font-weight:500}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.r{font-family:var(--latin)}
+.tw{overflow-x:auto}
+.pill{font-size:11px;border-radius:999px;padding:1px 8px;background:var(--surface);color:var(--ink2);white-space:nowrap}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:14px;margin-bottom:10px}
+.ctrl input[type=search],.ctrl select{font:inherit;font-size:14px;padding:8px 14px;border:1px solid var(--hair);border-radius:10px;background:#fff;color:var(--ink)}
+.ctrl input[type=search]{flex:1;min-width:200px}
+.ctrl input[type=checkbox]{accent-color:var(--ink)}
+.ctrl label{display:flex;gap:5px;align-items:center;cursor:pointer}
+.btn{font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--ink);border-radius:999px;padding:8px 28px;background:#fff;color:var(--ink);transition:background .2s,color .2s}
+.btn:hover{background:var(--ink);color:#fff}
+.btn:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.more{margin-top:18px;text-align:center}
+details{border-top:1px solid var(--hair);padding:16px 0;font-size:14px;color:var(--ink2)}
+details:last-of-type{border-bottom:1px solid var(--hair)}
+summary{cursor:pointer;font-weight:700;color:var(--ink)}
+ul.tight{margin:8px 0;padding-left:20px}
+ul.tight li{margin:5px 0}
+footer{margin-top:clamp(72px,10vw,120px);background:var(--ink);color:#b9bcb9;font-size:12.5px;line-height:1.9;padding:36px 0}
+footer a{color:#fff}
+.about+footer{margin-top:0}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:12.5px;padding:6px 12px;border-radius:6px;display:none;z-index:9;max-width:90vw}
+@media(max-width:700px){.months{font-size:10px}.months span::after{content:""}.seg[style*="--ph-gov"],.seg[style*="--ph-diet"]{font-size:0}.seg[style*="--ph-use"]{font-size:9.5px}}
+.segc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.segc button{font:inherit;font-size:13px;font-weight:700;letter-spacing:.03em;cursor:pointer;border:1.5px solid var(--hair);background:#fff;color:var(--ink2);border-radius:999px;padding:6px 16px;transition:background .2s,color .2s,border-color .2s}
+.segc button:hover{border-color:var(--ink)}
+.segc button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.segc button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.mmsg{font-size:14.5px;font-weight:700;margin:20px 0 0}
+.thh{margin-top:48px}
+.thw{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:820px){.thw{grid-template-columns:1fr}}
+.thl{display:flex;flex-direction:column;gap:8px}
+.thl button{position:relative;font:inherit;text-align:left;cursor:pointer;background:#fff;border:1px solid var(--hair);border-radius:12px;padding:12px 52px 12px 16px;color:var(--ink);transition:border-color .2s,background .2s}
+.thl button b{display:block;font-size:14px;line-height:1.5}
+.thl button span{display:block;font-size:12px;color:var(--ink3);line-height:1.5}
+.thl button i{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-style:normal;font-family:var(--latin);font-weight:600;font-size:16px;color:var(--ink3)}
+.thl button:hover{border-color:var(--ink)}
+.thl button[aria-pressed=true]{border-color:var(--red);background:#fdf0ee}
+.thl button[aria-pressed=true] b,.thl button[aria-pressed=true] i{color:var(--red)}
+.thl button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.thd{background:#fff;border:1px solid var(--hair);border-radius:16px;padding:24px 28px;box-shadow:0 1px 2px rgba(17,19,18,.05),0 12px 28px -16px rgba(17,19,18,.22)}
+@media(max-width:820px){.thd{padding:18px}}
+.tht{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.thd h4{font-size:19px;line-height:1.5;margin:0 0 2px}
+.thd .pm{font-size:12.5px;color:var(--ink3);margin:0}
+.sco{display:flex;align-items:center;gap:8px;flex:none;color:var(--ink3);font-size:11px;line-height:1.4}
+.sco b{font-family:var(--latin);font-weight:600;font-size:44px;line-height:1;color:var(--red)}
+.thq{margin:16px 0 0;padding:12px 16px;background:var(--surface);border-radius:10px;font-weight:700;font-size:14.5px;line-height:1.7}
+.thq span{display:block;font-size:11.5px;font-weight:700;color:var(--ink3);letter-spacing:.08em}
+.thd h5{font-size:12.5px;font-weight:700;color:var(--ink3);letter-spacing:.06em;margin:20px 0 6px}
+.tho{font-size:13.5px;line-height:1.85;color:var(--ink2);margin:0}
+.tht2{font-size:13px}
+.tht2 th,.tht2 td{padding:8px 8px 8px 0;vertical-align:top;line-height:1.6}
+.tht2 td:nth-child(3),.tht2 td:nth-child(4){white-space:nowrap;font-family:var(--latin)}
+.tht2 em{font-style:normal;font-family:var(--font);font-weight:700;color:var(--red)}
+.kd{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 9px;background:var(--surface);color:var(--ink2);white-space:nowrap}
+.kd.o{background:var(--ink);color:#fff}
+.ths{font-size:13.5px;line-height:1.8;color:var(--ink2);margin:14px 0 16px}
+.ths b{font-family:var(--latin);font-size:1.25em;color:var(--ink)}
+.thd a.go{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:700;border:1.5px solid var(--ink);border-radius:999px;padding:6px 16px;text-decoration:none;background:#fff}
+.thd a.go:hover{background:var(--ink);color:#fff}
+.thd a.go:hover .xl{color:#fff}
+.chat{display:flex;flex-direction:column;gap:20px;max-width:860px;margin-top:40px}
+.chat .bub{filter:none}
+.chat .bub p.q{font-size:clamp(16px,2vw,19px);font-weight:700;line-height:1.9;margin:0;color:var(--ink);max-width:none}
+.note-card.me{justify-content:flex-end}
+.note-card.me .bub::before{left:auto;right:-6px}
+.note-card img.who{object-fit:cover}
+.cells.b{height:20px;align-items:end}
+.cells.b i{height:100%;background:var(--supp);border-radius:1.5px 1.5px 0 0}
+.cells.b i.z{height:2px;background:#b9bcb8;border-radius:0}
+.bf .av{font-size:13px;font-weight:700;color:var(--ink2);padding:2px 0 12px;align-items:baseline}
+.bf .av b{font-family:var(--latin);font-size:34px;font-weight:600;line-height:1;color:var(--ink2);margin:0 2px 0 6px}
+.bf .av.s b{color:var(--red)}
+.avw{flex:none;display:flex;flex-direction:column;align-items:center;gap:7px}
+.avw span{font-size:11.5px;font-weight:700;letter-spacing:.04em;line-height:1.3;color:#b9bcb9;white-space:nowrap}
+.avw.d span{color:var(--ink3)}
+@media(max-width:700px){.avw{width:52px}.avw span{font-size:9px;letter-spacing:0}}
+.concl .big .mk{background:linear-gradient(transparent 72%,var(--red) 72%,var(--red) 94%,transparent 94%);padding:0 .04em}
+
+/* ---------- phones ---------- */
+.lcap,.mxm{display:none}
+@media(max-width:760px){
+  #mx:not(.open){max-height:560px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+  .mxm{display:block;margin-top:6px}
+}
+@media(max-width:700px){
+  .draft{font-size:13px;padding:11px 14px;letter-spacing:.05em}
+  .hero{padding-top:148px}
+  .hero h1{margin-bottom:44px}
+  .big,h2.sec,.concl .big{text-wrap:balance;word-break:auto-phrase}
+  h2.sec br{display:none}
+  .about h2.sec{font-size:24px}
+  .lcap{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:8px;font-size:12px;font-weight:500;color:var(--ink2)}
+  .lcap i{width:10px;height:10px;border-radius:2px;margin-left:8px}
+  .lcap i:first-child{margin-left:0}
+  .lcap b{color:var(--red)}
+  .tl .seg{font-size:0!important}
+  .lane{height:44px}
+  #q0 .fig .legend{display:none}
+  .tw{overflow:visible}
+  #exT,#exT tbody{display:block}
+  #exT tr{display:grid;grid-template-columns:1.25fr .95fr 1.15fr .9fr;gap:10px 10px;padding:16px 0;border-bottom:1px solid var(--hair)}
+  #exT tr:first-child{display:none}
+  #exT td{border:0;padding:0}
+  #exT td:first-child{grid-column:1/-1;font-size:15px}
+  #exT td.r{text-align:left;font-size:15px;font-weight:600}
+  #exT td.r::before{content:attr(data-l);display:block;font-family:var(--font);font-size:10.5px;font-weight:500;color:var(--ink3);margin-bottom:2px}
+  .ctrl input[type=search]{min-width:0;flex:1 1 100%}
+  .ctrl select{flex:1 1 0;min-width:0}
+  .cta-b{padding:16px 30px}
+}
+/* ---------- column ---------- */
+.col{border:1px solid var(--hair);border-radius:20px;padding:clamp(24px,4vw,44px);background:var(--surface)}
+.col h2.sec{font-size:clamp(22px,3vw,30px);margin:6px 0 20px}
+.steps{list-style:none;counter-reset:st;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:26px 0 30px;padding:0}
+.steps li{counter-increment:st;position:relative;background:#fff;border:1px solid var(--hair);border-radius:12px;padding:16px 16px 14px;font-size:13px;line-height:1.6;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.steps li::before{content:counter(st);font-family:var(--latin);font-weight:700;font-size:13px;color:var(--ink3)}
+.steps li b{font-size:15.5px;color:var(--ink);line-height:1.45}
+.steps li em{font-style:normal;font-size:11.5px;font-weight:700;color:var(--ink3);margin-top:auto;padding-top:8px}
+.steps li.on{border-color:var(--red)}
+.steps li.on em{color:var(--red)}
+@media(max-width:820px){.steps{grid-template-columns:1fr 1fr}}
+.steps.s3{grid-template-columns:repeat(3,1fr);margin-bottom:0}
+.steps.s3 li{font-size:14px;line-height:1.8;padding:18px 18px 20px}
+.steps.s3 li b{font-size:17px}
+@media(max-width:820px){.steps.s3{grid-template-columns:1fr}}
+@media(max-width:700px){.col h2.sec{font-size:21px}}
+.voice{font-size:clamp(16px,1.9vw,19px);font-weight:700;margin:40px 0 16px}
+</style>
+</head>
+<body>
+<div class="draft"><span>政府予算ビューで分析してみた！</span><span class="sep">｜</span><span class="by">作: 永田町エンジニアチーム<img src="/reports/supplementary-budget/eddie.jpg" alt="" width="26" height="26">エディ</span></div>
+
+<header class="hero">
+  <canvas class="bills" id="bills" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <span class="file"><a href="https://rs-vis.team-mir.ai/" target="_blank" rel="noopener">政府予算ビュー<svg class="xl" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.500H2.500v7h7V7M7 2h3v3M10 2L5.500 6.500"/></svg></a>で分析してみた</span>
+    <h1>「補正予算は<br><em>ほとんど精査されない</em>」<br>って本当？</h1>
+    <div class="note-card">
+      <div class="avw d"><svg class="who" viewBox="30 0 600 600" role="img" aria-label="ショートヘアの女性のシルエット"><defs><clipPath id="whoc"><circle cx="330" cy="300" r="300"/></clipPath></defs><g clip-path="url(#whoc)"><rect x="30" y="0" width="600" height="600" fill="#fbe7e4"/><path fill="#D7372B" transform="translate(0 28)" d="M599.0,597.0 C598.0,591.3 596.5,575.5 593.0,563.0 C589.5,550.5 580.8,532.0 578.0,522.0 C575.2,512.0 577.0,508.2 576.0,503.0 C575.0,497.8 576.3,496.5 572.0,491.0 C567.7,485.5 555.8,475.0 550.0,470.0 C544.2,465.0 542.8,464.2 537.0,461.0 C531.2,457.8 524.5,456.3 515.0,451.0 C505.5,445.7 492.8,435.5 480.0,429.0 C467.2,422.5 449.2,418.7 438.0,412.0 C426.8,405.3 420.8,397.5 413.0,389.0 C405.2,380.5 394.7,367.8 391.0,361.0 C387.3,354.2 389.8,351.5 391.0,348.0 C392.2,344.5 390.0,341.5 398.0,340.0 C406.0,338.5 430.0,341.5 439.0,339.0 C448.0,336.5 448.8,329.5 452.0,325.0 C455.2,320.5 456.3,318.2 458.0,312.0 C459.7,305.8 460.8,303.8 462.0,288.0 C463.2,272.2 464.5,234.2 465.0,217.0 C465.5,199.8 465.7,196.2 465.0,185.0 C464.3,173.8 462.3,159.2 461.0,150.0 C459.7,140.8 459.0,136.8 457.0,130.0 C455.0,123.2 452.5,116.5 449.0,109.0 C445.5,101.5 440.3,91.5 436.0,85.0 C431.7,78.5 429.7,75.5 423.0,70.0 C416.3,64.5 404.5,55.8 396.0,52.0 C387.5,48.2 378.2,48.7 372.0,47.0 C365.8,45.3 363.7,43.2 359.0,42.0 C354.3,40.8 350.8,40.3 344.0,40.0 C337.2,39.7 326.7,39.0 318.0,40.0 C309.3,41.0 300.3,42.7 292.0,46.0 C283.7,49.3 275.0,54.5 268.0,60.0 C261.0,65.5 255.0,72.7 250.0,79.0 C245.0,85.3 241.3,92.2 238.0,98.0 C234.7,103.8 234.7,102.5 230.0,114.0 C225.3,125.5 214.8,150.7 210.0,167.0 C205.2,183.3 202.7,198.2 201.0,212.0 C199.3,225.8 199.2,240.0 200.0,250.0 C200.8,260.0 203.0,264.5 206.0,272.0 C209.0,279.5 212.5,288.3 218.0,295.0 C223.5,301.7 233.3,308.5 239.0,312.0 C244.7,315.5 248.8,314.5 252.0,316.0 C255.2,317.5 257.5,319.3 258.0,321.0 C258.5,322.7 257.0,324.2 255.0,326.0 C253.0,327.8 248.3,326.3 246.0,332.0 C243.7,337.7 247.8,349.0 241.0,360.0 C234.2,371.0 214.3,389.2 205.0,398.0 C195.7,406.8 190.2,409.5 185.0,413.0 C179.8,416.5 179.2,417.2 174.0,419.0 C168.8,420.8 161.7,420.7 154.0,424.0 C146.3,427.3 138.0,434.7 128.0,439.0 C118.0,443.3 103.3,446.3 94.0,450.0 C84.7,453.7 78.0,457.0 72.0,461.0 C66.0,465.0 61.2,470.2 58.0,474.0 C54.8,477.8 56.0,475.3 53.0,484.0 C50.0,492.7 44.2,509.3 40.0,526.0 C35.8,542.7 30.2,572.2 28.0,584.0 C25.8,595.8 27.2,594.8 27.0,597.0 L27,600 L599,600 Z"/><rect x="0" y="620" width="660" height="20" fill="#D7372B"/></g></svg><span>ドラマの人物</span></div>
+      <div class="bub">
+      <p class="q">「補正予算って、当初予算と違って、<span class="bt">ほとんど精査されない</span>んだって。<br>官邸主導で、20兆円規模の支出をどーんと決めちゃう。」</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <p class="lead">とあるドラマで、国の「補正予算」についてこんなセリフがありました。<br>聞き流すには気になる一言です。</p>
+    <p class="body">もし本当なら心配です。チェックが軽いなら、ふつうの予算では通りにくい事業を通すための「抜け道」として使われているかもしれません。<br>政府もこの点を課題ととらえ、2026年に「毎年の補正予算を前提にした予算編成との決別」を打ち出しました（<a href="#next">くわしくは最後に</a>）。<br>では見直しが始まる前、実際にはどう運用されていたのでしょうか。政府予算ビューを使い、国の約4,700事業の公開データから次の3つを調べてみました。</p>
+    <div class="qs">
+      <a href="#q1"><span>問い 1</span>本当に精査は軽いのか？</a>
+      <a href="#q2"><span>問い 2</span>急ぎではない事業が紛れ込んでいないか？</a>
+      <a href="#q3"><span>問い 3</span>中身の説明が薄い事業が通っていないか？</a>
+    </div>
+  </div>
+</section>
+
+<section id="q0">
+  <div class="wrap">
+    <div class="ql q"><b>まず前提</b>補正予算とは？</div>
+    <h2 class="big">緊急の支出に限って<br>年度の途中で追加する予算。</h2>
+    <p class="mean">国の予算は政府が約4か月かけて査定し、国会で約2か月審議して決めるのが基本です。これを「当初予算」と呼びます。<br><strong>災害のように待てない支出に限って年度の途中に追加できるのが「補正予算」です。</strong></p>
+    <div class="fig">
+      <h3>予算が決まるまでにかかった時間</h3>
+      <p class="fsub">2025年度の当初予算と2024年度の補正予算を、実際の日付で並べました。</p>
+      <div class="tl">
+        <div></div><div class="years"><span style="width:29.41%">2024年</span><span style="width:70.59%">2025年</span></div>
+        <div></div><div class="months"><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span></div>
+        <div class="nm">当初予算<small>2025年度の1年分</small><span class="lcap"><i style="background:var(--ph-gov)"></i>査定 118日<i style="background:var(--ph-diet)"></i><b>国会 66日</b><i style="background:var(--ph-use)"></i>使える期間 1年</span></div>
+        <div class="lane"><div class="seg" style="left:5.69%;width:22.77%;background:var(--ph-gov)" data-tip="政府の査定：2024年8月末の概算要求の締切から12月27日の政府案決定まで118日">政府の査定 118日</div><div class="seg" style="left:33.78%;width:13.09%;background:var(--ph-diet)" data-tip="国会：2025年1月24日の提出から3月31日の成立まで66日">国会 66日</div><div class="seg" style="left:47.06%;width:52.94%;background:var(--ph-use)" data-tip="4月から翌年3月まで1年かけて使う（図は12月まで）">4月から1年かけて使う（翌年3月まで）</div></div>
+        <div class="nm">補正予算<small>2024年度への追加</small><span class="lcap"><i style="background:var(--ph-gov)"></i>経済対策の決定から 7日<i style="background:var(--ph-diet)"></i><b>国会 8日</b><i style="background:var(--ph-use)"></i>使える期間 約3か月半</span></div>
+        <div class="lane"><div class="seg" style="left:21.92%;width:1.43%;background:var(--ph-gov)" data-tip="政府の査定：11月22日の経済対策決定から11月29日の政府案決定まで7日"></div><div class="seg" style="left:25.04%;width:1.69%;background:var(--ph-diet)" data-tip="国会：12月9日の提出から12月17日の成立まで8日"><em class="d"><span>経済対策の決定から 7日・</span>国会 8日</em></div><div class="seg" style="left:26.74%;width:20.32%;background:var(--ph-use)" data-tip="成立から年度末（3月末）まで約3か月半">約3か月半で使う</div></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--ph-gov)"></i>政府の査定</span><span><i style="background:var(--ph-diet)"></i>国会の審議</span><span><i style="background:var(--ph-use)"></i>使える期間</span></div>
+    </div>
+    <p class="mean" style="margin:36px 0 0"><strong>法律（財政法29条）は補正予算に載せてよいものを「予算作成後に生じた事由に基づき、特に緊要となった経費」に限っています。</strong></p>
+  </div>
+</section>
+
+<section id="q1">
+  <div class="wrap">
+    <div class="ql q"><b>問い 1</b>本当に精査は軽いのか？</div>
+    <h2 class="big">チェックは実際に軽い。</h2>
+    <p class="mean">新しく始める事業ほど時間をかけて吟味するはずです。<br><strong>ところが補正予算では、新しい事業1つあたりの審議時間が当初予算の<span class="n">約10分の1</span>しかありません。</strong></p>
+    <p class="ast" style="margin:-18px 0 28px">※すべての事業の数で割っても約4割です。下の図で切り替えて比べられます。</p>
+    <div class="fig">
+      <div class="segc" id="mChips" role="group" aria-label="何あたりで比べるか"></div>
+      <h3 id="mT"></h3>
+      <p class="fsub" id="mS"></p>
+      <div class="unit" id="unit"></div>
+      <p class="mmsg" id="mMsg"></p>
+    </div>
+    <div class="three">
+      <div><b>経済対策の決定から約1週間</b>経済対策の決定から補正予算案の決定まで2024年度も2025年度も7日でした。</div>
+      <div><b>補正予算に公聴会の義務なし</b>当初予算では必ず開く公聴会が補正予算では義務づけられていません。</div>
+      <div><b>補正予算の規模は十数兆円</b>2024年度が13.9兆円、2025年度が18.3兆円。セリフの「20兆円規模」に近い額です。</div>
+    </div>
+    <h3 class="voice">国の財政を点検する有識者会議からこんな声も</h3>
+    <div class="note-card" style="margin-top:0">
+      <svg class="who" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#e9eae7"/><circle cx="32" cy="25" r="10.500" fill="#8f9390"/><path fill="#8f9390" d="M11 66c0-13 9.500-21 21-21s21 8 21 21z"/></svg>
+      <div class="bub">
+      <p class="q">「補正であると査定が大分甘くなって、それで当初よりは補正のほうが要求しやすい」</p>
+      <p class="src">財政制度等審議会 増田分科会長代理（2026年3月12日の会見。省庁側から見た事情の説明として）</p>
+      </div>
+    </div>
+    <p class="ast">※審議時間は当初予算69時間（<a href="https://www.shugiin.go.jp/internet/itdb_kaigiroku.nsf/html/kaigiroku/000121320240302009.htm" target="_blank" rel="noopener">2024年3月2日の衆議院本会議での発言</a>による）、補正予算約10時間（<a href="https://www.shugiin.go.jp/internet/itdb_gian.nsf/html/gian/keika/1DDDAF2.htm" target="_blank" rel="noopener">2024年12月9〜12日の衆議院での審査</a>の会議記録からの推計）で計算した目安です。予算の総額あたりで比べると差はほぼありません。当初予算の約7割を、社会保障費・国債費・地方交付税のように制度で額がほぼ決まる経費が占めるためです。これを除くと差が出ます（図の「社会保障費などを除く額あたり」）。</p>
+  </div>
+</section>
+
+<section id="q2">
+  <div class="wrap">
+    <div class="ql q"><b>問い 2</b>急ぎではない事業が紛れ込んでいないか？</div>
+    <h2 class="big">急ぎとは思えない事業が<br>実際に通っている。</h2>
+    <p class="mean">毎年必要な事業なら毎年の当初予算に載せるのが自然です。<br><strong>なのに<span class="n" id="n73"></span>の事業は5年間一度も当初予算に載らず、5年のうち4年以上「緊急の追加」だけで予算が付いています。</strong></p>
+    <div class="fig">
+      <h3>補正予算だけで5年間続いている事業</h3>
+      <p class="fsub">1行が1事業。左の5本が当初予算、右の5本が補正予算（2021〜2025年度）。棒が高いほどその事業の中で額が大きい年。</p>
+      <div class="legend" style="margin:0 0 18px"><span><i style="height:2px;border-radius:0;background:#b9bcb8;vertical-align:1px"></i>その年度は予算なし</span><span><i style="background:var(--supp)"></i>その年度に予算あり（棒が高いほどその事業の中で額が大きい）</span><span>21〜25は年度（21＝2021年度）</span></div>
+      <div class="pd" id="pd" aria-live="polite"></div>
+      <div class="mx" id="mx"></div>
+      <div class="more mxm"><button type="button" class="btn" id="mxMore">73事業をすべて見る</button></div>
+      <p class="ast" style="margin-top:16px">たとえば「高速道路料金割引」は毎年78億円、「廃炉・汚染水・処理水対策事業」は149〜181億円で額がほとんど変わりません。行を押すと上のグラフがその事業に切り替わります。政府予算ビューの詳細は、グラフの横の「政府予算ビューで見る」から開けます。</p>
+    </div>
+    <p class="ast">※2021〜2025年度に当初予算がゼロで、4年以上補正予算が付いた事業。災害復旧・コロナ関連の12事業は除いています（含めると<span id="n85"></span>事業）。急な対応が要る分野なので外しましたが、同じ対応が何年も続くなら当初予算に載せるべきだという見方もあります。</p>
+
+    <p class="mean sub2">補正予算の強みは、緊急の支出に対して翌年度の当初予算を待たずに使えることです。<br><strong>なのに<span class="n">6割</span>の事業はその年度のうちに1円も支払われていません。</strong></p>
+    <div class="fig">
+      <h3>補正予算だけで予算が付いた事業と年度内の支払い</h3>
+      <p class="fsub" id="dsub"></p>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <div class="legend"><span><i style="background:var(--supp);border-radius:50%"></i>年度内の支払いゼロ</span><span><i style="background:#d9dad6;border-radius:50%"></i>年度内に支払いあり</span></div>
+    </div>
+    <p class="body" style="margin-top:22px">成立から年度末までは約3か月半で、支払いが翌年度になること自体は珍しくありません。ただ、それなら4月から使える<strong>翌年度の当初予算でも間に合った</strong>可能性があります。当初予算に載せていれば、ふつうの査定と国会審議を受けていたはずです。</p>
+    <p class="ast">※2024年度に当初予算・前年度繰越がなく、補正予算だけが計上された事業。「支払い」は執行額（その年度に支出した額）です。年度内に契約や交付決定まで進んだかどうかはこのデータでは分かりません。繰り越すこと自体は違法ではありません。会計検査院も2022年度の補正予算だけで新設された科目の翌年度繰越率が54.3%（歳出全体は11.1%）だったと報告しています。</p>
+  </div>
+</section>
+
+<section id="q3">
+  <div class="wrap">
+    <div class="ql q"><b>問い 3</b>中身の説明が薄い事業が通っていないか？</div>
+    <h2 class="big">補正予算で新しく作った事業は<br>説明が薄いものが多い。</h2>
+    <p class="mean">新しく始める事業は何を達成するのかを説明できるはずです。<br><strong>同じAIが同じ基準で採点すると、低い点が付く割合は補正予算で新設した事業のほうが<span class="n">約1.6倍</span>でした。</strong></p>
+    <div class="fig">
+      <h3>政府予算ビュー「成果を第三者が確かめられるか」の点数の分布</h3>
+      <p class="fsub">2024年度に新設された事業をAIがレビューシートを読んで10点満点で採点。左が当初予算で新設、右が補正予算で新設。棒の長さはそれぞれの中での割合。</p>
+      <div class="bf" id="bf"></div>
+    </div>
+    <h3 class="thh">点が低かった事業の中身を見る</h3>
+    <p class="fsub">2024年度の補正予算で新設された事業から、額が大きく点が低かった6つ。事業を選ぶと、レビューシートに登録されている内容が出ます。</p>
+    <div class="thw"><div class="thl" id="thinL" role="group" aria-label="事業を選ぶ"></div><div class="thd" id="thinD" aria-live="polite"></div></div>
+    <p class="ast">※上の6事業は、AIが低い点を付けた事業の例です。概要と指標は2024年度の行政事業レビューシートに登録された内容で、長いものは途中で切っています。AI評価は公開資料に基づく独自基準の試行で、政府の公式評価でも、事業の良し悪しの結論でもありません。新しい事業は実績がなく点が下がりやすいため、同じ年に新設された事業どうしで比べています。</p>
+  </div>
+</section>
+
+<section class="concl dark">
+  <div class="wrap">
+    <div class="kl"><b>結論</b><span>「補正予算はほとんど精査されない」って本当？</span></div>
+    <h2 class="big">補正予算は<span class="mk">短い期間</span>で決まり、<br><span class="mk">急ぎとは思えない事業</span>が通っている。</h2>
+    <ul class="sum">
+      <li><div class="sq"><b>問い 1</b>本当に精査は軽いのか？</div><div class="sa"><b>答え</b><span>補正予算では、新しい事業1つあたりの国会審議時間が当初予算の約10分の1でした。</span></div></li>
+      <li><div class="sq"><b>問い 2</b>急ぎではない事業が紛れ込んでいないか？</div><div class="sa"><b>答え</b><span><i id="n73c"></i>の事業が5年間一度も当初予算に載らず補正予算だけで続いています。補正予算だけで予算が付いた事業の6割は年度内に1円も支払われていません。</span></div></li>
+      <li><div class="sq"><b>問い 3</b>中身の説明が薄い事業が通っていないか？</div><div class="sa"><b>答え</b><span>成果を第三者が確かめにくいとして低い点が付く割合は、補正予算で新設した事業のほうが約1.6倍でした。</span></div></li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="ql"><b>公平のために</b></div>
+    <h2 class="sec">この分析を読むときの注意</h2>
+    <div class="fair">
+      <div><h3>規模は補正予算全体の約<span id="sp"></span></h3>5年間ずっと補正予算だけの<span id="n73b"></span>事業に付いた額は2024年度で<span id="s24"></span>。補正予算の大半がおかしいという話ではありません。<div class="scale"><i id="sbar"></i></div><span class="mn" id="scap"></span></div>
+      <div><h3>意図まではデータから分からない</h3>データが示すのは「通っている」という事実です。このような運用が行われている意図までは分かりません。</div>
+      <div><h3>入札の競争性には差がなかった</h3>競争入札で応札が1者だけだった割合は当初予算の事業が<span id="fa"></span>、補正予算だけの事業が<span id="fb"></span>。発注の段階で補正予算だけ甘いとは言えません。</div>
+      <div><h3>調べていないこと</h3>ドラマで描かれていた「中抜き」は今回は調べていません。確かめたのは「精査されない」というセリフだけです。</div>
+      <div><h3>補正予算で進めると決めていた事業も含む</h3><span id="n73d"></span>事業には、国土強靱化の5か年加速化対策（2021〜2025年度）やTPP関連の対策のように、政府があらかじめ補正予算で進めると決めていた事業も含まれます。</div>
+      <div><h3>AIの点数は始まった時期の影響を受ける</h3>補正予算で新しく作った事業は年度内に約3か月半しか使えず、実績の欄が空になりやすくなります。点数の差にはこの影響も含まれます。</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="col">
+      <div class="ck">コラム</div>
+      <h2 class="sec">「精査」は国会の審議時間だけでは測れない</h2>
+      <p class="body">このページが比べたのは主に国会で審議にかけた時間です。ただ予算のチェックは国会だけで行われるわけではありません。大きく4つの段階があります。</p>
+      <ol class="steps">
+        <li><b>各省庁の政策づくり</b><span>制度の設計と事業の中身の検討</span><em>見ていない</em></li>
+        <li><b>財務省の査定</b><span>要求の中身と額を絞り込む</span><em>期間だけ（まず前提）</em></li>
+        <li class="on"><b>国会の審議</b><span>国民の代表による統制</span><em>見た（問い1）</em></li>
+        <li><b>使ったあとの検証</b><span>効果が出たかを確かめる</span><em>一部だけ（問い3）</em></li>
+      </ol>
+      <p class="body">補正予算に載る事業にもいろいろあります。すでにある事業の積み増し、翌年度の当初予算で検討していた事業の前倒し、以前から省庁と財務省の間で調整が続いていた事業、情勢の変化を受けて新しく検討された事業などです。秋の補正予算と翌年度の当初予算が一体で編成されることもあります。補正予算の編成期間が短いからといって、政策そのものの検討期間が短いとは限りません。</p>
+      <p class="body">一方で、補正予算は査定が甘くなりやすいという指摘が財政制度等審議会の会見でも出ています（問い1の引用）。大事なのは4つの段階の全体でチェックが働いているかどうかです。政府の中で十分に検討されているのなら、その結果や根拠の資料を国会にも出すことで、審議の質を上げられるかもしれません。</p>
+    </div>
+  </div>
+</section>
+
+<section id="next">
+  <div class="wrap">
+    <div class="ql"><b>これから</b></div>
+    <h2 class="sec">政府も見直しを明言している</h2>
+    <p class="body">財務大臣は国会で、恒常的な施策は原則として当初予算に載せると答弁しました。その後、2027年度予算の<a href="https://www.mof.go.jp/policy/budget/budger_workflow/budget/fy2027/sy260730a.pdf" target="_blank" rel="noopener">概算要求の基本方針</a>（2026年7月30日 閣議了解）にも同じ方針が書かれています。</p>
+    <div class="note-card">
+      <div class="avw d"><svg class="who" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#e9eae7"/><circle cx="32" cy="25" r="10.500" fill="#8f9390"/><path fill="#8f9390" d="M11 66c0-13 9.500-21 21-21s21 8 21 21z"/></svg><span>片山財務大臣</span></div>
+      <div class="bub">
+      <p class="q">「毎年度補正予算が組まれることを前提としていたような予算編成とは決別し、補正予算は緊要性の高いものに限定して、恒常的な施策については原則当初予算で措置していく」</p>
+      <p class="src">2026年6月4日 衆議院予算委員会</p>
+      </div>
+    </div>
+    <p class="body" style="margin-top:32px">次に確かめたいのは、補正予算だけで続いてきた73事業が当初予算に移るかどうかです。答えは3つの段階で分かっていきます。</p>
+    <ol class="steps s3">
+      <li><b>2026年12月下旬</b><span>政府の2027年度予算案が決まります。73事業が当初予算に載ったかどうかが分かります。</span></li>
+      <li><b>2027年の秋</b><span>行政事業レビューのデータが例年この時期に更新されます。事業ごとの当初予算の額を同じ方法で確かめられます。</span></li>
+      <li><b>2027年の秋から冬</b><span>補正予算が組まれるとすればこの時期です。同じ事業がまた補正予算に入らなければ、運用が変わったと言えます。</span></li>
+    </ol>
+  </div>
+</section>
+
+<section style="padding-bottom:clamp(64px,9vw,112px)">
+  <div class="wrap">
+    <div class="ql"><b>自分で確かめる</b></div>
+    <h2 class="sec">補正予算が付いた事業を探す</h2>
+    <div class="fig">
+      <p class="fsub" id="exLead" style="margin-bottom:12px"></p>
+      <div class="ctrl">
+        <input type="search" id="exQ" placeholder="事業名で検索（例：住宅、半導体、基金）" aria-label="事業名で検索">
+        <select id="exM" aria-label="省庁"></select>
+        <select id="exS" aria-label="並び順"><option value="s">補正額が大きい順</option><option value="e">執行率が低い順</option><option value="n">補正の年数が多い順</option></select>
+      </div>
+      <div class="ctrl">
+        <label><input type="checkbox" id="exO"> 補正予算だけ</label>
+        <label><input type="checkbox" id="exZ"> 年度内の執行ゼロ</label>
+        <label><input type="checkbox" id="exN"> 当初予算に載ったことがない</label>
+        <span id="exCnt" class="mn" style="margin-left:auto"></span>
+      </div>
+      <div class="tw"><table id="exT"></table></div>
+      <div class="more"><button class="btn" id="exMore">もっと見る</button></div>
+    </div>
+    <details>
+      <summary>このページで使ったデータ</summary>
+      <ul class="tight">
+        <li><b>予算と執行</b>：行政事業レビューシステムのCSV「2-1 予算・執行サマリ」（2025年版）。当初・補正・繰越・執行額を事業ごとに5年分。補正・繰越の内訳はリポジトリのデータに無いため元CSVから補いました。</li>
+        <li><b>事業の概要と開始年度、AI評価の点数と理由、契約方式と応札者数</b>：team-mirai-volunteer/rs-vis の公開データ。</li>
+        <li>対象は行政事業レビューの対象事業（国の予算全体の約27%）。2024年度に予算現額がある4,714事業を主に使いました。</li>
+        <li>当初予算&gt;0で補正なし=「当初予算の事業」、当初が0で補正&gt;0=「補正予算だけの事業」。新設事業は開始年度が2024年度以降の事業です。</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<section class="about" id="about">
+  <div class="wrap">
+    <div class="ql"><b>政府予算ビューとは</b></div>
+    <h2 class="sec">国の予算をAIと一緒に深掘りできる<br>オープンデータプラットフォーム</h2>
+    <p class="body">政府予算ビューはチームみらいが公開しているオープンデータプラットフォームです。国の約5,000事業と約2万7,000の支出先のデータを人にもAIにも読みやすい形に整えています。</p>
+    <p class="body">データがそろっていれば分析や可視化はAIと一緒に誰でもできます。このレポートの分析も政府予算ビューの公開データを使いました。気になる分野があれば同じ方法で調べられます。</p>
+    <div class="ab3">
+      <div><h3>オープンデータ</h3>政府の公式データを整理しAIがそのまま読める形で公開しています。データは毎年自動で更新します。</div>
+      <div><h3>データカタログ</h3>予算がどの事業を経てどこに支払われたかをサンキー図など複数の見せ方で一覧できます。分析の切り口を探す入口です。</div>
+      <div><h3>AI用の分析スキル</h3>ChatGPTやClaudeなどお使いのAIに追加すると、関心のある分野の集計やグラフ作成を頼めます。つなぎ方は<a href="/developers">開発者・分析者向けページ</a>にまとめています。</div>
+    </div>
+    <figure class="shot">
+      <img src="/reports/supplementary-budget/rsvis.jpg" alt="政府予算ビューのサンキー図。歳入から会計・所管・項・事業・支出先へ予算が流れる様子を表示している" width="1800" height="1138" loading="lazy">
+      <figcaption>データカタログの例：歳入から支出先までのお金の流れをたどるサンキー図</figcaption>
+    </figure>
+    <div class="cta"><a class="cta-b" href="/">データカタログを見てみる</a> <a class="cta-b" href="/developers">お使いのAIにつなぐ</a></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    出典：行政事業レビュー見える化サイト（内閣官房）、財務省 予算書・決算書データベース ほか。チームみらい 政府予算ビュー（<a href="https://rs-vis.team-mir.ai" target="_blank" rel="noopener">https://rs-vis.team-mir.ai</a>）が編集・加工したデータを使用。<a href="https://report.jbaudit.go.jp/org/r05/2023-r05-0546-0.htm" target="_blank" rel="noopener">会計検査院 令和5年度決算検査報告</a>、<a href="https://www.shugiin.go.jp/internet/itdb_kaigiroku.nsf/html/kaigiroku/001822120260604014.htm" target="_blank" rel="noopener">衆議院予算委員会 2026年6月4日</a>、<a href="https://www.mof.go.jp/about_mof/councils/fiscal_system_council/sub-of_fiscal_system/proceedings/conference/20260312zaiseia.html" target="_blank" rel="noopener">財政制度分科会 2026年3月12日 記者会見</a>。<br>
+    このページはテーマ検討のための分析サンプルで、チームみらいの公式見解ではありません。
+  </div>
+</footer>
+<div id="tip"></div>
+
+<script>
+const D={"pure24":{"n":294,"zero":181,"zeroS":5322.3},"tot24":{"n":4714,"S":136345.5,"nS":1435,"nSupp":490},"dist":{"init":[1,5,25,29,19,2,11,35,31,8],"supp":[8,40,59,43,10,7,21,39,29,5]},"nw":[183,261,0.3614,0.5747],"nI":4041,"regStat":[[85,54969.7,57,22],[73,32474.1,49,20]],"reg24":6115,"reg":[["3649","中小企業生産性革命推進事業","経済産業省",[2001,1979,0.0,3400,3400],2019],["715","デジタル基盤改革支援補助金","総務省",[317,0.0,5163,194,559],2020],["3658","日本政策金融公庫出資金（中小企業者向け）","経済産業省",[1403,663,613,0.0,40],2019],["3265","TPP等関連農業農村整備事業","農林水産省",[382,423,423,381,154],2015],["3279","畜産・酪農収益力強化総合対策基金等事業","農林水産省",[502,324,130,301,448],2015],["3280","産地生産基盤パワーアップ事業","農林水産省",[310,306,310,110,80],2015],["3525","廃炉・汚染水・処理水対策事業","経済産業省",[176,149,175,172,181],2013],["3406","水産業競争力強化緊急事業","水産庁",[102,75,135,152,218],2015],["275","健康・医療分野におけるムーンショット型研究開発等事業","内閣府",[50,80,365,0.0,120],2019],["19919","訪問診療等におけるオンライン資格確認等の導入に係る財政支援","厚生労働省",[null,173,170,196,37],2022],["19916","マイナンバーカードと健康保険証の一体化に伴うシステム改修等","厚生労働省",[null,56,408,47,24],2022],["5999","事業環境変化対応型支援事業","経済産業省",[null,113,112,112,148],2021],["4347","高速道路料金割引","国土交通省",[78,78,78,78,78],2013],["1615","国立研究開発法人理化学研究所施設整備に必要な経費","文部科学省",[36,40,51,111,100],2003],["3136","グローバル産地生産流通基盤強化緊急対策","農林水産省",[4.8,17,74,69,83],2019],["19913","共通算定モジュール開発等事業","厚生労働省",[null,8.8,87,94,42],2022],["3132","新市場開拓プロジェクト事業（令和７年度補正：新市場開拓プロジェクト緊急対策）","農林水産省",[4.0,76,60,64,21],2018],["1585","国立大学・高等専門学校における練習船の整備","文部科学省",[46,39,51,55,29],2004],["3454","農産物等輸出拡大施設整備事業","農林水産省",[48,50,55,55,0.0],2015],["19915","予防接種事務デジタル化等事業","厚生労働省",[null,6.9,49,66,58],2022],["96","戦略的広報経費（国内）","内閣府",[49,31,28,29,30],2013],["1696","国立研究開発法人防災科学技術研究所施設整備に必要な経費","文部科学省",[13,13,33,36,65],2001],["3499","みどりの食料システム戦略緊急対策事業","農林水産省",[25,30,27,38,40],2021],["1325","日・ASEAN統合基金拠出金","外務省",[2.7,111,3.8,3.9,1.5],2005],["1674","国立研究開発法人物質・材料研究機構設備整備費補助","文部科学省",[32,25,21,31,1.1],2012],["3230","担い手確保・経営強化支援事業","農林水産省",[23,23,23,27,8.6],2015],["5531","開発途上国向け医薬品研究開発支援事業","厚生労働省",[4.0,22,27,28,23],2012],["1727","国立研究開発法人日本原子力研究開発機構設備整備費","文部科学省",[0.0,2.4,3.0,5.3,93],2013],["1305","国際連合プロジェクト・サービス機関(UNOPS)拠出金（任意拠出金）","外務省",[9.2,33,16,18,20],2011],["3404","沖縄漁業基金事業","水産庁",[20,15,15,25,22],2013],["1676","国立研究開発法人物質・材料研究機構施設整備に必要な経費","文部科学省",[18,20,6.9,22,29],2001],["3162","畜産物輸出コンソーシアム推進対策事業","農林水産省",[22,22,18,15,14],2020],["1237","国際連合食糧農業機関（ＦＡＯ）拠出金","外務省",[3.3,32,24,16,9.8],1952],["1472","独立行政法人国立青少年教育振興機構施設整備に必要な経費","文部科学省",[45,7.7,5.2,13,9.6],2006],["3421","水産基盤整備事業（TPP対策）","水産庁",[10,4.7,14,13,18],2015],["1776","独立行政法人日本スポーツ振興センター研究施設整備費補助金","スポーツ庁",[15,16,9.3,7.9,11],2011],["3281","加工施設再編等緊急対策事業","農林水産省",[19,9.5,12,14,0.0],2015],["3152","輸出ターゲット国における輸出支援体制の確立緊急対策のうち輸出先国・地域における規…","農林水産省",[null,7.6,11,12,20],2021],["1307","世界保健機関（WHO）拠出金","外務省",[9.2,14,7.4,8.6,8.4],2025],["420","地域企業経営人材マッチング促進事業","金融庁",[19,8.4,7.2,4.3,5.2],2020],["2029","輸出環境整備緊急対策事業","農林水産省",[4.0,9.5,9.6,9.8,11],2020],["1922","国立研究開発法人海洋研究開発機構施設整備費補助","文部科学省",[3.0,25,1.8,2.4,9.1],2004],["1304","国際赤十字・赤新月社連盟拠出金（任意拠出金）","外務省",[7.1,8.6,11,3.2,8.8],1988],["1837","独立行政法人国立科学博物館施設整備に必要な経費","文化庁",[9.8,2.4,8.3,5.8,6.9],2002],["2153","国立研究開発法人日本原子力研究開発機構施設整備に必要な経費","文部科学省",[3.8,3.9,5.2,7.5,11],2005],["1841","独立行政法人国立文化財機構施設整備に必要な経費","文化庁",[12,3.3,4.8,5.3,3.0],2001],["2015","医療施設非常用自家発電装置施設整備事業","厚生労働省",[5.0,4.1,4.1,4.2,7.9],2020],["1843","独立行政法人日本芸術文化振興会施設整備に必要な経費","文化庁",[9.1,2.5,3.1,5.0,3.4],2003],["1876","国連大学の施設整備","文部科学省",[9.2,0.7,2.0,3.1,4.4],2010],["3156","輸出物流構築緊急対策事業","農林水産省",[5.0,5.0,4.5,4.5,0.0],2020],["1326","国際連合工業開発機関（ＵＮＩＤＯ）拠出金","外務省",[2.4,3.2,1.6,8.2,3.6],1987],["97","戦略的広報経費（国際）","内閣府",[1.3,3.5,3.4,3.6,3.6],2013],["3409","漁業担い手確保緊急支援事業","水産庁",[1.2,2.5,2.5,4.5,4.5],2019],["2026","医療施設浸水対策事業","厚生労働省",[2.9,2.9,2.9,2.6,2.6],2020],["3300","園芸産地における事業継続強化対策","農林水産省",[2.6,2.6,2.6,2.6,1.9],2020],["6241","脱炭素移行に向けた二国間クレジット制度（JCM）の推進事業","環境省",[null,4.0,2.0,1.5,1.5],2022],["1239","経済協力開発機構国際エネルギー機関（ＩＥＡ）拠出金","外務省",[2.2,4.0,0.0,0.5,2.0],1975],["1448","独立行政法人教職員支援機構施設整備に必要な経費","文部科学省",[1.3,1.9,1.8,1.6,2.0],2001],["5898","食品産業の国際競争力強化緊急対策事業","農林水産省",[null,4.0,1.3,1.3,1.0],2021],["2012","医療施設給水設備強化等促進事業","厚生労働省",[1.3,1.0,1.0,1.6,1.5],2020],["1320","国際貿易センター(International Trade Centre(ITC))拠出金","外務省",[0.5,1.3,0.5,2.1,1.8],2016],["1182","国際刑事警察機構（ICPO）拠出金","外務省",[0.6,0.9,2.1,0.3,2.2],2016],["6332","国際連合開発計画（UNDP）拠出金","外務省",[null,2.5,1.0,0.8,1.0],2021],["4441","独立行政法人海技教育機構施設整備費補助金","国土交通省",[0.0,1.2,1.6,1.5,0.9],2015],["2598","独立行政法人酒類総合研究所施設整備費補助金","国税庁",[0.0,1.0,1.3,1.3,1.5],2022],["2893","生活保護業務のデジタル化等に向けた調査研究委託事業","厚生労働省",[0.9,0.9,0.9,0.9,0.9],2020],["3058","医療施設ブロック塀整備事業","厚生労働省",[1.9,1.9,0.2,0.2,0.2],2020],["3254","中山間地域所得確保推進事業","農林水産省",[1.0,1.0,0.8,0.8,0.5],2020],["3113","公共サービスメッシュの整備に伴う医療保険者等向け中間サーバーの改修経費","厚生労働省",[1.1,1.2,0.0,0.6,0.8],2024],["5516","地域のデジタル実装に向けたフォローアップ調査事業","内閣府",[null,0.6,1.0,1.1,1.1],2022],["5657","障害福祉システムの標準化に向けた標準仕様書作成・改定事業","厚生労働省",[null,1.1,0.8,0.9,0.9],2021],["121","地方創生臨時交付金効果促進事業","内閣府",[0.6,0.6,0.5,0.3,0.3],2020],["5510","登記事項証明書の添付省略の推進に係る調査事業","デジタル庁",[null,0.9,0.3,0.2,0.2],2022]],"contracts":[0.4783,0.4851],"pj":[["7629","物価高騰対応重点支援地方創生臨時交付金","内閣府",0,17351,34120,21519.5,12306,2023,3,1],["3730","燃料油価格激変緩和対策事業","経済産業省",0,10324,19507,19506.8,0,2021,3,1],["3522","ポスト５Ｇ情報通信システム基盤強化研究開発事業（AI基盤モデル及び先端半導体関連技術開発事業）","経済産業省",0,9902,9902,9901.8,0,2019,5,0],["19958","先端半導体の国内生産拠点の確保","経済産業省",0,4714,4714,4713.9,0,2021,3,1],["3649","中小企業生産性革命推進事業","経済産業省",0,3400,3400,3399.9,0,2019,4,1],["4448","防災・安全交付金","国土交通省",8217,3336,17354,10992.9,6321,2012,5,0],["5389","米軍再編関係経費","防衛省",1702,3307,8348,4760.8,3570,2006,5,0],["7259","電気・ガス価格激変緩和対策等事業","経済産業省",0,3194,11347,9766.5,1352,2022,3,1],["4562","河川等災害復旧事業","国土交通省",462,3141,7839,3804.3,3881,1926,5,0],["1527","公立学校施設整備費","文部科学省",685,2076,4598,2063.7,2343,1958,5,0],["4","情報システムの整備（情報通信技術調達等適正・効率化推進費）","デジタル庁",4803,2054,2694,1760.2,885,2021,5,0],["4032","道路事業（直轄・改築等）","国土交通省",7082,1952,13194,8973.7,4216,1952,5,0],["7116","蓄電池の製造サプライチェーン強靱化支援事業費","経済産業省",2300,1778,4078,4078.0,0,2022,2,0],["21055","子育てグリーン住宅支援事業","国土交通省",0,1750,1750,0.9,1749,2024,1,1],["4479","北海道開発事業","国土交通省",5176,1734,8740,6829.1,1898,1951,5,0],["19935","宇宙戦略基金事業","文部科学省",0,1550,1550,1550.0,0,2023,3,1],["4052","河川改修事業","国土交通省",1917,1430,5399,3316.8,2082,1926,5,0],["4176","道路事業（補助等）","国土交通省",4591,1422,9444,6155.3,3283,1952,5,0],["7153","中堅・中小・スタートアップ企業の賃上げに向けた省力化等の大規模成長投資補助金","経済産業省",0,1400,2400,593.9,1400,2023,3,0],["7463","断熱窓への改修促進等による住宅の省エネ・省CO2加速化支援事業（経済産業省・国土交通省連携事業）","環境省",0,1350,2693,980.7,1349,2022,3,1],["20916","医療施設等経営強化緊急支援事業","厚生労働省",0,1305,1305,0.0,1305,2024,2,1],["7268","クリーンエネルギー自動車導入促進補助金","経済産業省",0,1100,2391,495.5,1100,2022,3,0],["7159","宇宙戦略基金事業","経済産業省",0,1000,1000,1000.0,0,2023,3,1],["20976","鉱物サプライチェーン多角化・安定化事業","経済産業省",0,922,922,918.7,3,2025,2,1],["20891","地域未来交付金","内閣府",0,907,907,0.0,1325,2024,2,0],["20908","介護人材確保・職場環境改善等事業","厚生労働省",0,806,806,0.2,806,2024,1,1],["20987","グローバルサウス未来志向型共創等事業（令和6年度補正）","経済産業省",0,581,581,424.0,157,2024,2,1],["7187","高効率給湯器導入促進による家庭部門の省エネルギー推進事業費補助金","経済産業省",0,580,1158,559.5,580,2022,3,1],["20829","脱炭素志向型住宅の導入支援事業（経済産業省・国土交通省連携事業）","環境省",0,500,500,0.0,500,2024,2,1],["20955","ポスト５Ｇ情報通信システム基盤強化研究開発事業(量子コンピュータの産業化に向けた開発の加速事業)","経済産業省",0,495,495,495.0,495,2024,2,1]]};
+const $=s=>document.querySelector(s);
+const pct=(v,d=0)=>(v*100).toFixed(d)+'%';
+const oku=v=>{if(v==null)return '–';if(Math.abs(v)>=10000)return (v/10000).toFixed(v>=100000?1:2)+'兆円';if(Math.abs(v)>=100)return Math.round(v).toLocaleString()+'億円';return (Math.round(v*10)/10)+'億円';};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const url=pid=>`https://rs-vis.team-mir.ai/quality?fiscalYear=2024&detail=${pid}`;
+const ico='<svg class="xl" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.500H2.500v7h7V7M7 2h3v3M10 2L5.500 6.500"/></svg>';
+/* hero: plain red paper slips drifting down (decorative). Each slip is a bent sheet drawn as one smooth shape on a canvas. */
+(function(){
+  const cv=$('#bills');if(!cv||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const cx=cv.getContext('2d'),rnd=(a,b)=>a+Math.random()*(b-a),P=900,N=18;
+  let W=0,H=0,GL=0,GR=0,TZ=0,on=true,raf=0,t0=-1;const SP=innerWidth<700;
+  const size=()=>{const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);const w=cv.parentNode.querySelector('.wrap').getBoundingClientRect(),cs=getComputedStyle(cv.parentNode.querySelector('.wrap'));GL=w.left-r.left+parseFloat(cs.paddingLeft);GR=w.right-r.left-parseFloat(cs.paddingRight);TZ=cv.parentNode.querySelector('.file').getBoundingClientRect().top-r.top};
+  size();addEventListener('resize',size);
+  /* phones: no side margins to fall in, so slips fall in the band above the title, plus one opening flurry across the first screen */
+  const bills=Array.from({length:SP?10:25},(_,i)=>({side:SP?2:i%3,x:SP?(i+Math.random())/10:Math.random(),w:rnd(58,116)*(SP?.78:1),o:SP?rnd(.22,.46):rnd(.14,.36),d:SP||i%3==2?rnd(6,10):rnd(11,20),ph:Math.random(),dx:rnd(-22,22),
+    r0:rnd(-.9,.9),r1:rnd(-4.5,4.5),rx:rnd(6,19),ry:rnd(-6,6),ca:rnd(.9,2),cw:rnd(1.3,2.6),cp:rnd(0,6.3),tw:rnd(-.5,.5)}));
+  if(SP)for(let i=0;i<16;i++)bills.push({side:3,x:(i+Math.random())/16,w:rnd(52,96),o:rnd(.3,.55),d:rnd(2.6,4.2),ph:0,dl:rnd(0,1.1),dx:rnd(-60,60),r0:rnd(-.9,.9),r1:rnd(-4.5,4.5),rx:rnd(5,12),ry:rnd(-5,5),ca:rnd(.9,2),cw:rnd(1.6,3),cp:rnd(0,6.3),tw:rnd(-.5,.5)});
+  function draw(ms){
+    raf=0;if(!on)return;const t=ms/1000;if(t0<0)t0=t;cx.clearRect(0,0,W,H);
+    for(const b of bills){
+      const burst=b.side==3,p=burst?(t-t0-b.dl)/b.d:(t/b.d+b.ph)%1,L=b.w,hh=L/2.1/2,top=b.side==2;if(burst&&(p<0||p>1))continue;
+      const m=L*.55,lo=top||burst?0:b.side?GR+m:-m*.4,hi=top||burst?W:b.side?W+m*.4:Math.max(GL-m,-m*.4+1),ox=lo+(hi-lo)*b.x+b.dx*(p*2-1)*.5+Math.sin(t*.7+b.cp)*6,oy=top?p*(TZ+110)-90:burst?p*(Math.min(H,innerHeight)+260)-130:p*(H+300)-150;
+      const fade=top?Math.max(0,Math.min(1,(TZ-14-oy)/46)):burst?Math.min(1,(1-p)*4):1;if(!fade)continue; /* top slips fade out before the title */
+      const th=b.ca*Math.sin(t*b.cw+b.cp);               /* total bend of the sheet, swinging both ways */
+      const az=b.r0+(b.r1-b.r0)*p,ax=b.rx*p,ay=b.ry*p+.5;
+      const cz=Math.cos(az),sz=Math.sin(az),cX=Math.cos(ax),sX=Math.sin(ax),cy=Math.cos(ay),sy=Math.sin(ay);
+      /* (u along length -1..1, v across -1..1) -> screen */
+      const f=(u,v)=>{
+        const s=u*L/2;let x,z;
+        if(Math.abs(th)<1e-3){x=s;z=0}else{const R=L/th;x=R*Math.sin(s/R);z=R*(1-Math.cos(s/R))-R*(1-Math.cos(.5*th))*.5}
+        let y=v*hh+u*v*b.tw*hh*.35;                       /* slight twist */
+        let x1=x*cy+z*sy,z1=-x*sy+z*cy;                   /* Y */
+        let y2=y*cX-z1*sX,z2=y*sX+z1*cX;                  /* X */
+        const x3=x1*cz-y2*sz,y3=x1*sz+y2*cz,k=P/(P+z2);   /* Z + perspective */
+        return [ox+x3*k,oy+y3*k];
+      };
+      const ring=(u0,u1,v0,v1)=>{cx.beginPath();
+        for(let i=0;i<=N;i++){const q=f(u0+(u1-u0)*i/N,v0);i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])}
+        for(let i=N;i>=0;i--){const q=f(u0+(u1-u0)*i/N,v1);cx.lineTo(q[0],q[1])}
+        cx.closePath()};
+      cx.globalAlpha=b.o*fade;cx.lineJoin='round';
+      ring(-1,1,-1,1);cx.fillStyle='#D7372B';cx.fill();
+      const g0=f(-1,0),g1=f(1,0),g=cx.createLinearGradient(g0[0],g0[1],g1[0],g1[1]),e=Math.min(1,Math.abs(th)/2);
+      g.addColorStop(0,`rgba(255,255,255,${.28*e})`);g.addColorStop(.5,'rgba(255,255,255,0)');g.addColorStop(1,`rgba(0,0,0,${.16*e})`);
+      cx.fillStyle=g;cx.fill();
+      cx.strokeStyle='rgba(255,255,255,.6)';cx.lineWidth=1.2;ring(-.9,.9,-.78,.78);cx.stroke();
+      cx.beginPath();for(let i=0;i<=24;i++){const a=i/24*6.2832,q=f(Math.cos(a)*.17,Math.sin(a)*.36);i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1])}
+      cx.fillStyle='rgba(255,255,255,.5)';cx.fill();
+    }
+    cx.globalAlpha=1;raf=requestAnimationFrame(draw);
+  }
+  new IntersectionObserver(es=>{on=es[0].isIntersecting;if(on&&!raf)raf=requestAnimationFrame(draw)}).observe(cv);
+  raf=requestAnimationFrame(draw);
+})();
+{const sb=()=>document.documentElement.style.setProperty('--bar',document.querySelector('.draft').offsetHeight+'px');sb();addEventListener('resize',sb);document.fonts&&document.fonts.ready.then(sb)}
+const tip=$('#tip');
+document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');if(t){tip.textContent=t.dataset.tip;tip.style.display='block';tip.style.left=Math.max(8,Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=(e.clientY-38)+'px';}else tip.style.display='none';});
+
+/* Q1 unit chart: 4 ways to divide the deliberation hours (from v3) */
+const H0=69,H1=10;
+const MET={
+ nw:{chip:'新しい事業あたり',t:'新しい事業1つあたりの国会審議時間',s:'衆議院予算委員会の審議時間をその予算で新しく始まった事業の数で割ったもの（2024年度）。四角1つが1分。',a:D.nw[0],b:D.nw[1],la:`新設${D.nw[0]}事業`,lb:`新設${D.nw[1]}事業`,blk:60,msg:'補正予算は当初予算の約10分の1。新しく始める事業で比べると差がいちばん大きくなります。'},
+ pol:{chip:'社会保障費などを除く額あたり',t:'社会保障費などを除いた予算1兆円あたりの国会審議時間',s:'審議時間を予算の額で割ったもの（2024年度）。当初予算は社会保障費・国債費・地方交付税を除いた約30兆円で計算。四角1つが10分。',a:30.1,b:13.9,la:'30.1兆円',lb:'13.9兆円',blk:600,msg:'補正予算は当初予算の約3分の1。当初予算112.6兆円から社会保障費・国債費・地方交付税を除いた約30兆円で割っています。制度で額がほぼ決まる経費を外した、その年の判断で中身を決める部分にあたります。補正予算13.9兆円はそのまま比べています。'},
+ prj:{chip:'事業数あたり',t:'事業1つあたりの国会審議時間',s:'審議時間をその予算が付いた事業の数で割ったもの（2024年度、行政事業レビューの対象事業）。四角1つが6秒。',a:D.nI,b:D.tot24.nS,la:`${D.nI.toLocaleString()}事業`,lb:`${D.tot24.nS.toLocaleString()}事業`,blk:6,msg:'補正予算は当初予算の約4割。'},
+ amt:{chip:'予算額あたり',t:'予算1兆円あたりの国会審議時間',s:'審議時間を予算の総額で割ったもの（2024年度）。四角1つが5分。',a:112.6,b:13.9,la:'112.6兆円',lb:'13.9兆円',blk:300,msg:'総額で割るとほぼ同じに見えます。ただし当初予算112.6兆円のうち約82兆円は、社会保障費・国債費・地方交付税のように制度で額がほぼ決まる経費です。これを除いて比べると、補正予算は当初予算の約3分の1になります。'}};
+const dur=s=>s>=5400?`約${(s/3600).toFixed(1)}時間`:s>=90?`約${Math.round(s/60)}分`:`約${Math.round(s)}秒`;
+const blk=(n,c)=>Array.from({length:Math.round(n)},()=>`<i style="background:${c}"></i>`).join('');
+function drawM(k){
+  const x=MET[k],sa=H0*3600/x.a,sb=H1*3600/x.b;
+  $('#mT').textContent=x.t;$('#mS').textContent=x.s;$('#mMsg').textContent=x.msg;
+  $('#unit').innerHTML=`<div class="nm">当初予算<small>${x.la}・約${H0}時間</small></div><div class="blocks">${blk(sa/x.blk,'var(--init)')}<b>${dur(sa)}</b></div><div class="nm">補正予算<small>${x.lb}・約${H1}時間</small></div><div class="blocks">${blk(sb/x.blk,'var(--supp)')}<b>${dur(sb)}</b></div>`;
+  document.querySelectorAll('#mChips button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+}
+$('#mChips').innerHTML=['nw','prj','pol','amt'].map(k=>`<button type="button" data-k="${k}">${MET[k].chip}</button>`).join('');
+$('#mChips').addEventListener('click',e=>{const b=e.target.closest('button');if(b)drawM(b.dataset.k)});
+drawM('nw');
+
+/* Q2 matrix: [pid,name,min,S[5],start] */
+const n73=D.regStat[1][0];
+$('#n73').textContent=n73;$('#n73d').textContent=n73;$('#n73c').textContent=n73;$('#n73b').textContent=n73;$('#n85').textContent=D.regStat[0][0];
+const hd=`<div class="row hd"><span></span><span class="hc"><b>当初予算</b><span class="yr"><i>21</i><i>22</i><i>23</i><i>24</i><i>25</i></span></span><span class="hc s"><b>補正予算</b><span class="yr"><i>21</i><i>22</i><i>23</i><i>24</i><i>25</i></span></span></div>`;
+const rowH=r=>{const mx=Math.max(...r[3].map(v=>v||0));
+  const t=`${r[1]}（${r[2]}・${r[4]}年度開始）補正：`+r[3].map((v,i)=>(21+i)+'年度 '+(v>0?oku(v):'なし')).join('／');
+  return `<div class="row" data-i="${D.reg.indexOf(r)}"><div class="rw"><button type="button" class="rn">${esc(r[1])}</button></div><div class="cells b"><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i></div><div class="cells b">${r[3].map(v=>v>0?`<i style="height:${Math.max(v/mx*100,14).toFixed(0)}%"></i>`:'<i class="z"></i>').join('')}</div></div>`};
+const half=Math.ceil(D.reg.length/2);
+$('#mx').innerHTML=[D.reg.slice(0,half),D.reg.slice(half)].map(a=>`<div>${hd}${a.map(rowH).join('')}</div>`).join('');
+/* Q2 detail: one project's five years */
+function drawPD(i){
+  const r=D.reg[i],S=r[3],mx=Math.max(...S.map(v=>v||0)),sum=S.reduce((a,v)=>a+(v||0),0),n=S.filter(v=>v>0).length;
+  const cols=S.map((v,k)=>v==null
+    ?`<div class="yc"><div class="bw"><i class="b0" style="height:0;min-height:0"><em>事業なし</em></i></div><span>${2021+k}</span></div>`
+    :`<div class="yc"><div class="bw"><i class="b0" data-tip="${2021+k}年度 当初予算：なし"><em>0円</em></i><i class="b1" style="height:${v>0?Math.max(v/mx*100,2):0}%" data-tip="${2021+k}年度 補正予算：${v>0?oku(v):'なし'}"><em>${v>0?oku(v):'0'}</em></i></div><span>${2021+k}</span></div>`).join('');
+  $('#pd').innerHTML=`<div><div class="pk">選んだ事業</div><h4>${esc(r[1])}</h4><p class="pm">${esc(r[2])}・${r[4]}年度開始</p><p class="ps">当初予算は5年間<b>ゼロ</b>。補正予算は<b>${n}</b>回、計<b>${oku(sum)}</b>。</p><a class="go" href="${url(r[0])}" target="_blank" rel="noopener">政府予算ビューで見る${ico}</a></div><div><div class="pc">${cols}</div><div class="legend"><span><i style="background:var(--ink)"></i>当初予算</span><span><i style="background:var(--supp)"></i>補正予算</span><span>年度</span></div></div>`;
+  document.querySelectorAll('#mx .row[data-i]').forEach(e=>e.classList.toggle('sel',+e.dataset.i===i));
+}
+$('#mxMore').addEventListener('click',()=>{const o=$('#mx').classList.toggle('open');$('#mxMore').textContent=o?'たたむ':`${n73}事業をすべて見る`;if(!o)$('#mx').scrollIntoView({block:'start'})});$('#mxMore').textContent=`${n73}事業をすべて見る`;
+$('#mx').addEventListener('click',e=>{if(e.target.closest('a'))return;const row=e.target.closest('.row[data-i]');if(!row)return;drawPD(+row.dataset.i);if(matchMedia('(max-width:760px)').matches)$('#pd').scrollIntoView({behavior:'smooth',block:'nearest'});});
+drawPD(Math.max(0,D.reg.findIndex(r=>r[0]==='4347')));
+
+/* Q2 dots */
+const p=D.pure24;
+$('#dsub').textContent=`点1つが1事業。2024年度に補正予算だけで予算が付いた${p.n}事業のうち${p.zero}事業（${oku(p.zeroS)}）は年度内の支払いがゼロでした。`;
+$('#dots').innerHTML=Array.from({length:p.n},(_,i)=>`<i${i<p.zero?' class="z"':''}></i>`).join('');
+
+/* Q3 butterfly */
+const AVG=[5.93,4.70]; /* mean score of projects newly started in FY2024: initial-only vs supplementary-only (from v3 data) */
+const dI=D.dist.init,dS=D.dist.supp,tI=dI.reduce((a,b)=>a+b),tS=dS.reduce((a,b)=>a+b),bm=Math.max(...dI.map(v=>v/tI),...dS.map(v=>v/tS));
+let bf=`<div class="band"></div><div class="l hd" style="grid-row:1">当初予算で新設（${tI}事業）</div><div class="sc mn" style="grid-row:1">点数</div><div class="r hd" style="grid-row:1">補正予算で新設（${tS}事業）</div><div class="l av" style="grid-row:2">平均<b>${AVG[0].toFixed(1)}</b>点</div><div class="r av s" style="grid-row:2">平均<b>${AVG[1].toFixed(1)}</b>点</div>`;
+for(let k=9;k>=0;k--){const a=dI[k]/tI,b=dS[k]/tS,gr=` style="grid-row:${12-k}"`;
+  bf+=`<div class="l"${gr} data-tip="当初で新設：${k+1}点 ${dI[k]}事業（${pct(a,1)}）"><span class="v">${pct(a)}</span><i style="width:${a/bm*78}%;background:var(--init)"></i></div><div class="sc"${gr}>${k+1}</div><div class="r"${gr} data-tip="補正で新設：${k+1}点 ${dS[k]}事業（${pct(b,1)}）"><i style="width:${b/bm*78}%;background:var(--supp)"></i><span class="v">${pct(b)}</span></div>`;}
+bf+=`<div class="zone" style="grid-row:13"><i></i>色の付いたエリアが低い点のグループ（4点以下）：当初予算で新設 ${pct(D.nw[2])}・補正予算で新設 ${pct(D.nw[3])}</div>`;
+$('#bf').innerHTML=bf;
+
+/* Q3 thin examples: what the review sheet actually registers (rs-vis public data) */
+const TH=[{"pid":"20916","name":"医療施設等経営強化緊急支援事業","min":"厚生労働省","amt":1305,"er":2.0,"why":"登録は活動指標のみで実績なく概要にも成果数値なし","ov":"・設備導入や生産性向上の取組を進める医療機関等(ベースアップ評価料算定機関)を支援し、生産性の向上及び賃上げを図る。／・患者減少等により経営状況の急変に直面している医療機関への支援を実施するとともに、現下の物価高騰を含む経済状況の変化により施設整備等が困難な病院等への支援を実施する。／・急激な分娩減…","ind":[["活動","生産性向上・職場環境整備等に取り組む医療機関等に支援を行う。","2024年度 120000",""],["活動","病床数の適正化に取り組む医療機関等に支援を行う。","2024年度 7000",""],["活動","国庫補助事業の対象となる施設整備に取り組む医療機関等に支援を行う。","2024年度 39",""],["活動","分娩に取り組む医療機関等に支援を行う。","2024年度 690",""],["活動","地域の拠点としての小児医療に取り組む医療機関等に支援を行う。","2024年度 120",""]]},{"pid":"20908","name":"介護人材確保・職場環境改善等事業","min":"厚生労働省","amt":806,"er":2.67,"why":"登録は活動・成果指標とも実績なし、出典のみ","ov":"以下の箇条書きのとおり、介護職員等の賃金改善等を行う介護サービス事業所に対して、当該賃金改善等のために必要な費用を補助するとともに、介護人材確保・職場環境改善等事業の実施に必要な経費について支援を行う。／・介護職員等処遇改善加算(※1)を取得している事業所のうち、生産性を向上し、更なる業務効率化や職…","ind":[["活動","介護職員等処遇改善加算を取得している事業所のうち、生産性を向上し、更なる業務効率化や職場環境の改善を図り、介護人材確保・定着の基…","2024年度 47",""],["成果","介護職員の離職率（訪問介護員、介護職員を合わせた2職種）の低下","2024年度 13.1％",""]]},{"pid":"20829","name":"脱炭素志向型住宅の導入支援事業(経済産業省・国土交通省連携事業)","min":"環境省","amt":500,"er":2.67,"why":"活動指標のみで実績・出典なし","ov":"家庭部門のCO2排出量削減を進め、くらし関連分野のGXの実現に向けて、2050年ストック平均でZEH基準の水準の省エネルギー性能の確保を目指す牽引役として、ZEH基準の水準を大きく上回る性能を有する省エネ住宅の早期普及を図るため、GX志向型住宅の導入に対して支援を行う。","ind":[["活動","ZEH基準の水準を大きく上回る性能を有する省エネ住宅（GX志向型住宅）の新築に対する補助","2030年度 620",""]]},{"pid":"20955","name":"ポスト5G情報通信システム基盤強化研究開発事業(量子コンピュータの産業化に向けた開発の加速事業)","min":"経済産業省","amt":495,"er":1.67,"why":"活動指標のみで実績・成果の裏付けが無い","ov":"本事業では、ポスト5G情報通信システム基盤強化研究開発事業(1)ポスト5G情報通信システムの開発(委託・補助)において、量子コンピュータの産業化に向けた各方式での量子コンピュータシステム、部素材ならびにミドルウェアの開発等に関する支援を実施する。","ind":[["活動","ポスト５Ｇ情報通信システムの開発を民間企業・研究機関・大学等に、先端半導体設計・製造技術の開発を民間企業・研究機関・大学等に委託…","2030年度 50",""]]},{"pid":"20735","name":"有人与圧ローバの開発","min":"文部科学省","amt":201,"er":1.33,"why":"活動指標のみで実績・概要の成果裏付けなし","ov":"アルテミス計画における持続的な有人月面探査活動に向けた必須システムとして、月面における居住機能と移動機能を併せ持ち、有人の月面探査範囲を飛躍的に拡大させる、世界初の月面システムである有人与圧ローバを開発する。【補助率:定額】","ind":[["活動","有人与圧ローバによるアルテミス計画への貢献を通じた日本の国際プレゼンスの発揮","",""]]},{"pid":"20495","name":"地域社会DX推進パッケージ事業","min":"総務省","amt":74,"er":1.33,"why":"登録は活動指標のみで実績なし、概要にも成果数値なし","ov":"デジタル人材／体制の確保支援、AI・自動運転等の先進的ソリューションや先進無線システムの実証、地域の通信インフラ整備の補助等の総合的な施策を実施。","ind":[["活動","デジタル人材／体制の確保支援、AI・自動運転等の先進的ソリューションや先進無線システムの実証、地域の通信インフラ整備の補助等の総…","2025年度 10、2026年度 20、2027年度 40",""]]}];
+function drawTH(i){
+  const x=TH[i],nA=x.ind.filter(r=>r[0]==='活動').length,nO=x.ind.length-nA,nR=x.ind.filter(r=>r[3]).length;
+  $('#thinD').innerHTML=`<div class="tht"><div><h4>${esc(x.name)}</h4><p class="pm">${esc(x.min)}・補正${oku(x.amt)}</p></div><div class="sco"><b>${x.er.toFixed(1)}</b><span>/ 10<br>成果を確かめる材料</span></div></div>
+<p class="thq"><span>AIの指摘</span>${esc(x.why)}</p>
+<h5>事業の概要</h5><p class="tho">${esc(x.ov)}</p>
+<h5>登録されている指標（${x.ind.length}件）</h5>
+<table class="tht2"><tr><th>種類</th><th>指標</th><th>目標</th><th>実績</th></tr>${x.ind.map(r=>`<tr><td><span class="kd${r[0]==='成果'?' o':''}">${r[0]}</span></td><td>${esc(r[1])}</td><td>${r[2]?esc(r[2]):'<em>なし</em>'}</td><td>${r[3]?esc(r[3]):'<em>なし</em>'}</td></tr>`).join('')}</table>
+<p class="ths">活動の指標（何をするか）が<b>${nA}</b>件、成果の指標（何が良くなるか）が<b>${nO}</b>件。実績が入っているのは<b>${nR}</b>件。</p>
+<a class="go" href="${url(x.pid)}" target="_blank" rel="noopener">政府予算ビューで見る${ico}</a>`;
+  document.querySelectorAll('#thinL button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+}
+$('#thinL').innerHTML=TH.map((x,i)=>`<button type="button" data-i="${i}"><b>${esc(x.name)}</b><span>${esc(x.min)}・補正${oku(x.amt)}</span><i>${x.er.toFixed(1)}</i></button>`).join('');
+$('#thinL').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;drawTH(+b.dataset.i);if(matchMedia('(max-width:820px)').matches)$('#thinD').scrollIntoView({behavior:'smooth',block:'start'})});
+drawTH(0);
+
+/* fairness */
+const sp=D.reg24/D.tot24.S;
+$('#sp').textContent=pct(sp,1);$('#s24').textContent=oku(D.reg24);$('#sbar').style.width=pct(sp,1);
+$('#scap').textContent=`2024年度の補正予算 ${oku(D.tot24.S)}（行政事業レビュー対象分）のうち ${oku(D.reg24)}`;
+$('#fa').textContent=pct(D.contracts[0],1);$('#fb').textContent=pct(D.contracts[1],1);
+
+/* explorer: [pid,name,min,I,S,T,E,N,start,nS,noInit] */
+let exN=8;$('#exLead').textContent=`2024年度に補正予算が付いた${D.tot24.nS.toLocaleString()}事業のうち${D.pj.length<D.tot24.nS?'補正額が大きい'+D.pj.length+'事業を収録。':'全事業を収録。'}事業名を押すと政府予算ビューの詳細ページが開きます。`;
+$('#exM').innerHTML='<option value="">すべての省庁</option>'+[...new Set(D.pj.map(x=>x[2]))].sort().map(m=>`<option>${esc(m)}</option>`).join('');
+function drawEx(){
+  const q=$('#exQ').value.trim(),m=$('#exM').value,s=$('#exS').value;
+  let r=D.pj.filter(x=>(!q||x[1].includes(q))&&(!m||x[2]===m)&&(!$('#exO').checked||x[3]<=0)&&(!$('#exZ').checked||x[6]<=0)&&(!$('#exN').checked||x[10]));
+  if(s==='e')r=[...r].sort((a,b)=>a[6]/a[5]-b[6]/b[5]||b[4]-a[4]);else if(s==='n')r=[...r].sort((a,b)=>b[9]-a[9]||b[4]-a[4]);
+  $('#exCnt').textContent=`${r.length.toLocaleString()}事業・補正額 計${oku(r.reduce((a,x)=>a+x[4],0))}`;
+  $('#exT').innerHTML='<tr><th>事業</th><th class="r">補正</th><th class="r">当初</th><th class="r">年度内執行率</th><th class="r">補正の年数<br>(21〜25)</th></tr>'+r.slice(0,exN).map(x=>`<tr><td><a href="${url(x[0])}" target="_blank" rel="noopener">${esc(x[1])}${ico}</a> ${x[10]?'<span class="pill">当初に載ったことなし</span>':''}<div class="mn">${esc(x[2])}${x[8]?'・'+x[8]+'年度開始':''}</div></td><td class="r" data-l="補正">${oku(x[4])}</td><td class="r" data-l="当初">${x[3]>0?oku(x[3]):'–'}</td><td class="r" data-l="年度内執行率">${pct(x[6]/x[5])}</td><td class="r" data-l="補正の年数">${x[9]}年</td></tr>`).join('')||'<tr><td>条件に合う事業がありません。条件をゆるめてください。</td></tr>';
+  $('#exMore').style.display=exN>=r.length?'none':'';
+}
+['exQ','exM','exS','exO','exZ','exN'].forEach(id=>$('#'+id).addEventListener('input',()=>{exN=8;drawEx()}));
+$('#exMore').onclick=()=>{exN+=30;drawEx()};drawEx();
+</script>
+</body>
+</html>

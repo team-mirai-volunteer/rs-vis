@@ -33,6 +33,18 @@ const CSP_HEADER = [
   "frame-ancestors 'self'",
 ].join('; ');
 
+/**
+ * 分析の作例（public/reports/ の静的 HTML）用の CSP。Google Fonts（Noto Sans JP・Poppins）だけ足す。
+ * 作例は Claude アーティファクトで作った単体の HTML をそのまま置いているため、フォントの読み込み元が外部になる。
+ * それ以外の制限（connect-src など）はサイト共通と同じ。
+ */
+const REPORT_CSP_HEADER = CSP_HEADER
+  .replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com")
+  .replace("font-src 'self'", "font-src 'self' https://fonts.gstatic.com");
+
+/** 静的 HTML で公開する分析の作例。URL（拡張子なし）→ public/ 以下のファイル */
+const STATIC_REPORTS = ['supplementary-budget'];
+
 const nextConfig: NextConfig = {
   // Keep parallel local checks from sharing a running server's build artifacts.
   distDir: process.env.NEXT_DIST_DIR ?? '.next',
@@ -48,7 +60,18 @@ const nextConfig: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
         ],
       },
+      // 同じキーは後に書いたものが勝つので、共通の CSP を作例のページだけ上書きする
+      {
+        source: '/reports/:path*',
+        headers: [{ key: 'Content-Security-Policy', value: REPORT_CSP_HEADER }],
+      },
     ];
+  },
+  async rewrites() {
+    return STATIC_REPORTS.map(slug => ({
+      source: `/reports/${slug}`,
+      destination: `/reports/${slug}/index.html`,
+    }));
   },
   // データ JSON の関数同梱はトレーサーの推測に任せず明示制御する。
   // 生 .json（展開後 96MB級）が同梱されると Vercel の関数上限 250MB を超えるため
