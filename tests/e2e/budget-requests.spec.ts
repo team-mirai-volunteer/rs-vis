@@ -52,7 +52,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('combobox', { name: '府省・機関等', exact: true })).toHaveValue('別省');
     await expect(page.getByText('条件に一致する行はありません。')).toBeVisible();
     await page.getByRole('button', { name: /^資料と取得状況/ }).click();
-    await page.getByLabel('取得状況', { exact: true }).selectOption('fetch_failed');
+    await page.getByRole('combobox', { name: '取得状況', exact: true }).selectOption('fetch_failed');
     const documentCard = page.getByTestId('request-document');
     await expect(documentCard).toHaveCount(1);
     await expect(documentCard).toContainText('テスト用取得失敗');
