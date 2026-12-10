@@ -331,7 +331,8 @@ export function restrictAwards(view: UnifiedViewGraph): UnifiedViewGraph {
     void _;
     return { ...rest, value, ...(allExact ? {} : { inferred: 'procurement' as const }) };
   });
-  // 支出先 → 落札 が支出先への流入を超えないように抑える
+  // 支出先 → 落札 が支出先への流入を超えないように抑える。
+  // 事業 → 落札（前年度の契約からの推定）は事業の値で抑える。事業の値は絞り込みで流入が減っても予算額のままなので、流入では抑えない
   const inflow = new Map<string, number>();
   const awardOut = new Map<string, number>();
   const isAward = (id: string) => newById.get(id)?.details.column === 'award';
@@ -342,7 +343,8 @@ export function restrictAwards(view: UnifiedViewGraph): UnifiedViewGraph {
   links = links.map(l => {
     if (!isAward(l.target)) return l;
     const out = awardOut.get(l.source) ?? 0;
-    const cap = inflow.get(l.source) ?? 0;
+    const src = newById.get(l.source);
+    const cap = src?.details.column === 'program' ? src.value : inflow.get(l.source) ?? 0;
     return out > cap ? { ...l, value: out > 0 ? (l.value * cap) / out : 0 } : l;
   });
   return recomputeValues({ nodes, links });

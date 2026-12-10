@@ -739,20 +739,21 @@ function addPriorYearAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: s
   }
   const outBy = new Map<string, number>();
   for (const f of flows) outBy.set(f.source, (outBy.get(f.source) ?? 0) + f.value);
-  let scaled = 0, total = 0;
+  let scaled = 0, total = 0, added = 0, zero = 0;
   for (const f of flows) {
     const cap = nodes.get(f.source)!.value;
     const out = outBy.get(f.source)!;
     const v = out > cap ? Math.floor((f.value * cap) / out) : f.value;
     if (out > cap) scaled++;
-    if (v <= 0) continue;
+    if (v <= 0) { zero++; continue; }
+    added++;
     f.node.value = v;
     f.node.award.contracts[0]!.amount = v;
     nodes.set(f.node.id, f.node);
     addEdge(f.source, f.node.id, v, { inferred: 'procurement' });
     total += v;
   }
-  console.log(`  落札（前年度の契約から推定）${flows.length.toLocaleString()} 件 / ${(total / 1e8).toFixed(0)} 億円（事業が見つからない ${missing.toLocaleString()} 件、事業の値で抑えた帯 ${scaled.toLocaleString()} 本）`);
+  console.log(`  落札（前年度の契約から推定）${added.toLocaleString()} 件 / ${(total / 1e8).toFixed(0)} 億円（事業が見つからない ${missing.toLocaleString()} 件、事業の値が 0 円 ${zero.toLocaleString()} 件、事業の値で抑えた帯 ${scaled.toLocaleString()} 本）`);
 }
 
 main();

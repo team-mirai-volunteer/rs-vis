@@ -552,7 +552,7 @@ export function UnifiedSankeyChart({
     if (column === 'recipient') return { label: `${base}_${budgetYear}`, measure: '支出額' };
     if (column === 'award') return isExecutionYear
       ? { label: `${base}`, measure: '支出額のうち落札と照合できた分' }
-      : { label: `${base}_${budgetYear}`, measure: '前年度の契約から推定・税込の落札価格' };
+      : { label: `${base}_${budgetYear}`, measure: '前年度の契約から推定・税込の落札価格（事業の予算まで）' };
     return { label: `${base}_${budgetYear}`, measure: basisMeasureLabel ?? '当初予算' };
   };
 
@@ -1268,7 +1268,7 @@ function UnifiedLinkTooltip({ link, x, y, contractSheetYear }: { link: MOFLayout
       {accountTypes.length > 0 && <div className="text-xs text-mirai-text-subtle">会計区分：{accountTypes.map(type => ACCOUNT_TYPE_LABELS[type]).join(' → ')}</div>}
       <div className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(link.value)}</div>
       {link.target.details?.award?.basis === 'prior-year'
-        ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：この年度の支払いの記載はまだ公開されていません。前年度に同じ法人・同じ府省へ件名の似た契約を出した事業につないでいます。帯の額は税込の落札価格で、支払額ではありません。</div>
+        ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：この年度の支払いの記載はまだ公開されていません。前年度に同じ法人・同じ府省へ件名の似た契約を出した事業につないでいます。帯の額は税込の落札価格（事業の予算を超える分は抑えています）で、支払額ではありません。</div>
         : link.inferred === 'procurement'
         ? <div className="mt-1 text-xs text-stance-neutral">推定の対応を含む：法人番号・府省が同じで件名が似ており、RS の支出額が落札価格（税込）より小さい契約を含みます（複数年契約の当年度払い・分割払いなど）。その分は金額では同じ契約と確かめられていません。</div>
         : link.inferred

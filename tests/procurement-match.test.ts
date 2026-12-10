@@ -241,3 +241,26 @@ test('事業 → 落札（前年度の契約から推定）を選んだとき、
   assert.deepEqual(ancestors.get('program')?.map(n => n.value), [300]);
   assert.deepEqual(ancestors.get('ministry')?.map(n => n.value), [300]);
 });
+
+test('事業 → 落札（前年度の契約から推定）は、絞り込みで事業への流入が減っても事業の値までは残す', () => {
+  // 事業の値（予算額 500）は流入が 100 に減っても変わらない。落札 300 は流入ではなく事業の値で抑える
+  const view: UnifiedViewGraph = {
+    nodes: [
+      node('min-a', 'ministry', 100),
+      node('project-budget-7', 'program', 500, { projectId: 7, kind: 'rs' }),
+      node('aw-a', 'award', 300, { award: { ...awardInfo([{ ...c(7, 300, 'estimated'), rule: 'prior-year', priorAmount: 10 }]), basis: 'prior-year' } }),
+    ],
+    links: [{ source: 'min-a', target: 'project-budget-7', value: 100 }, { source: 'project-budget-7', target: 'aw-a', value: 300, inferred: 'procurement' }],
+  };
+  const out = restrictAwards(view);
+  assert.equal(out.links.find(l => l.target === 'aw-a')?.value, 300);
+  // 上流の辺が無い事業でも消えない
+  const standalone = restrictAwards({ nodes: view.nodes.filter(n => n.id !== 'min-a'), links: view.links.filter(l => l.source !== 'min-a') });
+  assert.equal(standalone.links.find(l => l.target === 'aw-a')?.value, 300);
+});
+
+test('前年度の契約から事業へつないだ落札: 似ている度合いが閾値未満なら null、同点なら金額の近い契約', () => {
+  assert.deepEqual(matchPriorYear([award('a', 2026, 1_000_000, '庁舎清掃業務')], [contract(1_000_000, '庁舎警備業務の請負')]), [null]);
+  const prior = [contract(10_000, '令和７年度庁舎清掃業務'), contract(1_100_000, '令和６年度庁舎清掃業務')];
+  assert.deepEqual(matchPriorYear([award('a', 2026, 1_000_000, '令和８年度庁舎清掃業務')], prior), [1]);
+});
