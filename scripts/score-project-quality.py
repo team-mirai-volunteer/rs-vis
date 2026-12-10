@@ -181,13 +181,16 @@ def is_opaque_name(name: str) -> int:
     return 0
 print(f'  辞書: {len(dict_map):,}件')
 
-# ── 2. 予算サマリ（予算年度=BUDGET_YEAR, 会計区分=空の合計行） ──
+# ── 2. 予算サマリ（予算年度=BUDGET_YEAR の合計行） ──
+# 合計列は事業×予算年度ごとに1行だけ入っている（2025年版までは会計区分が空の合計行、2026年版は
+# scripts/extract-rs-csv.py が会計ごとの重複を空にした1行目）。列名の括弧の全角・半角は NFKC で揃える。
 print('予算サマリ ロード中...')
 exec_by_pid = {}    # pid -> exec_amount
 budget_by_pid = {}  # pid -> budget_amount (歳出予算現額合計)
-with open(BUDGET_CSV, encoding='utf-8') as f:
-    for r in csv.DictReader(f):
-        if r['予算年度'] == str(BUDGET_YEAR) and r['会計区分'].strip() == '':
+with open(BUDGET_CSV, encoding='utf-8', newline='') as f:
+    for raw in csv.DictReader(f):
+        r = {normalize(k).strip(): v for k, v in raw.items()}
+        if r['予算年度'] == str(BUDGET_YEAR) and r['計(歳出予算現額合計)'].strip() != '':
             pid = r['予算事業ID']
             exec_by_pid[pid] = to_int(r['執行額(合計)'])
             budget_by_pid[pid] = to_int(r['計(歳出予算現額合計)'])
@@ -197,7 +200,7 @@ print(f'  予算年度{BUDGET_YEAR}合計行: {len(exec_by_pid):,}事業')
 print('ブロック接続グラフ ロード中...')
 # pid -> list of (src_block, dst_block, from_org:bool)
 block_links_by_pid = collections.defaultdict(list)
-with open(BLOCK_CSV, encoding='utf-8') as f:
+with open(BLOCK_CSV, encoding='utf-8', newline='') as f:
     for r in csv.DictReader(f):
         pid = r['予算事業ID'].strip()
         src_block = r['支出元の支出先ブロック'].strip()
@@ -289,7 +292,7 @@ for pid, links in block_links_by_pid.items():
 # ※ルートとして補完はしない（リンクが辿れないため根拠がない）
 print('5-1の孤立ブロックを検出中...')
 orphan_blocks_by_pid = collections.defaultdict(set)  # pid -> set of orphan block_nos
-with open(SPEND_CSV, encoding='utf-8') as f:
+with open(SPEND_CSV, encoding='utf-8', newline='') as f:
     for r in csv.DictReader(f):
         pid = r['予算事業ID'].strip()
         block_no = r['支出先ブロック番号'].strip()
@@ -352,7 +355,7 @@ class ProjectStats:
 
 projects = {}  # pid -> ProjectStats
 
-with open(SPEND_CSV, encoding='utf-8') as f:
+with open(SPEND_CSV, encoding='utf-8', newline='') as f:
     for r in csv.DictReader(f):
         pid = r['予算事業ID']
         recipient_name = r['支出先名'].strip()
@@ -678,6 +681,7 @@ for pid in sorted_pids:
         '総合スコア': fmt_score(sc['total_score']),
     })
 
+OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
 with open(OUT_CSV, 'w', encoding='utf-8', newline='') as f:
     writer = csv.DictWriter(f, fieldnames=fieldnames)
     writer.writeheader()

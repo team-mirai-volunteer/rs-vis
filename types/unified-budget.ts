@@ -18,8 +18,8 @@
 
 import type { BudgetBreakdownItem, BudgetSummary } from './sankey-svg';
 import type { MOFBudgetType } from './mof-jikou';
+import type { ProcurementMatchRule, ProcurementMatchTier } from '@/app/lib/procurement-match';
 import type { MofRsAmountKind } from './mof-rs-kou-moku-linkage';
-import type { RsApiCoverage } from './rs-api';
 
 /** 列。左から右へ。ページ側は列単位で表示/非表示（畳み込み）できる */
 export type UnifiedColumn =
@@ -31,7 +31,8 @@ export type UnifiedColumn =
   | 'koumoku'
   | 'program'
   | 'program-spending'
-  | 'recipient';
+  | 'recipient'
+  | 'award';
 
 export const UNIFIED_COLUMNS: readonly UnifiedColumn[] = [
   'revenue',
@@ -43,6 +44,7 @@ export const UNIFIED_COLUMNS: readonly UnifiedColumn[] = [
   'program',
   'program-spending',
   'recipient',
+  'award',
 ] as const;
 
 export const UNIFIED_COLUMN_LABELS: Record<UnifiedColumn, string> = {
@@ -55,6 +57,7 @@ export const UNIFIED_COLUMN_LABELS: Record<UnifiedColumn, string> = {
   program: '事業',
   'program-spending': '事業(支出)',
   recipient: '支出先',
+  award: '落札',
 };
 
 /**
@@ -94,8 +97,6 @@ export const UNIFIED_PROGRAM_KIND_LABELS: Record<UnifiedProgramKind, string> = {
 };
 
 export interface UnifiedNode {
-  /** Provisional spending project with no matching budget-side record; value=0 is layout-only. */
-  budgetUnmatched?: boolean;
   id: string;
   col: UnifiedColumn;
   name: string;
@@ -157,6 +158,29 @@ export interface UnifiedNode {
   collapsedByDefault?: boolean;
   /** 上流を持たない擬似ノード（列畳み込み時にそのまま残す） */
   standalone?: boolean;
+  /** 落札列のノード: 調達ポータルの落札 1 件（procurement-links-{シート年度}.json） */
+  award?: UnifiedAward;
+}
+
+/** 落札列のノードが持つ落札の情報と、照合した RS の契約 */
+export interface UnifiedAward {
+  caseNo: string;
+  /** 落札決定日（YYYY-MM-DD） */
+  date: string;
+  /** 落札価格（円。税抜） */
+  yen: number;
+  ministry: string;
+  method: string;
+  vendor: string;
+  corporateNumber: string;
+  /** 照合した RS の契約がすべて一致なら exact、すべて推定なら estimated、混ざっていれば mixed */
+  tier: 'exact' | 'estimated' | 'mixed';
+  /**
+   * prior-year: 支払いの実績（RS の執行）がまだ無い年度の落札を、前年度の RS の契約から事業へ仮につないだもの。
+   * 帯の額は税込の落札価格で、contracts は手がかりにした前年度の契約（priorAmount がその金額）
+   */
+  basis?: 'prior-year';
+  contracts: { projectId: number; recipientName: string; overview: string; amount: number; priorAmount?: number; tier: ProcurementMatchTier; rule: ProcurementMatchRule }[];
 }
 
 export interface UnifiedEdge {
@@ -169,8 +193,11 @@ export interface UnifiedEdge {
   rawValue?: number;
   /** 推定値（決算の按分など） */
   estimated?: boolean;
-  /** RS 2-2 の項・目が空欄の行を、補足情報・金額と名前・確認済みの対応表で結びつけた補完リンクを含む（推定の対応） */
-  inferred?: 'note' | 'amount+name' | 'reviewed';
+  /**
+   * 推定の対応。note / amount+name / reviewed: RS 2-2 の項・目が空欄の行を、補足情報・金額と名前・確認済みの対応表で結びつけた。
+   * procurement: 支出先→落札で、件名が似ていて RS の金額が落札価格より小さい（金額では確かめられない）
+   */
+  inferred?: 'note' | 'amount+name' | 'reviewed' | 'procurement';
 }
 
 /**
@@ -181,9 +208,9 @@ export interface UnifiedEdge {
  * - settlement: MOF 決算の支出済歳出額 / RS事業は執行額
  * 目の識別子が予算種別間で完全には一致しない（補正は「…外N目」に束ねられる）ため、基準をまたいだ合成はしない
  */
-export type UnifiedBasis = 'initial' | 'supplementary' | 'settlement' | 'ministry' | 'execution';
+export type UnifiedBasis = 'initial' | 'supplementary' | 'settlement' | 'ministry';
 
-export const UNIFIED_BASES: readonly UnifiedBasis[] = ['initial', 'supplementary', 'settlement', 'ministry', 'execution'];
+export const UNIFIED_BASES: readonly UnifiedBasis[] = ['initial', 'supplementary', 'settlement', 'ministry'];
 
 /**
  * 「府省庁」は予算の基準ではなく紐づけの基準: MOF 予算書（会計〜目）を使わず、旧 /sankey-svg と同じ
@@ -200,7 +227,6 @@ export const UNIFIED_BASIS_LABELS: Record<UnifiedBasis, string> = {
   supplementary: '補正予算',
   settlement: '決算',
   ministry: '府省庁',
-  execution: '執行実績（暫定）',
 };
 
 /** 列見出しに添える MOF 側の測定量 */
@@ -209,7 +235,6 @@ export const UNIFIED_BASIS_MOF_MEASURE: Record<UnifiedBasis, string> = {
   supplementary: '補正後（改予算額）',
   settlement: '支出済額',
   ministry: '歳出予算現額',
-  execution: '執行額',
 };
 
 /** 列見出しに添える RS事業側の測定量（執行年度） */
@@ -218,7 +243,6 @@ export const UNIFIED_BASIS_RS_MEASURE: Record<UnifiedBasis, string> = {
   supplementary: '当初＋補正',
   settlement: '執行額',
   ministry: '歳出予算現額',
-  execution: '執行額',
 };
 
 /** 基準 → MOF 予算種別 */
@@ -227,7 +251,6 @@ export const UNIFIED_BASIS_MOF_BUDGET_TYPE: Record<UnifiedBasis, MOFBudgetType> 
   supplementary: '補正予算（第1号）',
   settlement: '決算',
   ministry: '当初予算',
-  execution: '決算', // RS-only execution graphs have no MOF nodes; never generate MOF links for this basis.
 };
 
 /** 年度ごとに生成済みの基準。決算は年度終了後、補正は補正予算成立後に増える */
@@ -240,8 +263,8 @@ export const UNIFIED_BASES_BY_YEAR: Record<number, readonly UnifiedBasis[]> = {
 
 export const unifiedGraphFileName = (budgetYear: number, basis: UnifiedBasis) => `unified-budget-${budgetYear}-${unifiedFileBasis(basis)}-graph.json`;
 
-/** 府省庁基準で使う列（予算総計 → RS府省庁 → 事業 → 事業(支出) → 支出先。総計は会計列に置く） */
-export const UNIFIED_RS_MINISTRY_COLUMNS: readonly UnifiedColumn[] = ['account', 'ministry', 'program', 'program-spending', 'recipient'];
+/** 府省庁基準で使う列（予算総計 → RS府省庁 → 事業 → 事業(支出) → 支出先 → 落札。総計は会計列に置く） */
+export const UNIFIED_RS_MINISTRY_COLUMNS: readonly UnifiedColumn[] = ['account', 'ministry', 'program', 'program-spending', 'recipient', 'award'];
 /** 府省庁基準の列見出し（会計列は予算総計、所管列は府省庁） */
 export const UNIFIED_RS_MINISTRY_COLUMN_LABELS: Partial<Record<UnifiedColumn, string>> = { account: '予算総計', ministry: '府省庁' };
 /** 府省庁基準の事業の値（旧 /sankey-svg と同じ歳出予算現額） */
@@ -254,7 +277,6 @@ export const RS_TOTAL_ID = 'total-rs';
 export const RS_TOTAL_NAME = '予算総計';
 
 export interface UnifiedGraphMetadata {
-  apiCoverage?: RsApiCoverage;
   /** 予算年度（MOF会計年度） */
   budgetYear: number;
   /** 予算の基準（当初・補正・決算）。旧ファイルには無い */

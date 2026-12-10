@@ -37,6 +37,13 @@ export const SERIES_DARK = [
 /** スロットに載らない裾を畳む先。色相を持たせない＝「その他」であることを見た目で示す */
 export const OTHER_COLOR = '#898781';
 
+/** 2025年の配色を基準に固定。年度の順位・件数・予算が変わっても同じ色を使う。 */
+const MINISTRY_SERIES_ORDER = [
+  '厚生労働省', '国土交通省', '経済産業省', '外務省',
+  '文部科学省', '防衛省', '農林水産省', 'デジタル庁',
+  '内閣府', '環境省', '総務省', 'こども家庭庁',
+] as const;
+
 /** 推奨判断は状態を表すので、系列色ではなく固定のステータス色を使う */
 const STATUS = {
   good: '#0ca30c',
@@ -123,8 +130,7 @@ export function colorKeyOf(p: ProjectMapPoint, mode: ColorMode): string {
 /**
  * 塗り分けの凡例を作る。
  *
- * 色は必ず「全件での順位」で固定する。絞り込みで件数が変わっても
- * 生き残った系列の色が塗り替わらないようにするため（色は実体に従う）。
+ * 色は系列名に固定し、年度や件数の変化で塗り替わらないようにする。
  * 引数の allPoints は常にフィルタ前の全件を渡すこと。
  */
 export function buildLegend(
@@ -170,25 +176,15 @@ export function buildLegend(
     return entries;
   }
 
-  // 府省庁は37あり全部に色は振れない。「事業数トップ10」と「予算額トップ10」の
-  // 和集合にスロットを割り当てる（こども家庭庁のような少数・巨額の省庁を落とさない）。
-  // 並び＝色の割り当ては事業数順で固定
-  const budgets = new Map<string, number>();
-  for (const p of allPoints) {
-    const k = colorKeyOf(p, mode);
-    budgets.set(k, (budgets.get(k) ?? 0) + p.budget);
-  }
+  // 色を持つ府省庁も年度間で固定し、その他との間で色が変わることを防ぐ。
+  // 凡例の表示順だけは各年度の事業数順にする。
   const byCount = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
-  const byBudget = [...budgets.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
-  const slotted = new Set([
-    ...byCount.slice(0, 10).map(([k]) => k),
-    ...byBudget.slice(0, 10).map(([k]) => k),
-  ]);
-  const ranked = byCount.filter(([k]) => slotted.has(k)).slice(0, series.length);
-  const entries: LegendEntry[] = ranked.map(([key, count], i) => ({
+  const colors = new Map<string, string>(MINISTRY_SERIES_ORDER.map((key, i) => [key, series[i]]));
+  const ranked = byCount.filter(([k]) => colors.has(k));
+  const entries: LegendEntry[] = ranked.map(([key, count]) => ({
     key,
     label: key,
-    color: series[i],
+    color: colors.get(key)!,
     count,
   }));
   const inSlots = new Set(ranked.map(([k]) => k));

@@ -1,4 +1,10 @@
-# 2025年度執行実績の暫定取り込み
+# 2025年度執行実績の暫定取り込み（退役）
+
+> **2026-12-09 に退役。** 2026年版シートの公式CSVが公開されたため、2025年度の執行・支出先は CSV から生成する
+> （`unified-budget-2025-*-graph` を `--sheet 2026` で生成）。暫定ビュー（`view=provisional`）・`/api/rs-provisional`・
+> `generate-rs-api`・`rs-api-2026-details/provenance`・`unified-budget-2025-execution-graph` は削除した。
+> `scripts/fetch-rs-api.mjs` は施策（rs-policies）・基金（KS）・セグメント（SS）の取得に引き続き使う。
+> 以下は当時の記録。
 
 2026年度RSシートの公開APIから2025年度執行額・支出先・資金の流れを取得する。画面は `/budget-sankey?year=2025&b=initial&view=provisional`。右側の表示プリセットで「統合（暫定）」を選ぶ。左側のMOF予算基準（当初・補正など）とは独立して保持する。旧URLの `b=execution` は当初予算＋統合（暫定）へ読み替える。
 

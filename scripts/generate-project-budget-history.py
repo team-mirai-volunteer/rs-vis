@@ -1,26 +1,29 @@
-"""2025年版の最新CSVに記載された過年度値から、事業の予算推移を生成する。
+"""最新版のレビューシートCSVに記載された過年度値から、事業の予算推移を生成する。
 
-node scripts/download-rs-csv.mjs 2025 2-1
-python scripts/generate-project-budget-history.py
+node scripts/download-rs-csv.mjs 2026 2-1
+python scripts/extract-rs-csv.py 2026
+python scripts/generate-project-budget-history.py --year 2026
 
-ZIPを直接読むことで、WindowsのZIPファイル名の文字化けも回避する。
+展開済みCSV（data/year_{年}/）を読む。展開時に2026年版の列名の変更と、会計ごとに重なった合計列を
+2025年版までの形に揃えている（scripts/extract-rs-csv.py）。ハッシュは取得元のZIPで取る。
 過年度版のシートは混在させない。会計内訳は合計行に加算しない。
 """
+import argparse
 import csv
 import gzip
 import hashlib
-import io
 import json
 import unicodedata
-import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-SHEET_YEAR = 2025
+DEFAULT_SHEET_YEAR = 2026
 FIELDS = {
     'initialBudget': '当初予算(合計)',
     'totalBudget': '計(歳出予算現額合計)',
     'executedAmount': '執行額(合計)',
+    # その予算年度の行にある翌年度要求額（= 予算年度+1 の要求額）。評価一覧の要求年度に使う
+    'nextYearRequest': '翌年度要求額(合計)',
 }
 
 
@@ -36,23 +39,23 @@ def amount(value):
     return int(number)
 
 
-def build_projects(rows):
+def build_projects(rows, sheet_year=2025):
     projects = {}
     seen = set()
     for raw in rows:
         row = {unicodedata.normalize('NFKC', k).strip(): v for k, v in raw.items()}
-        if row.get('事業年度') != str(SHEET_YEAR):
+        if row.get('事業年度') != str(sheet_year):
             raise ValueError('Unexpected RS sheet year')
         if not any(row.get(field, '').strip() for field in FIELDS.values()):
             continue  # 会計内訳行。合計を二重計上しない。
         pid, year = row['予算事業ID'], int(row['予算年度'])
-        if not pid.isdigit() or not SHEET_YEAR - 4 <= year <= SHEET_YEAR:
+        if not pid.isdigit() or not sheet_year - 5 <= year <= sheet_year:
             raise ValueError(f'Unexpected project/year: {pid}/{year}')
         if (pid, year) in seen:
             raise ValueError(f'Duplicate project/year: {pid}/{year}')
         seen.add((pid, year))
         point = {'fiscalYear': year, **{key: amount(row.get(field, '')) for key, field in FIELDS.items()}}
-        if year >= SHEET_YEAR:
+        if year >= sheet_year:
             point['executedAmount'] = None  # 当年度の 0 は確定実績ではない。
         projects.setdefault(pid, []).append(point)
     for points in projects.values():
@@ -61,29 +64,28 @@ def build_projects(rows):
 
 
 def main():
-    source = Path('data/download/RS_2025/2-1_RS_2025_予算・執行_サマリ.zip')
-    raw = source.read_bytes()
-    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-        names = [name for name in archive.namelist() if name.lower().endswith('.csv')]
-        if len(names) != 1:
-            raise ValueError('Expected one summary CSV')
-        content = archive.read(names[0]).decode('utf-8-sig')
-    projects = build_projects(csv.DictReader(io.StringIO(content)))
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--year', type=int, default=DEFAULT_SHEET_YEAR, help='レビューシートの年版')
+    sheet_year = parser.parse_args().year
+    name = f'2-1_RS_{sheet_year}_予算・執行_サマリ'
+    source_zip = Path(f'data/download/RS_{sheet_year}/{name}.zip')
+    source_csv = Path(f'data/year_{sheet_year}/{name}.csv')
+    with source_csv.open(encoding='utf-8', newline='') as f:
+        projects = build_projects(csv.DictReader(f), sheet_year)
     if not projects:
         raise ValueError('No project history found')
     data = {
-        'sheetYear': SHEET_YEAR,
-        'sourceUrl': 'https://rssystem.go.jp/download-csv/2025',
-        'retrievedAt': datetime.fromtimestamp(source.stat().st_mtime, timezone.utc).isoformat(),
-        'sourceSha256': hashlib.sha256(raw).hexdigest(),
+        'sheetYear': sheet_year,
+        'sourceUrl': f'https://rssystem.go.jp/download-csv/{sheet_year}',
+        'retrievedAt': datetime.fromtimestamp(source_zip.stat().st_mtime, timezone.utc).isoformat(),
+        'sourceSha256': hashlib.sha256(source_zip.read_bytes()).hexdigest(),
         'projects': projects,
     }
-    output = Path('public/data/rs2025-project-budget-history.json')
+    output = Path(f'public/data/rs{sheet_year}-project-budget-history.json')
     encoded = json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
     output.write_bytes(encoded)
     output.with_suffix('.json.gz').write_bytes(gzip.compress(encoded, mtime=0))
     print(f'Generated {len(projects)} projects / {sum(map(len, projects.values()))} fiscal-year records')
-
 
 if __name__ == '__main__':
     main()

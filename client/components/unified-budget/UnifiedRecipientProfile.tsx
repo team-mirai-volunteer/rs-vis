@@ -3,6 +3,7 @@
 /**
  * 支出先ノードを選んだときの「支出先そのものの説明」。法人番号・受注額・支出元の府省・契約方式の内訳と3年度の推移を出す。
  * データは /api/recipient-profile（支出先インデックスと RS 公開 API の契約方式）。シート年度ごとにキャッシュする。
+ * 法人番号があれば、調達ポータルの落札実績（/api/procurement/vendor）も出す。
  */
 import { corporateLinks, type RecipientProfile } from '@/app/lib/recipient-profile';
 import { externalCorporateLinks } from '@/app/lib/api/links';
@@ -11,6 +12,7 @@ import { fiscalYearLabel } from '@/app/lib/rs-fiscal-year';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { useCached } from './policy-summary-cache';
 import { RecipientContractHistory } from './RecipientContractHistory';
+import { RecipientProcurement } from './RecipientProcurement';
 
 const cache = new Map<string, RecipientProfile | null>();
 /** 名前の比較用。法人格の表記と空白を落とす */
@@ -88,6 +90,8 @@ export function UnifiedRecipientProfile({ name, sheetYear, corporateNumber, scal
         </ul>
       </div>}
       {profile.history && <RecipientContractHistory history={profile.history} label={label} meta={meta} />}
+      {/* 調達ポータルの落札実績（法人番号で引く。RS にまだ載っていない当年度の落札も出る） */}
+      {entry.corporateNumber && <RecipientProcurement corporateNumber={entry.corporateNumber} label={label} meta={meta} />}
       {profile.funds && profile.funds.length > 0 && <div>
         <div className="mb-1 font-bold text-mirai-text-secondary" style={label}>この法人が保有する基金<span className="ml-1 font-normal text-mirai-text-muted">{profile.funds.length}基金</span></div>
         <ul className="m-0 list-none space-y-0.5 p-0" style={label}>

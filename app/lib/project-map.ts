@@ -61,8 +61,7 @@ export function joinProjectMap({
     });
   }
 
-  // 色スロットは事業数の多い順に固定で割り当てる。
-  // 絞り込みで件数が変わっても色が入れ替わらないよう、順序は常に全件から決める
+  // 府省庁の選択肢は全件の事業数順に並べる。配色は project-map-view.ts で固定する。
   const counts = new Map<string, number>();
   for (const p of points) counts.set(p.ministry, (counts.get(p.ministry) ?? 0) + 1);
   const ministries = [...counts.entries()]

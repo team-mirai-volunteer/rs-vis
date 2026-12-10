@@ -1,7 +1,7 @@
 'use client';
 
 import LoadingSpinner from '@/client/components/LoadingSpinner';
-import { fiscalYear, fiscalYearLabel, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, LATEST_SHEET_YEAR, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
 import { useAiListFilter } from '@/client/lib/ai/use-ai-list-filter';
 import { matchesAiListFilter } from '@/client/lib/ai/list-filter';
 import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
@@ -14,7 +14,7 @@ import { BubbleCanvas } from '@/client/components/ProjectMap/BubbleCanvas';
 import { ProjectDetailPanel } from '@/client/components/ProjectMap/ProjectDetailPanel';
 import { RecipientDetailPanel } from '@/client/components/ProjectMap/RecipientDetailPanel';
 import { HeaderHelp } from '@/client/components/HeaderHelp';
-import { RecipientHoverCard, type RecipientHover } from '@/client/components/RecipientHoverCard';
+import { RecipientHoverLayer, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 import { MultiSelectDropdown } from '@/components/filters/MultiSelectDropdown';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { YearSelect } from '@/components/navigation/YearSelect';
@@ -34,8 +34,8 @@ import { useFloatPosition } from '@/client/hooks/useFloatPosition';
 import { useProjectSortMetrics } from '@/client/hooks/useProjectSortMetrics';
 import type { ProjectSortMetric } from '@/app/lib/project-sort-metrics';
 
-type Year = '2024' | '2025';
-const YEARS: Year[] = ['2025', '2024'];
+type Year = '2024' | '2025' | '2026';
+const YEARS: Year[] = ['2026', '2025', '2024'];
 
 /** ビュー。spending = 支出先を重畳し、支出先経由で事業同士を結ぶ（既定） / map = 事業バブルのみ */
 type View = 'map' | 'spending';
@@ -80,7 +80,7 @@ const MAX_RADIUS = 12;
 const DARK = false;
 
 export default function ProjectMapPage() {
-  const [year, setYear] = useState<Year>('2025');
+  const [year, setYear] = useState<Year>('2026');
   const [data, setData] = useState<ProjectMapResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [notGenerated, setNotGenerated] = useState(false);
@@ -142,7 +142,7 @@ export default function ProjectMapPage() {
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    setYear(sheetYearFromParams(p, 'yr') as Year);
+    setYear(sheetYearFromParams(p, 'yr', false, LATEST_SHEET_YEAR) as Year);
     // 既定は支出つながり。事業のみは v=map。旧 URL の v=sp（支出つながり）もそのまま開ける
     if (p.get('v') === 'map') setView('map');
     const sn = Number(p.get('sn'));
@@ -1335,10 +1335,11 @@ function RecipientPanel({
   onSelectPoint: (p: ProjectMapPoint) => void;
   onClose: () => void;
 }) {
-  const [hover, setHover] = useState<RecipientHover | null>(null);
+  // カードの座標はカード側が持つ（ここで state にすると、マウスが動くたびにパネルを描き直す）
+  const hoverCard = useRef<RecipientHoverHandle>(null);
   return (
     <div className="flex min-h-36 flex-col rounded-xl border border-mirai-border bg-card p-3 text-xs shadow-soft">
-      <RecipientHoverCard hover={hover} side="left" />
+      <RecipientHoverLayer ref={hoverCard} side="left" />
       <div className="flex items-start gap-1.5">
         <span className="mt-0.5"><DiamondSwatch color={spendingColor(recipient.amount)} /></span>
         <h2 className="flex-1 font-bold leading-snug">{recipient.name}</h2>
@@ -1361,12 +1362,12 @@ function RecipientPanel({
           return (
             <li key={pid}
               // 事業の行にカーソル：この事業がこの支出先に払った契約の概要と契約方式
-              onMouseEnter={e => setHover({ x: e.clientX, y: e.clientY, name: recipient.name, title: p.name, subtitle: `→ ${recipient.name}`, amount: recipient.amounts[k], year, pids: [pid] })}
-              onMouseMove={e => setHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))}
-              onMouseLeave={() => setHover(null)}>
+              onMouseEnter={e => hoverCard.current?.show({ x: e.clientX, y: e.clientY, name: recipient.name, title: p.name, subtitle: `→ ${recipient.name}`, amount: recipient.amounts[k], year, pids: [pid] })}
+              onMouseMove={e => hoverCard.current?.move(e.clientX, e.clientY)}
+              onMouseLeave={() => hoverCard.current?.hide()}>
               <button
                 type="button"
-                onClick={() => { setHover(null); onSelectPoint(p); }}
+                onClick={() => { hoverCard.current?.hide(); onSelectPoint(p); }}
                 className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-mirai-surface"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(p) }} aria-hidden="true" />

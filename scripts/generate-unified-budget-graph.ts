@@ -42,7 +42,9 @@ import type {
   UnifiedGraph,
   UnifiedNode,
   UnifiedProgramKind,
+  UnifiedAward,
 } from '@/types/unified-budget';
+import type { ProcurementLinksFile } from '@/types/procurement-links';
 import {
   UNIFIED_BASES,
   UNIFIED_BASIS_LABELS,
@@ -77,8 +79,8 @@ if (!BUDGET_YEAR) {
 }
 const SHEET_YEAR: number = argNum('--sheet') ?? BUDGET_YEAR + 1;
 const BASIS_KEY = (argStr('--basis') ?? 'initial') as UnifiedBasis;
-if (!UNIFIED_BASES.includes(BASIS_KEY) || BASIS_KEY === 'execution') {
-  console.error(`❌ --basis は ${UNIFIED_BASES.filter(b => b !== 'execution').join(' | ')} のいずれか（指定: ${BASIS_KEY}）。暫定執行実績は generate-rs-api.ts で生成してください`);
+if (!UNIFIED_BASES.includes(BASIS_KEY) || BASIS_KEY === 'ministry') {
+  console.error(`❌ --basis は ${UNIFIED_BASES.filter(b => b !== 'ministry').join(' | ')} のいずれか（指定: ${BASIS_KEY}）`);
   process.exit(1);
 }
 /** MOF 目の予算種別（会計〜目の流量の出典） */
@@ -554,8 +556,10 @@ function main() {
       copied++;
     }
     console.log(`  事業(支出) ${spendingNodes.toLocaleString()} / 支出先 ${recipientNodes.toLocaleString()} / エッジ ${copied.toLocaleString()} を引き継ぎ`);
+    addAwards(nodes, addEdge);
   } else {
     console.log('  執行年度ではないため無し');
+    if (BUDGET_YEAR === SHEET_YEAR) addPriorYearAwards(nodes, addEdge);
   }
 
   const revenue = BASIS_KEY === 'ministry' ? null : readUnifiedRevenue(BUDGET_YEAR as number, BASIS_KEY);
@@ -627,6 +631,129 @@ function main() {
   console.log(`  ノード ${nodeList.length.toLocaleString()} / エッジ ${edgeList.length.toLocaleString()}`);
   console.log(`  総計（重複込み） ${(gross / 1e12).toFixed(2)} 兆円 / 繰入 ${(byKind.transfer / 1e12).toFixed(2)} / 純計 ${((gross - byKind.transfer) / 1e12).toFixed(2)} 兆円${overview?.totals?.net ? `（mof-budget-overview 純計 ${(overview.totals.net / 1e12).toFixed(2)}）` : ''}`);
   console.log(`  RS事業ノード合計 ${(rsProgram / 1e12).toFixed(2)} 兆円（目から ${(byKind.rs / 1e12).toFixed(2)} + outside ${(outsideTotal / 1e12).toFixed(2)}）`);
+}
+
+/**
+ * 落札列: 支出先 → 調達ポータルの落札（procurement-links-{シート年度}.json）。
+ * 照合した RS の契約の金額を、支出先ノード（支出先名で引く）から落札ノードへ流す。
+ * 件名が似ているだけの推定は inferred: 'procurement' を付け、一致と分けて描く。
+ * 落札ノードの値は流入の合計（RS の支払額）で、落札価格ではない（落札価格は award.yen）。
+ */
+function addAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: string, target: string, value: number, extra?: Partial<UnifiedEdge>) => void) {
+  const links = readJsonMaybeGz<ProcurementLinksFile>(path.join(DATA_DIR, `procurement-links-${SHEET_YEAR}.json`));
+  if (!links) {
+    console.log(`  落札: procurement-links-${SHEET_YEAR} が無いため無し`);
+    return;
+  }
+  const recipientByName = new Map<string, UnifiedNode>();
+  // 支出先名はまずそのまま引き、無ければ NFKC でそろえて引く（古い年度の sankey-svg は全角英数字を半角にした名前で持っている。
+  // 新しい年度は全角・半角の表記ごとに別ノードなので、先に NFKC で引くと別の表記のノードに付いてしまう）
+  const nameKey = (s: string) => s.normalize('NFKC').trim();
+  const recipientByNfkc = new Map<string, UnifiedNode>();
+  for (const n of nodes.values()) {
+    if (n.col !== 'recipient') continue;
+    recipientByName.set(n.name, n);
+    const prev = recipientByNfkc.get(nameKey(n.name));
+    if (!prev || prev.value < n.value) recipientByNfkc.set(nameKey(n.name), n);
+  }
+  const awardNodes = new Map<string, UnifiedNode & { award: UnifiedAward }>();
+  // 支出先 → 落札 の帯。すべて一致の契約なら実線、推定が 1 件でも混ざれば推定（inferred: 'procurement'）
+  const flows = new Map<string, { source: string; target: string; value: number; exact: boolean; exactYen: number }>();
+  let missing = 0;
+  for (const m of links.matches) {
+    const r = recipientByName.get(m.recipientName.trim()) ?? recipientByNfkc.get(nameKey(m.recipientName));
+    if (!r || !nodes.has(`project-spending-${m.projectId}`)) { missing++; continue; }
+    for (const a of m.awards) {
+      const src = links.awards[a.id];
+      if (!src) continue;
+      const id = `aw-${a.id}`;
+      let node = awardNodes.get(id);
+      if (!node) {
+        node = {
+          id, col: 'award', name: src.name, value: 0,
+          award: { caseNo: src.caseNo, date: src.date, yen: src.yen, ministry: src.ministry, method: src.method, vendor: src.vendor, corporateNumber: src.corporateNumber, tier: 'estimated', contracts: [] },
+        };
+        awardNodes.set(id, node);
+      }
+      node.award.contracts.push({ projectId: m.projectId, recipientName: m.recipientName, overview: m.overview, amount: a.amount, tier: m.tier, rule: m.rule });
+      const tier = node.award.contracts.every(c => c.tier === 'exact') ? 'exact' : node.award.contracts.every(c => c.tier === 'estimated') ? 'estimated' : 'mixed';
+      node.award.tier = tier;
+      const key = `${r.id}→${id}`;
+      const f = flows.get(key) ?? flows.set(key, { source: r.id, target: id, value: 0, exact: true, exactYen: 0 }).get(key)!;
+      f.value += a.amount;
+      if (m.tier === 'exact') f.exactYen += a.amount; else f.exact = false;
+    }
+  }
+  // 支出先から出る額が支出先の値を超えないようにする（同じ落札を複数の事業の契約が指す場合など）
+  const outBy = new Map<string, number>();
+  for (const f of flows.values()) outBy.set(f.source, (outBy.get(f.source) ?? 0) + f.value);
+  let scaled = 0;
+  for (const f of flows.values()) {
+    const cap = nodes.get(f.source)!.value;
+    const out = outBy.get(f.source)!;
+    if (out > cap) { f.value = Math.floor((f.value * cap) / out); scaled++; }
+  }
+  for (const n of awardNodes.values()) nodes.set(n.id, n);
+  let exactYen = 0, estimatedYen = 0;
+  for (const f of flows.values()) {
+    if (f.value <= 0) continue;
+    nodes.get(f.target)!.value += f.value;
+    addEdge(f.source, f.target, f.value, f.exact ? undefined : { inferred: 'procurement' });
+    const ex = Math.min(f.value, f.exactYen);
+    exactYen += ex; estimatedYen += f.value - ex;
+  }
+  for (const n of awardNodes.values()) if (n.value <= 0) nodes.delete(n.id);
+  console.log(`  落札 ${awardNodes.size.toLocaleString()} 件 / 一致 ${(exactYen / 1e8).toFixed(0)} 億円・推定 ${(estimatedYen / 1e8).toFixed(0)} 億円（支出先が見つからない契約 ${missing.toLocaleString()} 行、支出先の値で抑えた帯 ${scaled.toLocaleString()} 本）`);
+}
+
+/**
+ * 支払いの実績がまだ無い予算年度（予算年度 = シート年度）の落札列: 事業 → 落札（すべて推定）。
+ * procurement-links-next-{シート年度}.json（前年度の契約から事業へ仮につないだもの）を読む。
+ * 帯の額は税込の落札価格で、支払額ではない。事業ごとの合計は事業の値を超えないよう抑える。
+ */
+function addPriorYearAwards(nodes: Map<string, UnifiedNode>, addEdge: (source: string, target: string, value: number, extra?: Partial<UnifiedEdge>) => void) {
+  const links = readJsonMaybeGz<ProcurementLinksFile>(path.join(DATA_DIR, `procurement-links-next-${SHEET_YEAR}.json`));
+  if (!links) {
+    console.log(`  落札: procurement-links-next-${SHEET_YEAR} が無いため無し`);
+    return;
+  }
+  const flows: { source: string; node: UnifiedNode & { award: UnifiedAward }; value: number }[] = [];
+  let missing = 0;
+  for (const m of links.matches) {
+    const program = nodes.get(programId(m.projectId));
+    const a = m.awards[0];
+    const src = a && links.awards[a.id];
+    if (!program || !src) { missing++; continue; }
+    flows.push({
+      source: program.id,
+      value: a.amount,
+      node: {
+        id: `aw-${a.id}`, col: 'award', name: src.name, value: 0,
+        award: {
+          caseNo: src.caseNo, date: src.date, yen: src.yen, ministry: src.ministry, method: src.method, vendor: src.vendor, corporateNumber: src.corporateNumber,
+          tier: 'estimated', basis: 'prior-year',
+          contracts: [{ projectId: m.projectId, recipientName: m.recipientName, overview: m.overview, amount: a.amount, priorAmount: m.priorAmount, tier: 'estimated', rule: 'prior-year' }],
+        },
+      },
+    });
+  }
+  const outBy = new Map<string, number>();
+  for (const f of flows) outBy.set(f.source, (outBy.get(f.source) ?? 0) + f.value);
+  let scaled = 0, total = 0, added = 0, zero = 0;
+  for (const f of flows) {
+    const cap = nodes.get(f.source)!.value;
+    const out = outBy.get(f.source)!;
+    const v = out > cap ? Math.floor((f.value * cap) / out) : f.value;
+    if (out > cap) scaled++;
+    if (v <= 0) { zero++; continue; }
+    added++;
+    f.node.value = v;
+    f.node.award.contracts[0]!.amount = v;
+    nodes.set(f.node.id, f.node);
+    addEdge(f.source, f.node.id, v, { inferred: 'procurement' });
+    total += v;
+  }
+  console.log(`  落札（前年度の契約から推定）${added.toLocaleString()} 件 / ${(total / 1e8).toFixed(0)} 億円（事業が見つからない ${missing.toLocaleString()} 件、事業の値が 0 円 ${zero.toLocaleString()} 件、事業の値で抑えた帯 ${scaled.toLocaleString()} 本）`);
 }
 
 main();

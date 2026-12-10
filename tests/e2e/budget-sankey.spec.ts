@@ -16,10 +16,11 @@ test('selected project survives year changes, including cached years and years w
   await page.setViewportSize({ width: 1440, height: 1000 });
   const errors = await openPage(page, 'year=2024&b=initial&cols=mi,pr,ps,re&sel=project-spending-20464');
   await expect(page.locator('[data-selected="true"]')).toContainText('芸術家等の尊厳');
-  for (const year of ['2025', '2024', '2025', '2024']) {
+  // 2025 は支出側の事業のまま。支出先の無い 2026 で予算側の事業へ移り、以後はそのまま
+  for (const [year, kind] of [['2025', 'spending'], ['2026', 'budget'], ['2025', 'budget'], ['2024', 'budget']]) {
     await page.getByLabel('年度', { exact: true }).selectOption(year);
     await expect(page).toHaveURL(new RegExp(`year=${year}`), { timeout: RENDER_TIMEOUT });
-    await expect(page).toHaveURL(/sel=project-budget-20464/);
+    await expect(page).toHaveURL(new RegExp(`sel=project-${kind}-20464`));
     const selected = page.locator('[data-selected="true"]');
     await expect(selected).toContainText('芸術家等の尊厳');
     const panel = page.getByTestId('unified-side-panel');
@@ -628,4 +629,36 @@ test.describe('budget-sankey (統合ビュー)', () => {
     await page.mouse.move(point!.x, point!.y);
     await expect(page.getByTestId('unified-link-tooltip')).toContainText('→');
   });
+});
+
+test('落札の列: 支出先の右に落札が並び、推定の帯は点線、落札を選ぶと照合した RS の契約と事業だけが出る', async ({ page, request }) => {
+  const graph = await (await request.get(`/data/${unifiedGraphFileName(2025, 'initial')}`)).json() as { nodes: Array<{ id: string; col: string; value: number; award?: { tier: string; contracts: Array<{ projectId: number }> } }> };
+  // 一致の落札のうち金額が最大のもの（表示件数の窓に必ず入る）
+  const award = graph.nodes.filter(n => n.col === 'award' && n.award?.tier === 'exact').sort((a, b) => b.value - a.value)[0]!;
+  const pids = new Set(award.award!.contracts.map(c => c.projectId));
+  const errors = await openPage(page, `year=2025&cols=mi,pr,ps,re,aw&sel=${award.id}`);
+  // 落札列はプリセットの外の追加列なので、付けていても RSのみ のまま
+  await expect(page.getByLabel('表示プリセット')).toHaveValue('rs');
+  await expect(columnHeader(page, '落札')).toBeVisible();
+  expect(await page.locator('[data-estimated="true"]').count()).toBeGreaterThan(0);
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('落札価格');
+  await expect(panel.getByTestId('unified-award-contracts').locator('li')).toHaveCount(award.award!.contracts.length);
+  // 関連の事業は照合した契約の事業だけ（支出先を通して他の事業へ按分しない）
+  await expect(panel.getByRole('tab', { name: `事業 (${pids.size})`, exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('落札の列（支払いの記載が未公開の 2026 年度）: 事業から前年度の契約をもとに推定でつなぎ、パネルにその旨と前年度の契約が出る', async ({ page, request }) => {
+  const graph = await (await request.get(`/data/${unifiedGraphFileName(2026, 'initial')}`)).json() as { nodes: Array<{ id: string; col: string; value: number; award?: { basis?: string } }> };
+  const award = graph.nodes.filter(n => n.col === 'award').sort((a, b) => b.value - a.value)[0]!;
+  expect(award.award?.basis).toBe('prior-year');
+  const errors = await openPage(page, `year=2026&cols=mi,pr,aw&sel=${award.id}`);
+  await expect(columnHeader(page, '落札_2026')).toBeVisible();
+  expect(await page.locator('[data-estimated="true"]').count()).toBeGreaterThan(0);
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('まだ公開されていない');
+  await expect(panel).toContainText('手がかりにした前年度の RS の契約');
+  await expect(panel.getByRole('tab', { name: '事業 (1)', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
 });

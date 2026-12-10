@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { API_CACHE_CONTROL, parseYear, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { API_CACHE_CONTROL, parseYear, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { priorBudgetHistory } from '@/app/lib/api/prior-budget-history';
 
 /**
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const year = parseYear(url.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
     return NextResponse.json({ year, ...priorBudgetHistory(year) }, {
       headers: { 'Cache-Control': API_CACHE_CONTROL },

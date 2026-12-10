@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
 import { loadProjectDetails } from '@/app/lib/api/project-details-loader';
 import { searchProjects, PROJECT_SEARCH_SCOPES, type ProjectSearchScope } from '@/app/lib/search/project-search';
-import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { projectLinks, sankeyProjectViewLink } from '@/app/lib/api/links';
 
 const MAX_LIMIT = 100;
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     }
     const year = parseYear(url.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
     const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(url.searchParams.get('limit') ?? '', 10) || DEFAULT_LIMIT));
     const offset = Math.max(0, parseInt(url.searchParams.get('offset') ?? '', 10) || 0);
@@ -34,12 +34,14 @@ export async function GET(req: Request) {
 
     const { items: allItems } = loadQualityScores(year);
     const projectDetails = scope === 'details' ? loadProjectDetails(year) : undefined;
-    const { totalHits, items } = searchProjects(allItems, q, { limit, offset, sortBy, scope, projectDetails });
+    // only=details: 事業名に一致した事業を除き、内容だけに一致した事業を返す（サンキー図の検索が名前の一致を自前で引くため）
+    const detailsOnly = scope === 'details' && url.searchParams.get('only') === 'details';
+    const { totalHits, items } = searchProjects(allItems, q, { limit, offset, sortBy, scope, projectDetails, detailsOnly });
 
     const nextOffset = offset + limit < totalHits ? offset + limit : null;
     const body = {
       metadata: buildMetadata(year, { query: q, scope, totalHits, limit, offset, sortBy }),
-      items: items.map(({ item: i, matchedIn }) => ({
+      items: items.map(({ item: i, matchedIn, excerpt }) => ({
         pid: i.pid,
         name: i.name,
         ministry: i.ministry,
@@ -50,6 +52,7 @@ export async function GET(req: Request) {
         hasRedelegation: i.hasRedelegation,
         redelegationDepth: i.redelegationDepth,
         matchedIn,
+        ...(excerpt !== undefined ? { excerpt } : {}),
         links: {
           ...projectLinks(i.pid, year),
           sankeyView: sankeyProjectViewLink(i.name, year),
@@ -57,7 +60,7 @@ export async function GET(req: Request) {
       })),
       links: {
         next: nextOffset != null
-          ? `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}&sort=${sortBy}&scope=${scope}`
+          ? `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}&sort=${sortBy}&scope=${scope}${detailsOnly ? '&only=details' : ''}`
           : null,
       },
     };

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveRecipient } from '@/app/lib/api/recipient-index-loader';
-import { parseYear, buildMetadata, API_CACHE_CONTROL, RECIPIENT_NOTES, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { parseYear, buildMetadata, API_CACHE_CONTROL, RECIPIENT_NOTES, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { projectLinks, externalCorporateLinks } from '@/app/lib/api/links';
 
 const MAX_LIMIT = 200;
@@ -15,7 +15,7 @@ export async function GET(
     const key = decodeURIComponent(rawKey);
     const year = parseYear(request.nextUrl.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
     const limit = Math.min(
       MAX_LIMIT,

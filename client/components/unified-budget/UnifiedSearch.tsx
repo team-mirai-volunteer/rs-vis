@@ -2,6 +2,8 @@
 
 /**
  * ノード検索とフィルタの入り口。`/mof-sankey` の SankeyChartSearch を統合ビューの型に合わせたもの。
+ * ノード名（全列・正規化した部分一致・空白区切りは AND・数字は事業IDも）に加え、
+ * contentYear があれば事業の内容（目的・概要・現状と課題）もサーバで全文検索し、別の見出しの下に抜粋つきで並べる。
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -11,9 +13,23 @@ import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useProjectContentSearch } from '@/client/hooks/useProjectContentSearch';
 
 const MAX_RESULTS = 30;
+const MAX_CONTENT_RESULTS = 30;
 const MIN_QUERY_LENGTH = 2;
+
+/** 照合用の正規化。サーバ側の normalizeQuery と同じ規則（NFKC + 小文字化 + 空白除去）で、全角/半角・大小文字の違いを吸収する */
+function normalizeText(s: string): string {
+  return s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+}
+
+/** 空白（全角含む）区切りの語。すべてを含むノードだけを残す（AND） */
+function queryTerms(query: string): string[] {
+  return query.normalize('NFKC').split(/\s+/).map(normalizeText).filter(Boolean);
+}
+
+type ResultRow = { node: UnifiedViewNode; excerpt?: string };
 
 export function UnifiedSearch({
   nodes,
@@ -25,6 +41,7 @@ export function UnifiedSearch({
   trailing,
   filterActive = false,
   onClearFilter,
+  contentYear = null,
 }: {
   nodes: UnifiedViewNode[];
   onSelect: (id: string) => void;
@@ -37,6 +54,8 @@ export function UnifiedSearch({
   /** 絞り込み条件が有効か。有効なら「絞込」を強調し、隣に解除 × を出す（独立アイコンをピルの外に置かない） */
   filterActive?: boolean;
   onClearFilter?: () => void;
+  /** 事業の内容（目的・概要・現状と課題）を検索する RS シート年度。null なら事業名・ノード名だけを検索する */
+  contentYear?: number | null;
 }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -59,14 +78,53 @@ export function UnifiedSearch({
     return () => document.removeEventListener('mousedown', onPointerDown, true);
   }, [filterOpen, onToggleFilter]);
 
-  const results = useMemo(() => {
-    const q = query.trim();
-    if (q.length < MIN_QUERY_LENGTH) return [];
+  const normalizedNames = useMemo(() => nodes.map(n => normalizeText(n.name)), [nodes]);
+  const terms = useMemo(() => queryTerms(query), [query]);
+  const searchable = terms.join('').length >= MIN_QUERY_LENGTH;
+
+  const nameResults = useMemo(() => {
+    if (!searchable) return [];
+    const joined = terms.join('');
+    // 数字だけなら事業ID（pid）としても引く
+    const pid = /^\d+$/.test(joined) ? Number(joined) : null;
+    const rank = (n: UnifiedViewNode, norm: string) =>
+      norm === joined ? 0 : pid !== null && n.details.projectId === pid ? 1 : norm.startsWith(terms[0]) ? 2 : 3;
     return nodes
-      .filter(n => !n.details.aggregated && n.name.includes(q))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, MAX_RESULTS);
-  }, [nodes, query]);
+      .map((n, i) => ({ n, norm: normalizedNames[i] }))
+      .filter(({ n, norm }) => !n.details.aggregated && (terms.every(t => norm.includes(t)) || (pid !== null && n.details.projectId === pid)))
+      .sort((a, b) => rank(a.n, a.norm) - rank(b.n, b.norm) || b.n.value - a.n.value)
+      .slice(0, MAX_RESULTS)
+      .map(({ n }) => n);
+  }, [nodes, normalizedNames, terms, searchable]);
+
+  const content = useProjectContentSearch(searchable ? query : '', contentYear);
+
+  // 内容だけに一致した事業を、図の事業ノード（無ければ事業(支出)ノード）に引き当てる。名前で既に出たものは除く
+  const contentResults = useMemo((): ResultRow[] => {
+    if (content.status !== 'ready' || content.hits.length === 0) return [];
+    const byPid = new Map<number, UnifiedViewNode>();
+    for (const n of nodes) {
+      const pid = n.details.projectId;
+      if (pid === undefined || n.details.aggregated) continue;
+      if (n.details.column === 'program' || (n.details.column === 'program-spending' && !byPid.has(pid))) byPid.set(pid, n);
+    }
+    const shown = new Set(nameResults.map(n => n.details.projectId).filter(p => p !== undefined));
+    const rows: ResultRow[] = [];
+    for (const hit of content.hits) {
+      const pid = Number(hit.pid);
+      const node = byPid.get(pid);
+      if (!node || shown.has(pid)) continue;
+      shown.add(pid);
+      rows.push({ node, excerpt: hit.excerpt });
+      if (rows.length >= MAX_CONTENT_RESULTS) break;
+    }
+    return rows;
+  }, [content, nodes, nameResults]);
+
+  const results: ResultRow[] = useMemo(() => [...nameResults.map(node => ({ node })), ...contentResults], [nameResults, contentResults]);
+  const contentPending = searchable && content.status === 'loading';
+  /** 内容だけに一致した事業の総数（図に無い事業も含む） */
+  const contentTotal = content.status === 'ready' ? content.totalHits : 0;
 
   const choose = (id: string) => {
     onSelect(id);
@@ -82,7 +140,7 @@ export function UnifiedSearch({
         <input
           type="search"
           value={query}
-          placeholder="事業や支出先を検索"
+          placeholder="事業・支出先・内容を検索"
           aria-label="事業や支出先を検索"
           onChange={e => {
             setQuery(e.target.value);
@@ -98,8 +156,9 @@ export function UnifiedSearch({
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setCursor(c => Math.max(-1, c - 1));
-            } else if (e.key === 'Enter' && cursor >= 0 && results[cursor]) {
-              choose(results[cursor].id);
+            } else if (e.key === 'Enter' && results.length > 0) {
+              // 未選択の Enter は先頭の候補を選ぶ
+              choose(results[Math.max(0, cursor)].node.id);
             } else if (e.key === 'Escape') {
               e.stopPropagation();
               setOpen(false);
@@ -137,23 +196,36 @@ export function UnifiedSearch({
           </Button>
         )}
       </div>
-      {open && results.length > 0 && (
-        <div ref={listRef} className="absolute left-0 top-9 z-40 max-h-80 w-80 overflow-y-auto sm:left-auto sm:right-0 rounded-xl border border-mirai-border bg-card p-1 shadow-soft">
-          {results.map((n, i) => (
-            <Button
-              key={n.id}
-              variant="ghost"
-              onMouseDown={e => e.preventDefault()}
-              onClick={() => choose(n.id)}
-              className={cn('flex h-auto w-full items-baseline justify-between gap-2 rounded-md px-2 py-1 text-left text-xs font-normal hover:bg-mirai-surface', i === cursor && 'bg-mirai-surface-teal')}
-            >
-              <span className="min-w-0 truncate text-mirai-text-secondary">
-                <span className="mr-1 text-[10px] text-mirai-text-muted">{UNIFIED_COLUMN_LABELS[n.details.column]}</span>
-                {n.name}
-              </span>
-              <span className="shrink-0 tabular-nums text-mirai-text-muted">{formatBudgetFromYen(n.value)}</span>
-            </Button>
+      {open && searchable && (
+        <div ref={listRef} className="absolute left-0 top-9 z-40 max-h-96 w-96 max-w-[calc(100vw-1.5rem)] overflow-y-auto sm:left-auto sm:right-0 rounded-xl border border-mirai-border bg-card p-1 shadow-soft">
+          {results.map(({ node: n, excerpt }, i) => (
+            <div key={n.id}>
+              {i === nameResults.length && (
+                <div className="px-2 pb-0.5 pt-1.5 text-[10px] font-medium text-mirai-text-muted">
+                  事業の内容に一致（{contentTotal.toLocaleString()}件{contentTotal > contentResults.length && `・予算の大きい順に${contentResults.length}件`}）
+                </div>
+              )}
+              <Button
+                variant="ghost"
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => choose(n.id)}
+                className={cn('flex h-auto w-full flex-col items-stretch gap-0.5 rounded-md px-2 py-1 text-left text-xs font-normal hover:bg-mirai-surface', i === cursor && 'bg-mirai-surface-teal')}
+              >
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="min-w-0 truncate text-mirai-text-secondary">
+                    <span className="mr-1 text-[10px] text-mirai-text-muted">{UNIFIED_COLUMN_LABELS[n.details.column]}</span>
+                    {n.name}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-mirai-text-muted">{formatBudgetFromYen(n.value)}</span>
+                </span>
+                {excerpt && <span className="line-clamp-2 whitespace-normal text-[10px] leading-snug text-mirai-text-muted">{excerpt}</span>}
+              </Button>
+            </div>
           ))}
+          {contentPending && <div className="px-2 py-1.5 text-[11px] text-mirai-text-muted">事業の内容を検索中…</div>}
+          {!contentPending && results.length === 0 && (
+            <div className="px-2 py-1.5 text-[11px] text-mirai-text-muted">一致する事業・支出先はありません</div>
+          )}
         </div>
       )}
       {filterOpen && (

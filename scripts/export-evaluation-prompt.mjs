@@ -1,6 +1,6 @@
 /**
  * AI 政策評価のシステムプロンプトを書き出す（サンキー図の「説明」から全文を読めるようにする）。
- *   node scripts/export-evaluation-prompt.mjs [2025 2024]
+ *   node scripts/export-evaluation-prompt.mjs [2026 2025 2024]
  * score-project-quality-ai.py --dump-prompt を API キー無しで実行する（LLM を呼ばない）。出力: public/policy-evaluation/prompt-{シート年度}.txt
  */
 import { spawnSync } from 'node:child_process';
@@ -19,7 +19,7 @@ function scoringModel(year) {
   return top ? top.replace(/^openrouter:/, '') : null;
 }
 
-const years = process.argv.slice(2).length ? process.argv.slice(2) : ['2025', '2024'];
+const years = process.argv.slice(2).length ? process.argv.slice(2) : ['2026', '2025', '2024'];
 const python = process.platform === 'win32' ? 'python' : 'python3';
 fs.mkdirSync('public/policy-evaluation', { recursive: true });
 for (const year of years) {

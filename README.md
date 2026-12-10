@@ -107,6 +107,13 @@ npm run compress-data                # gzip 圧縮（Git 管理用）
 
 CI（`.github/workflows/checks.yml`）は PR に対して typecheck・lint・単体テスト・E2E（本番ビルド）・依存の監査を実行します。
 
+基金シートの出資状況表は、政府・民間の出資累計を通常の基金残高・支出と分けて表示します。
+点検欄は該当・非該当・未記載を区別し、訂正を含む注記は各年版の原文を残します。
+既存の圧縮データにこれらの項目だけを補完する場合は `node --import tsx scripts/refresh-fund-disclosures.ts` を実行します。
+各年度の公開API詳細をキャッシュし、全件成功時のみ出力を更新します。失敗時は再実行で再開でき、他の予算・収支項目の取得時点は変えません。
+取得済みの詳細も取り直す場合は `--refresh` を付けます。
+通常の全件生成（`npm run generate-funds`）でも同じ変換処理を使用します。
+
 ---
 
 ## AI ナビ・MCP・スキル

@@ -4,7 +4,7 @@ import { COMMENTS_DISABLED_REASON, COMMENTS_ENABLED } from './feature-env';
 async function openQualityDetail(page: Page, year: string) {
   await page.goto(`/quality?year=${year}`);
   await page.getByPlaceholder('事業名・PID・組織名で検索...').fill('1503');
-  await page.getByRole('row').filter({ hasText: 'GIGA' }).getByRole('button', { name: '詳細', exact: true }).click();
+  await page.getByRole('row').filter({ hasText: /GIGA|ＧＩＧＡ/ }).getByRole('button', { name: '詳細', exact: true }).click();
   return page.getByRole('dialog');
 }
 
@@ -13,9 +13,9 @@ test('request-year details show unrecorded execution without requesting nonexist
   const failures: string[] = [];
   page.on('request', request => { if (request.url().includes('/api/')) requests.push(request.url()); });
   page.on('response', response => { if (response.status() >= 400 && response.url().includes('/api/')) failures.push(response.url()); });
-  const detail = await openQualityDetail(page, '2026');
-  await expect(detail.getByText('2026年度は予算要求の表示です。以下の事業概要・評価は2025年度RSシートを参照しています。2026年度の支出先・執行実績は未収録です。')).toBeVisible();
-  await expect.poll(() => requests.some(url => url.includes('/api/project-details/1503?year=2025'))).toBe(true);
+  const detail = await openQualityDetail(page, 'r2026');
+  await expect(detail.getByText('2026年度は予算要求の表示です。以下の事業概要・評価は2026年版レビューシート（2025年度実績）を参照しています。2026年度の支出先・執行実績は未収録です。')).toBeVisible();
+  await expect.poll(() => requests.some(url => url.includes('/api/project-details/1503?year=2026'))).toBe(true);
   await expect(detail.getByText(/2026年度の支出先・執行実績は未収録です。予算要求の段階/)).toBeVisible();
   await expect(detail.getByRole('button', { name: '意見を伝える', exact: true })).toHaveCount(0);
   await expect(detail).not.toContainText('python3');

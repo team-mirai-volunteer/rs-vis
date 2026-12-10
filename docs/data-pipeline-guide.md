@@ -1,8 +1,12 @@
 # Data Pipeline Guide
 
-2025年度執行実績（2026年度シート）の暫定API取得は [rs-api-provisional.md](rs-api-provisional.md) を参照。公式CSVと別の入力・生成物を使い、`/budget-sankey?year=2025&b=initial&view=provisional` の右側「統合（暫定）」に表示する。
+2026年版シート（2025年度執行実績）は公式CSVから取り込む。RS公開APIによる暫定取り込みは退役した（経緯は [rs-api-provisional.md](rs-api-provisional.md)）。2026年版CSVの列構成の変化（セル内改行・2-1の合計列の重複・5-1の行の統合）は `scripts/extract-rs-csv.py` の展開時に従来の形へ戻す。
 
 RS System CSV → 各種JSON → 各ページ表示 までのデータパイプライン詳細。
+
+支出先の名寄せ（`generate-recipient-resolution.py --year {版}`）は法人番号DB `data/houjin.db`（約1.3GB・Git 管理外）を使う。無ければ国税庁 法人番号公表サイトの全件データ（CSV形式・Unicode・全国）の zip から `python scripts/build-houjin-db.py <zip>` で作る。取得手順はスクリプト冒頭。
+
+事業詳細の見出しに出す1行要約（AI）は `npm run generate-project-oneliners`（要 `OPENROUTER_API_KEY`）。事業IDごとに最新の版の事業名・目的・現状・概要から作り、`project-oneliners.json.gz`（サーバ専用）に出す。キャッシュが効くので、新しい版を取り込んだら再実行すれば変わった事業だけ作り直す。
 
 ---
 
@@ -34,7 +38,7 @@ data/download/RS_{YEAR}/*.zip                 （.gitignore）
 data/year_{YEAR}/*.csv                        （.gitignore）
 ```
 
-2025年度は `npm run download-rs-csv-2025` で上の2段を一括実行する（1-1/1-2/2-1/2-2/5-1/5-2/5-3）。
+2025・2026年版は `npm run download-rs-csv-2025` / `npm run download-rs-csv-2026` で上の2段を一括実行する。2026年版以降の個別生成は `generate-sankey-svg-2026`・`generate-subcontracts-2026`・`score-quality-2026`・`score-quality-ai-2026`・`generate-recipient-index-2026` を使う。
 ダウンロードページはJS描画で `<a>` リンクが無いため、curl等では取得できない。
 
 CSVヘッダの括弧は取得時期により全角・半角が揺れる（同一ファイル内で混在することもある）。
@@ -258,7 +262,7 @@ N-1シートから引き継がれたN-1行だけ。予算年度N行には N+1 �
 | N（例: 2025） | 予算年度N行 | 予算額（当初・補正） | 当初・補正 | 予算のみ |
 | N+1（例: 2026） | 予算年度N行 | **翌年度要求額** | 当初予算 | 要求→査定対比（`metadata.rsAmountKind = 'request'`） |
 
-`npm run generate-mof-rs-kou-moku-linkage` は 2025シートから 2024/2025/2026 の3表をまとめて生成する。
+`npm run generate-mof-rs-kou-moku-linkage` は 予算年度2024を2025シートから、2025・2026を2026シートから生成する（各予算年度に最新のシートを使う）。2027要求の対比は `generate-budget-request-links -- --sheet 2026`。
 予算年度2023以前はシートが旧様式で項・目が半分以上空欄のため、カバレッジは構造的に低い（2023: 金額47.7%）。
 
 **出力の要点**

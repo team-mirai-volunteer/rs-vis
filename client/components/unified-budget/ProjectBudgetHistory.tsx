@@ -6,11 +6,17 @@ import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import type { ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
 import { Button } from '@/components/ui/button';
 
+/**
+ * 概算要求は「前年度の行にある翌年度要求額（RS の 翌年度要求額(合計)＝この事業の分）」をその年度に置く。
+ * 最新年度の行に要求額があれば、横軸を 1 年先（要求の年度）まで伸ばして点線で描く。
+ */
 const series = [
-  { key: 'initialBudget', label: '当初予算', color: '#2563eb', dash: '5 3' },
-  { key: 'totalBudget', label: '予算現額', color: '#9333ea', dash: undefined },
-  { key: 'executedAmount', label: '執行額', color: '#059669', dash: undefined },
+  { key: 'initialBudget', label: '当初予算', color: '#2563eb', dash: '5 3', legend: 'dashed' },
+  { key: 'totalBudget', label: '予算現額', color: '#9333ea', dash: undefined, legend: 'solid' },
+  { key: 'executedAmount', label: '執行額', color: '#059669', dash: undefined, legend: 'solid' },
+  { key: 'request', label: '概算要求', color: '#d97706', dash: '1.5 4', legend: 'dotted' },
 ] as const;
+type ChartPoint = { fiscalYear: number; initialBudget: number | null; totalBudget: number | null; executedAmount: number | null; request: number | null };
 const cache = new Map<number, ProjectBudgetHistoryResponse>();
 const format = (amount: number | null) => amount === null ? '—' : formatBudgetFromYen(amount);
 
@@ -25,7 +31,7 @@ const format = (amount: number | null) => amount === null ? '—' : formatBudget
  */
 const SIZES = {
   default: { chartH: 96, plotTop: 6, plotBottom: 76, axisLabelY: 90, plotLeft: 66, tickPx: 9, textPx: 12, legendPx: 10, strokeWidth: 1.5, dotR: 2, activeDotR: 3.5, gridRatios: [0, 0.5, 1] },
-  large: { chartH: 260, plotTop: 12, plotBottom: 228, axisLabelY: 250, plotLeft: 84, tickPx: 12, textPx: 15, legendPx: 12, strokeWidth: 2.25, dotR: 3.5, activeDotR: 5.5, gridRatios: [0, 0.25, 0.5, 0.75, 1] },
+  large: { chartH: 260, plotTop: 12, plotBottom: 228, axisLabelY: 250, plotLeft: 84, tickPx: 12, textPx: 16, legendPx: 12, strokeWidth: 2.25, dotR: 3.5, activeDotR: 5.5, gridRatios: [0, 0.25, 0.5, 0.75, 1] },
 } as const;
 const PLOT_RIGHT_PAD = 14;
 
@@ -76,12 +82,27 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default' }: { pid
 
   if (error) return <div className="py-3 text-xs" role="alert">予算の推移を取得できませんでした。<Button variant="link" className="ml-2 text-xs font-medium text-primary-accent" onClick={() => setAttempt(value => value + 1)}>再試行する</Button></div>;
   if (!data) return <p role="status" className="py-3 text-xs text-mirai-text-muted">予算の推移を読み込み中…</p>;
-  if (data.points.length === 0) return <p className="py-3 text-xs text-mirai-text-muted">2025年版レビューシートにこの事業の予算推移の記載はありません。</p>;
+  if (data.points.length === 0) return <p className="py-3 text-xs text-mirai-text-muted">{data.sheetYear}年版レビューシートにこの事業の予算推移の記載はありません。</p>;
 
   const firstYear = data.points[0].fiscalYear;
-  const lastYear = data.points[data.points.length - 1].fiscalYear;
-  const points = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => data.points.find(point => point.fiscalYear === firstYear + i)
-    ?? { fiscalYear: firstYear + i, initialBudget: null, totalBudget: null, executedAmount: null });
+  const dataLastYear = data.points[data.points.length - 1].fiscalYear;
+  const requestOf = (fiscalYear: number): number | null => {
+    const v = data.points.find(point => point.fiscalYear === fiscalYear - 1)?.nextYearRequest;
+    return v != null && v > 0 ? v : null;
+  };
+  // 最新年度の行に翌年度要求があれば、要求の年度まで横軸を伸ばす
+  const lastYear = requestOf(dataLastYear + 1) !== null ? dataLastYear + 1 : dataLastYear;
+  const points: ChartPoint[] = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => {
+    const fiscalYear = firstYear + i;
+    const row = data.points.find(point => point.fiscalYear === fiscalYear);
+    return {
+      fiscalYear,
+      initialBudget: row?.initialBudget ?? null,
+      totalBudget: row?.totalBudget ?? null,
+      executedAmount: row?.executedAmount ?? null,
+      request: requestOf(fiscalYear),
+    };
+  });
   const max = Math.max(1, ...points.flatMap(point => series.map(item => point[item.key] ?? 0)));
   const dims = SIZES[size];
   const PLOT_LEFT = dims.plotLeft;
@@ -106,9 +127,9 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default' }: { pid
     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
       <h3 className="font-bold text-mirai-text" style={{ fontSize: textPx }}>予算・執行額の推移</h3>
       <div className="flex flex-wrap gap-x-2.5 text-mirai-text-secondary" style={{ fontSize: legendPx }}>
-        {series.map(item => <span key={item.key} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block w-3 border-t-2" style={{ borderColor: item.color, borderStyle: item.dash ? 'dashed' : 'solid' }} />{item.label}</span>)}
+        {series.map(item => <span key={item.key} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block w-3 border-t-2" style={{ borderColor: item.color, borderStyle: item.legend }} />{item.label}</span>)}
       </div>
-      <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-mirai-text-muted hover:underline" style={{ fontSize: legendPx }} title={`${data.sheetYear}年版レビューシートの訂正を含む記載値。取得日：${new Date(data.retrievedAt).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' })}。予算現額は補正・繰越等を含みます。`}>出典 ↗</a>
+      <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-mirai-text-muted hover:underline" style={{ fontSize: legendPx }} title={`${data.sheetYear}年版レビューシートの訂正を含む記載値。取得日：${new Date(data.retrievedAt).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' })}。予算現額は補正・繰越等を含みます。概算要求は前年度のシートに記載された翌年度要求額（この事業の分）です。`}>出典 ↗</a>
     </div>
     <div ref={chartRef} className="relative mt-1" onMouseLeave={() => setActiveYear(null)} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setActiveYear(null); } }}>
     <svg width={width} height={chartH} viewBox={`0 0 ${width} ${chartH}`} className="block" role="group" aria-label={`${firstYear}〜${lastYear}年度の予算・執行額。グラフに触れると金額を表示します。`}>
@@ -126,7 +147,7 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default' }: { pid
           return command;
         }).join(' ');
         return <g key={item.key}>
-          <path d={path} fill="none" stroke={item.color} strokeWidth={dims.strokeWidth} strokeDasharray={item.dash} />
+          <path d={path} fill="none" stroke={item.color} strokeWidth={dims.strokeWidth} strokeDasharray={item.dash} strokeLinecap={item.key === 'request' ? 'round' : undefined} />
           {points.map((point, i) => point[item.key] !== null && <circle key={point.fiscalYear} cx={x(i)} cy={y(point[item.key]!)} r={point.fiscalYear === activeYear ? dims.activeDotR : dims.dotR} fill={item.color} />)}
         </g>;
       })}

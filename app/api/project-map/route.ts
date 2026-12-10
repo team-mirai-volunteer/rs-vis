@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { API_CACHE_CONTROL, parseYear, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { API_CACHE_CONTROL, parseYear, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { joinProjectMap, type MapQualityRow } from '@/app/lib/project-map';
 import type { ProjectMapFile, ProjectMapResponse } from '@/types/project-map';
 import type { SupportedYear } from '@/types/rs-year';
@@ -70,7 +70,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const year = parseYear(url.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
     return NextResponse.json(loadData(year), {
       headers: { 'Cache-Control': API_CACHE_CONTROL },

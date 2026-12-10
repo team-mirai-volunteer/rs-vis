@@ -30,6 +30,7 @@ export const MCP_INSTRUCTIONS = [
   'AI 評価（get_quality_scores）は公開資料に基づく独自基準の試行であり、政府の公式評価ではありません。結論ではなく参考情報として示してください。',
   `回答で数字を示すときは出典として「行政事業レビュー見える化サイト（内閣官房）ほか、${PRODUCT_ATTRIBUTION}による編集・加工」と明記してください。`,
   '進め方: search_projects / search_recipients で候補を探し、get_project_detail・get_subcontract_chain・get_quality_scores で深掘りし、条件が固まったら run_sankey_query で件数・金額を確かめます。',
+  '府省が定めた施策（政策体系）の単位で見るときは search_rs_policies → get_rs_policy。複数の施策に属する事業は各施策に全額を数えているので、施策ごとの金額は足し合わせないでください。',
 ].join('\n');
 
 /** JSON Schema に `year` を足して返す（元の定義は変更しない） */

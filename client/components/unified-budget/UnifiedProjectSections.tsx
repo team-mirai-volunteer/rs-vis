@@ -10,14 +10,13 @@
  * 取得結果はモジュール内キャッシュに持ち、ノードを行き来しても再取得しない。
  */
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import { rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { QualityScoreItem } from '@/app/api/quality-scores/route';
 import type { ProjectDetail } from '@/types/project-details';
 import { cn } from '@/lib/utils';
-import type { RsApiDetail } from '@/types/rs-api';
-import { rsApiToProjectDetail } from '@/app/lib/unified-budget/rs-api-panel-adapter';
 import { PolicyEvaluationBlock } from '@/client/components/quality/PolicyEvaluationBlock';
 import { ScoreDetailDialog } from '@/client/components/quality/ScoreDetailDialog';
 import { ProjectOverviewSection } from '@/client/components/subcontract/ProjectOverviewSection';
@@ -28,6 +27,7 @@ import { LABEL_FONT_PX_FULL_HD } from '@/app/lib/unified-budget/label-font';
 import { ProjectFunds } from './ProjectFunds';
 import { ProjectRelatedPages } from './ProjectRelatedPages';
 import { ProjectBudgetRequest } from './ProjectBudgetRequest';
+import { ProjectProcurement } from './ProjectProcurement';
 import { ProjectAgencySegments } from './ProjectAgencySegments';
 import { ProjectExternalReviewNote } from './ProjectExternalReviewNote';
 
@@ -50,7 +50,6 @@ export function UnifiedProjectSections({
   fontPx,
   flush = false,
   seamless = false,
-  provisionalDetail,
 }: {
   pid: number;
   projectName: string;
@@ -62,14 +61,8 @@ export function UnifiedProjectSections({
   flush?: boolean;
   /** 親の直前に既に区切り線があるとき（バブルチャートの詳細パネルのヘッダー直下など）。上の余白と区切り線を付けない */
   seamless?: boolean;
-  /**
-   * RS 公開 API から取った新規事業（前年度シートに無い）。渡すと事業概要をこれから作り、
-   * 政策評価は点数の代わりに未実施の旨を出す（評価・再委託構造ページを引かない）
-   */
-  provisionalDetail?: RsApiDetail;
 }) {
   const year = String(rsSheetYear);
-  const isProvisional = provisionalDetail !== undefined;
   const scaleFont = useCallback((px: number) => Math.round((px * fontPx) / 11), [fontPx]);
   // 画面が小さくラベル文字が 13px 未満のときだけ、固定寸法のセクション（事業概要プレビュー・推移グラフ）も同じ比率で縮める。
   // フル HD（13px）では 1 なので見た目は変わらない
@@ -78,13 +71,12 @@ export function UnifiedProjectSections({
   const [scoreItem, setScoreItem] = useState<QualityScoreItem | null>(null);
   const [scoreLoading, setScoreLoading] = useState(false);
 
-  const policy = usePolicySummary(isProvisional ? null : year);
-  const sheetDetail = useProjectDetail(isProvisional ? undefined : pid, rsSheetYear);
-  const detail = provisionalDetail ? rsApiToProjectDetail(provisionalDetail) : sheetDetail;
+  const policy = usePolicySummary(year);
+  const detail = useProjectDetail(pid, rsSheetYear);
 
   const openScoreDialog = useCallback(() => {
     setScoreLoading(true);
-    fetch(`/api/quality-scores/${pid}?year=${year}&full=1`)
+    fetch(`/api/quality-scores/${pid}?${qualityYearQuery(year)}&full=1`)
       .then(res => (res.ok ? res.json() : Promise.reject()))
       .then((data: { score?: QualityScoreItem }) => {
         if (data.score) setScoreItem(data.score);
@@ -93,7 +85,7 @@ export function UnifiedProjectSections({
       .finally(() => setScoreLoading(false));
   }, [pid, year]);
 
-  const subcontractHref = isProvisional ? undefined : rsViewUrl(`/subcontracts/${pid}`, year);
+  const subcontractHref = rsViewUrl(`/subcontracts/${pid}`, year);
 
   return (
     <div className={cn('-mx-4', flush ? '-mt-4' : seamless ? '' : 'mt-3 border-t border-border')}>
@@ -102,16 +94,15 @@ export function UnifiedProjectSections({
       <PolicyEvaluationBlock
         pid={pid}
         year={year}
-        error={!isProvisional && policy === null ? '政策評価を取得できませんでした' : null}
-        view={isProvisional ? null : policyViewFor(policy, pid)}
-        unavailable={isProvisional ? 'この事業はまだ政策評価を実施していません（RS公開APIから暫定取得した新規事業）。' : undefined}
+        error={policy === null ? '政策評価を取得できませんでした' : null}
+        view={policyViewFor(policy, pid)}
         labelPx={scaleFont(11)}
         metaPx={scaleFont(10)}
-        onOpenDetail={isProvisional ? undefined : openScoreDialog}
+        onOpenDetail={openScoreDialog}
         detailLoading={scoreLoading}
       />
 
-      {!isProvisional && <ProjectAgencySegments pid={pid} rsSheetYear={rsSheetYear} scaleFont={scaleFont} />}
+      <ProjectAgencySegments pid={pid} rsSheetYear={rsSheetYear} scaleFont={scaleFont} />
 
       <ProjectOverviewSection
         detail={detail}
@@ -130,14 +121,15 @@ export function UnifiedProjectSections({
       <div className="border-t border-border px-4">
         <ProjectBudgetHistory key={pid} pid={pid} scale={compact} />
       </div>
-      {/* 推移の下に、1 行ずつの補足（概算要求・外部の検査・基金）。区切り線は引かず、ひとまとまりに並べる。
+      {/* 推移の下に、1 行ずつの補足（概算要求・調達ポータルの該当案件・外部の検査・基金）。区切り線は引かず、ひとまとまりに並べる。
           概算要求は原資料の明細表の 目 ごとで、取得できていない府省では出ない。外部の検査は開くと政策評価の詳細と同じ一覧。基金の全文は基金一覧 */}
-      {!isProvisional && <div className="pb-1">
+      <div className="pb-1">
         <ProjectBudgetRequest pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
+        <ProjectProcurement pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
         <ProjectExternalReviewNote pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
         <ProjectFunds pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
         <ProjectRelatedPages pid={pid} scaleFont={scaleFont} padding="px-4 py-1" />
-      </div>}
+      </div>
 
       {scoreItem && typeof document !== 'undefined' && createPortal(<ScoreDetailDialog item={scoreItem} onClose={() => setScoreItem(null)} year={year} />, document.body)}
     </div>

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { parseYear, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { parseYear, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { loadRecipientRows } from '@/app/lib/api/quality-recipients-loader';
 import { withContractMethods, withOthersCounts } from '@/app/lib/api/contract-methods-loader';
 
@@ -12,7 +12,7 @@ export async function GET(req: Request) {
     }
     const year = parseYear(url.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
 
     const data = loadRecipientRows(year);

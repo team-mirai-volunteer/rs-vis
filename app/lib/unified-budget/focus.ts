@@ -25,9 +25,36 @@ function projectSeeds(nodes: UnifiedViewNode[], links: SankeyLink[], selectedId:
 }
 
 export function relatedNodeIds(links: SankeyLink[], selectedId: string, nodes: UnifiedViewNode[] = []): Set<string> {
+  const award = awardRelated(links, selectedId, nodes);
+  if (award) return award;
   const related = new Set<string>();
   for (const seed of projectSeeds(nodes, links, selectedId)) {
     for (const id of relatedByLinks(links, seed)) related.add(id);
+  }
+  return related;
+}
+
+/**
+ * 落札を選んだときの関連: 落札・その支出先・照合した契約の事業と、その事業の上流だけ。
+ * 支出先から上へリンクで辿ると、同じ支出先へ払う無関係な事業・府省まで関連になるため
+ * （サイドパネルの ancestorsByColumn と同じ扱い）。契約の事業が図に無ければ null（リンクで辿る）
+ */
+function awardRelated(links: SankeyLink[], selectedId: string, nodes: UnifiedViewNode[]): Set<string> | null {
+  const contracts = nodes.find(n => n.id === selectedId)?.details.award?.contracts;
+  if (!contracts?.length) return null;
+  const pids = new Set(contracts.map(c => c.projectId));
+  const seeds = nodes.filter(n => (n.details.column === 'program' || n.details.column === 'program-spending')
+    && n.details.projectId !== undefined && pids.has(n.details.projectId)).map(n => n.id);
+  if (seeds.length === 0) return null;
+  const parentsOf = new Map<string, string[]>();
+  for (const l of links) parentsOf.set(l.target, [...(parentsOf.get(l.target) ?? []), l.source]);
+  const related = new Set<string>([selectedId, ...(parentsOf.get(selectedId) ?? [])]);
+  const stack = [...seeds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (related.has(id) && !seeds.includes(id)) continue;
+    related.add(id);
+    for (const p of parentsOf.get(id) ?? []) if (!related.has(p)) stack.push(p);
   }
   return related;
 }
@@ -107,6 +134,21 @@ export function descendantsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[
   return result;
 }
 
+/**
+ * 落札ノードの、照合した契約の事業（事業(支出)、無ければ事業）ごとの金額。
+ * 契約の事業が 1 件も図に無ければ null（按分で遡る）
+ */
+function awardProjectSeeds(node: UnifiedViewNode | undefined, nodeById: Map<string, UnifiedViewNode>): Map<string, number> | null {
+  const contracts = node?.details.award?.contracts;
+  if (!contracts?.length) return null;
+  const seeds = new Map<string, number>();
+  for (const c of contracts) {
+    const id = [`project-spending-${c.projectId}`, `project-budget-${c.projectId}`].find(i => nodeById.has(i));
+    if (id) seeds.set(id, (seeds.get(id) ?? 0) + c.amount);
+  }
+  return seeds.size > 0 ? seeds : null;
+}
+
 /** 選択ノードの祖先を列ごとに、選択ノードへの寄与額（辺を按分して逆伝播）で並べる */
 export function ancestorsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[], selectedId: string): Map<UnifiedColumn, UnifiedViewNode[]> {
   const nodeById = new Map(nodes.map(n => [n.id, n]));
@@ -114,15 +156,24 @@ export function ancestorsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[],
   for (const l of links) incoming.set(l.target, [...(incoming.get(l.target) ?? []), l]);
   const weight = new Map<string, number>();
   weight.set(selectedId, nodeById.get(selectedId)?.value ?? 0);
+  // 落札は照合した契約の事業が分かるので、支出先から先は按分せずその事業から遡る
+  // （支出先ノードは多くの事業から流れ込むので、按分すると無関係な事業・府省に広がる）
+  const seeds = awardProjectSeeds(nodeById.get(selectedId), nodeById);
+  if (seeds) for (const [id, w] of seeds) weight.set(id, (weight.get(id) ?? 0) + w);
   const order = [...nodes].sort((a, b) => columnIndex(b.details.column) - columnIndex(a.details.column));
   for (const n of order) {
     const w = weight.get(n.id);
     if (!w) continue;
+    if (seeds && n.details.column === 'recipient') continue;
     const ins = incoming.get(n.id) ?? [];
     const total = ins.reduce((s, l) => s + l.value, 0);
     if (total <= 0) continue;
     const ratio = Math.min(1, w / Math.max(total, 1e-9));
-    for (const l of ins) weight.set(l.source, (weight.get(l.source) ?? 0) + l.value * ratio);
+    for (const l of ins) {
+      // 落札から直接の親が契約の事業（支払い実績の無い年度の事業 → 落札）なら、種で数え済みなので足さない
+      if (seeds && n.id === selectedId && seeds.has(l.source)) continue;
+      weight.set(l.source, (weight.get(l.source) ?? 0) + l.value * ratio);
+    }
   }
   const result = new Map<UnifiedColumn, UnifiedViewNode[]>();
   for (const [id, w] of weight) {

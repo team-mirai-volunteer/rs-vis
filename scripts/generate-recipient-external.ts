@@ -1,10 +1,10 @@
 /**
  * 支出先（法人番号）を外部情報と突き合わせる。
  *   npx tsx scripts/generate-recipient-external.ts [--refresh]
- * - 所在地・法人種別: 公式CSV（5-1）。CSV の無い 2026 シートは RS公開APIの支払先（新しいシートを優先）
+ * - 所在地・法人種別: 公式CSV（5-1。CSV の無いシートは RS公開APIの支払先）。新しいシートを優先
  * - Wikipedia・公式サイト・設立・説明: Wikidata の「法人番号」(P3225) で完全一致したものだけ
  * - Wikipedia の冒頭: 上で得た日本語版記事のリード文の最初の1〜2文（CC BY-SA。画面で出典を示す）
- * 入力の法人番号は支出先インデックス（recipient-index-2024/2025）から集める。
+ * 入力の法人番号は支出先インデックス（recipient-index-2024/2025/2026）から集める。
  * Wikidata・Wikipedia の応答は data/cache/ に保存し、再実行時は未取得分だけ問い合わせる。
  * 出力: public/data/recipient-external.json(.gz)
  */
@@ -26,12 +26,12 @@ const UA = 'rs-vis/1.0 (https://rs-vis.team-mir.ai; recipient enrichment)';
 type WikidataHit = { item: string; label?: string; desc?: string; site?: string; wiki?: string; since?: string };
 
 const corporateNumbers = new Set<string>();
-for (const year of [2024, 2025]) {
+for (const year of [2024, 2025, 2026]) {
   const index = JSON.parse(gunzipSync(fs.readFileSync(`public/data/recipient-index-${year}.json.gz`)).toString());
   for (const e of Object.values<{ corporateNumber: string }>(index.recipients)) if (/^\d{13}$/.test(e.corporateNumber)) corporateNumbers.add(e.corporateNumber);
 }
 
-// 1. 所在地・法人種別: 公式CSV（5-1）。CSV の無い年度（2026 シート）は RS公開API（scripts/rs-sheet-groups.ts）。新しいシートを優先し、空欄は古いシートで埋める
+// 1. 所在地・法人種別: 公式CSV（5-1）。CSV の無い年度は RS公開API（scripts/rs-sheet-groups.ts）。新しいシートを優先し、空欄は古いシートで埋める
 const fromApi = new Map<string, { ad?: string; k?: string }>();
 for (const sheet of SHEETS) {
   let groups;
@@ -165,7 +165,7 @@ function write() {
   }
   const file: RecipientExternalFile = {
     metadata: { generatedAt: new Date().toISOString(), corporateNumbers: corporateNumbers.size,
-      sources: ['RSシート5-1（所在地・法人種別。2026シートは RS公開API）', 'Wikidata（法人番号 P3225 の完全一致。CC0）', 'Wikipedia 日本語版のリード文の冒頭（CC BY-SA 4.0）'] },
+      sources: ['RSシート5-1（所在地・法人種別）', 'Wikidata（法人番号 P3225 の完全一致。CC0）', 'Wikipedia 日本語版のリード文の冒頭（CC BY-SA 4.0）'] },
     byCn,
   };
   const target = path.resolve('public/data/recipient-external.json');

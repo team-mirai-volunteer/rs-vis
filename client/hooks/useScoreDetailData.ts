@@ -11,6 +11,7 @@
  * ただし**失敗は残さない**。一度の通信断でセッション中ずっと「データなし」になるのを避ける。
  */
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import { useEffect, useState } from 'react';
 import type { RecipientRow } from '@/app/lib/api/quality-recipients-loader';
 import type { ProjectDetail } from '@/types/project-details';
@@ -53,7 +54,7 @@ function fetchPolicyEvaluation(pid: string, year: string): Promise<PolicyEvaluat
   const key = `${year}-${pid}`;
   const hit = policyCache.get(key);
   if (hit) return hit;
-  const req = fetch(`/api/policy-summary?year=${year}&pid=${pid}`)
+  const req = fetch(`/api/policy-summary?${qualityYearQuery(year)}&pid=${pid}`)
     .then(res => {
       // 404 =「その事業の評価が無い」＝確定。5xx・通信断は再試行させる
       if (res.status === 404) return null;

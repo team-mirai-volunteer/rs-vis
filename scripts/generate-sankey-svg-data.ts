@@ -209,7 +209,7 @@ function main() {
       totalBudget: 0,
       executedAmount: 0,
       executionRate: null,
-      carryoverToNext: 0,
+      carryoverToNext: row['翌年度への繰越し(合計)'] === undefined ? null : 0,
       nextYearRequest: 0,
       accountSummaries: [],
     };
@@ -221,7 +221,9 @@ function main() {
     existing.reserveFund += parseAmount(row['予備費等(合計)']);
     existing.totalBudget += totalBudget;
     existing.executedAmount += executedAmount;
-    existing.carryoverToNext += parseAmount(row['翌年度への繰越し(合計)']);
+    // 2026年版以降の 2-1 には「翌年度への繰越し」列が無い。0 にすると不用額を過大に見せるので null のままにする
+    const carryoverToNext = row['翌年度への繰越し(合計)'];
+    if (carryoverToNext !== undefined) existing.carryoverToNext = (existing.carryoverToNext ?? 0) + parseAmount(carryoverToNext);
     existing.nextYearRequest += parseAmount(row['翌年度要求額(合計)']);
     if (cat === '一般会計' || cat === '特別会計') {
       const accountTotalBudget = parseAmount(row['歳出予算現額']);

@@ -5,6 +5,8 @@
  */
 import { readDataJson, tryReadDataJson } from '@/app/lib/api/data-file';
 import { isRequestYear, qualitySourceYear, type QualityYear } from './quality-year';
+import { loadRequestAmounts } from './budget-history-loader';
+import { fiscalYear } from '@/app/lib/rs-fiscal-year';
 import type { GraphData } from '@/types/sankey-svg';
 
 export interface QualityScoreItem {
@@ -141,7 +143,7 @@ function attachDuration(items: QualityScoreItem[], year: QualityYear): void {
   const details = tryReadDataJson<Record<string, DetailPeriod>>(`rs${qualitySourceYear(year)}-project-details.json`);
   if (!details) return;
 
-  const target = Number(year);
+  const target = isRequestYear(year) ? fiscalYear(year) : Number(year);
   for (const it of items) {
     const d = details[it.pid] ?? details[String(it.pid)];
     if (!d) continue;
@@ -150,21 +152,6 @@ function attachDuration(items: QualityScoreItem[], year: QualityYear): void {
     it.noEndDate = d.noEndDate ?? false;
     it.yearsRunning = d.startYear ? Math.max(1, target - d.startYear + 1) : null;
   }
-}
-
-/**
- * 翌年度要求額 pid → 円。要求ベースの仮想年度（2026）の予算額に使う。
- * 出典は sankey-svg-{シート年度}-graph.json の事業ノード budgetSummary.nextYearRequest（RS 2-1）
- */
-function loadNextYearRequests(sheetYear: string): Map<string, number> {
-  const graph = tryReadDataJson<GraphData>(`sankey-svg-${sheetYear}-graph.json`);
-  const map = new Map<string, number>();
-  if (!graph) return map;
-  for (const n of graph.nodes) {
-    if (n.type !== 'project-budget' || n.projectId === undefined || !n.budgetSummary) continue;
-    map.set(String(n.projectId), n.budgetSummary.nextYearRequest);
-  }
-  return map;
 }
 
 export function loadQualityScores(year: QualityYear): QualityScoresResponse {
@@ -178,7 +165,8 @@ export function loadQualityScores(year: QualityYear): QualityScoresResponse {
   if (isRequestYear(year)) {
     // 要求ベースの仮想年度: 採点はシート年度のまま、予算額だけ翌年度要求額に置き換える。
     // 執行額は存在しないので null（執行率・不用の判定は「判定不能」になる）
-    const requests = loadNextYearRequests(sourceYear);
+    // 要求額は採点したシートの予算推移（前年度の行の翌年度要求額）から引く
+    const requests = loadRequestAmounts(fiscalYear(year), Number(sourceYear));
     items = items.map(i => ({ ...i, budgetAmount: requests.get(i.pid) ?? 0, execAmount: null }));
   }
   attachDuration(items, year);

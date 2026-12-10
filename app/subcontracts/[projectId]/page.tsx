@@ -1,12 +1,13 @@
 'use client';
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { SubcontractsHelp } from '@/client/components/subcontract/SubcontractsHelp';
 import { BlockSources } from '@/client/components/subcontract/BlockSources';
 import { ContractMethodBadge } from '@/client/components/quality/ContractMethodBadge';
 import { contractCategory, findContract, type ContractMethodCode, type ContractMethodEntry } from '@/app/lib/contract-method';
 import { subcontractSources } from '@/app/lib/subcontracts/block-sources';
-import { fiscalYear, fiscalYearLabel, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, LATEST_SHEET_YEAR, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 
 /**
  * /subcontracts/[projectId]（詳細） URL=状態パラメータ一覧。
@@ -495,7 +496,7 @@ function SidePane({
   const [scoreDialogLoading, setScoreDialogLoading] = useState(false);
   const openScoreDialog = useCallback((pid: string | number) => {
     setScoreDialogLoading(true);
-    fetch(`/api/quality-scores/${pid}?year=${year}&full=1`)
+    fetch(`/api/quality-scores/${pid}?${qualityYearQuery(year)}&full=1`)
       .then(res => res.ok ? res.json() : Promise.reject())
       .then((data: { score?: QualityScoreItem }) => { if (data.score) setScoreDialogItem(data.score); })
       .catch(() => { /* スコアなし等は何もしない */ })
@@ -702,7 +703,7 @@ function SidePane({
             </>
           );
         })()}
-        {/* 年度比較: 前年度の同じ事業との違い（段数・再委託先への割合・最大の再委託先）。2024 年度実績を見ているときだけ */}
+        {/* 年度比較: 前年度の同じ事業との違い（段数・再委託先への割合・最大の再委託先）。前年のシートがあるときだけ */}
         {prevGraph && (() => {
           const pctOf = (g: typeof graph) => { const s = onwardShare(g).share; return s === null ? null : Math.round(s * 100); };
           const prevShare = pctOf(prevGraph);
@@ -714,7 +715,7 @@ function SidePane({
             ...(prevGraph.maxDepth >= 2 ? largestParts(prevGraph) : ['再委託なし']),
           ].filter(Boolean);
           return (
-            <p className="mt-0.5 leading-relaxed text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }} title="前年度（2023 年度実績）の同じ事業の委託構造との比較">
+            <p className="mt-0.5 leading-relaxed text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }} title={`前年度（${fiscalYearLabel(year - 1)}）の同じ事業の委託構造との比較`}>
               前年度: {parts.join(' / ')}
             </p>
           );
@@ -1313,8 +1314,7 @@ function SubcontractDetailPageInner() {
   const router = useRouter();
 
   const projectId = params.projectId;
-  const parsedYear = Number(sheetYearFromParams(searchParams));
-  const year = parsedYear === 2024 || parsedYear === 2025 ? parsedYear : 2025;
+  const year = Number(sheetYearFromParams(searchParams, 'year', false, LATEST_SHEET_YEAR));
   // 「← 一覧」は一覧で最後に見ていた検索・フィルタ・並び順に戻す（覚えていなければ素の一覧）
   const [listHref, setListHref] = useState<string | null>(null);
   useEffect(() => { setListHref(lastSubcontractsListUrl()); }, []);
@@ -1502,9 +1502,9 @@ function SubcontractDetailPageInner() {
         setContractEntries(rows.filter(r => r.m).map(r => ({ b: r.b, n: r.n, cn: r.cn, a: r.a2, m: r.m!, ...(r.mt ? { mt: r.mt } : {}), ...(r.ap !== undefined ? { ap: r.ap } : {}), ...(r.br !== undefined ? { br: r.br } : {}) })));
       })
       .catch(() => { if (!controller.signal.aborted) setContractEntries([]); });
-    // 前年度の同じ事業（年度比較）。2024 年度実績（year 2025）のときだけ前年（year 2024）を引く
-    if (year === 2025) {
-      fetch(`/api/subcontracts/${projectId}?year=2024`, { signal: controller.signal })
+    // 前年度の同じ事業（年度比較）。前年のシートがあるときだけ引く
+    if ((RS_SHEET_YEARS as readonly number[]).includes(year - 1)) {
+      fetch(`/api/subcontracts/${projectId}?year=${year - 1}`, { signal: controller.signal })
         .then(r => (r.ok ? r.json() : null))
         .then((data: SubcontractGraph | null) => { if (!controller.signal.aborted) setPrevGraph(data); })
         .catch(() => { if (!controller.signal.aborted) setPrevGraph(null); });
@@ -1566,7 +1566,7 @@ function SubcontractDetailPageInner() {
     setPolicyError(null);
     const controller = new AbortController();
     // 組織階層は品質スコアの1事業分から取る（従来は全件 9MB を落としていた）
-    fetch(`/api/quality-scores/${projectId}?year=${year}&full=1`, { signal: controller.signal })
+    fetch(`/api/quality-scores/${projectId}?${qualityYearQuery(year)}&full=1`, { signal: controller.signal })
       .then((r) => r.ok ? r.json() : null)
       .then((data: { score?: ProjectQualityOrg } | null) => {
         if (controller.signal.aborted) return;
@@ -1579,7 +1579,7 @@ function SubcontractDetailPageInner() {
       })
       .catch((e: Error) => { if (e.name !== 'AbortError') setOrgChain([]); });
     // 政策評価は母集団依存のためサーバ側で全件計算した結果を1事業だけ引く
-    fetch(`/api/policy-summary?year=${year}&pid=${projectId}`, { signal: controller.signal })
+    fetch(`/api/policy-summary?${qualityYearQuery(year)}&pid=${projectId}`, { signal: controller.signal })
       .then((r) => {
         if (r.ok) return r.json();
         // 404 =「その事業の評価が無い」＝確定。それ以外は失敗として表示する
@@ -1926,7 +1926,7 @@ function SubcontractDetailPageInner() {
         <YearSelect labelForYear={fiscalYearLabel}
           value={String(year)}
           onChange={(y) => router.push(rsViewUrl(`/subcontracts/${projectId}`, y))}
-          years={[2025, 2024]}
+          years={RS_SHEET_YEARS}
         />
       </AppHeader>
       <div className="flex min-h-0 flex-1 overflow-hidden">

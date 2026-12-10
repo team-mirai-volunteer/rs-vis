@@ -28,9 +28,9 @@ test('無変更の再確認を公開データの更新や最新取得と誤表�
 
 test('絞り込みの選択肢とは独立したアクセシブル名を付ける', () => {
   const source = readFileSync(new URL('../app/budget-requests/view.tsx', import.meta.url), 'utf8');
-  const filter = source.slice(source.indexOf('function Filter('), source.indexOf('function RecordCard('));
+  const filter = source.slice(source.indexOf('function Select('), source.indexOf('function RecordRow('));
   const select = filter.match(/<select\b[^>]*>/)?.[0];
-  assert.ok(select, '共通Filterにselectがある');
+  assert.ok(select, '共通Selectにselectがある');
   assert.match(select, /\baria-label=\{label\}/, '選択中の値や選択肢をラベルに混ぜない');
 });
 

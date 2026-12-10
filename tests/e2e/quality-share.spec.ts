@@ -35,7 +35,7 @@ test('opening, copying, reloading and navigating history preserve the selected d
   await expect(detail).toBeVisible();
 });
 
-for (const [year, pid] of [['2024', '2826'], ['2025', '1503'], ['2026', '1503']]) {
+for (const [year, pid] of [['2024', '2826'], ['2025', '1503'], ['2026', '1503'], ['r2026', '1503']]) {
   test(`shared detail opens for ${year} without changing its year`, async ({ page }) => {
     const badResponses: string[] = [];
     page.on('response', response => {
@@ -45,7 +45,7 @@ for (const [year, pid] of [['2024', '2826'], ['2025', '1503'], ['2026', '1503']]
     const detail = page.getByRole('dialog');
     await expect(detail).toBeVisible();
     await expect(detail.getByText(`PID ${pid}`, { exact: true })).toBeVisible();
-    if (year === '2026') await expect(detail.getByText(/2026年度は予算要求の表示です。以下の事業概要/)).toBeVisible();
+    if (year === '2026' || year === 'r2026') await expect(detail.getByText(/2026年度は予算要求の表示です。以下の事業概要/)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`year=${year}&detail=${pid}$`));
     await detail.getByRole('button', { name: '閉じる（Esc）', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -58,23 +58,23 @@ test('clipboard failure leaves a selectable share URL and unknown detail can ret
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('unavailable'); } } });
   });
-  await page.goto('/quality?year=2026&detail=1503');
+  await page.goto('/quality?year=r2026&detail=1503');
   const detail = page.getByRole('dialog');
   await detail.getByRole('button', { name: '詳細URLをコピー', exact: true }).click();
   const fallback = detail.getByLabel('事業詳細の共有URL');
   await expect(fallback).toHaveValue(/\/quality\?fiscalYear=2026&detail=1503$/);
   await fallback.focus();
   expect(await fallback.evaluate((input: HTMLInputElement) => input.selectionEnd! - input.selectionStart!)).toBe((await fallback.inputValue()).length);
-  await page.goto('/quality?year=2026&detail=999999999');
+  await page.goto('/quality?year=r2026&detail=999999999');
   await expect(page.getByRole('status')).toContainText('指定された事業（PID 999999999）は見つかりませんでした');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: '一覧に戻る', exact: true }).click();
-  await expect(page).toHaveURL(/year=2026$/);
+  await expect(page).toHaveURL(/year=r2026$/);
   await expect(page.getByPlaceholder('事業名・PID・組織名で検索...')).toBeVisible();
 });
 
 test('history across years restores the detail from the correct dataset', async ({ page }) => {
-  await page.goto('/quality?year=2026&detail=1503');
+  await page.goto('/quality?year=r2026&detail=1503');
   await expect(page.getByRole('dialog')).toContainText('2026年度は予算要求の表示です');
   await page.keyboard.press('Escape');
   await page.getByLabel('年度', { exact: true }).selectOption('2024');
@@ -85,7 +85,7 @@ test('history across years restores the detail from the correct dataset', async 
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByLabel('年度', { exact: true })).toHaveValue('2026');
+  await expect(page.getByLabel('年度', { exact: true })).toHaveValue('r2026');
   await page.goBack();
   await expect(page.getByRole('dialog')).toContainText('PID 1503');
   await expect(page.getByRole('dialog')).toContainText('2026年度は予算要求の表示です');

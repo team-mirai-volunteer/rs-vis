@@ -37,20 +37,26 @@ decompress_if_needed() {
 # 並ぶだけでなく、関数バンドル制御（next.config.ts）の前提も崩れるため展開禁止。
 decompress_if_needed "sankey-svg-2024-graph.json" required
 decompress_if_needed "sankey-svg-2025-graph.json" optional
+decompress_if_needed "sankey-svg-2026-graph.json" optional
 decompress_if_needed "subcontracts-2024.json" optional
 decompress_if_needed "subcontracts-2025.json" optional
+decompress_if_needed "subcontracts-2026.json" optional
 decompress_if_needed "project-quality-scores-2024.json" optional
 decompress_if_needed "project-quality-scores-2025.json" optional
+decompress_if_needed "project-quality-scores-2026.json" optional
+decompress_if_needed "rs2026-project-outcomes.json" optional
 decompress_if_needed "rs2025-project-outcomes.json" optional
 decompress_if_needed "rs2024-project-outcomes.json" optional
+decompress_if_needed "rs2026-project-indicators.json" optional
 decompress_if_needed "rs2025-project-indicators.json" optional
 decompress_if_needed "rs2024-project-indicators.json" optional
+decompress_if_needed "project-map-2026.json" optional
 decompress_if_needed "project-map-2025.json" optional
 decompress_if_needed "project-map-2024.json" optional
 
 # 展開禁止のサーバ専用データでも、手元で gunzip した生 JSON が残っていると .gz より古くてもそちらが
 # 読まれる（ローダは raw 優先）。.gz の方が新しければ生 JSON を消して、古いデータで検証しないようにする。
-for base in project-quality-recipients-2024.json project-quality-recipients-2025.json rs2024-project-details.json rs2025-project-details.json recipient-index-2024.json recipient-index-2025.json; do
+for base in project-quality-recipients-2024.json project-quality-recipients-2025.json rs2024-project-details.json rs2025-project-details.json recipient-index-2024.json recipient-index-2025.json project-quality-recipients-2026.json rs2026-project-details.json recipient-index-2026.json; do
   if [ -f "$DATA_DIR/$base" ] && [ -f "$DATA_DIR/$base.gz" ] && [ "$DATA_DIR/$base.gz" -nt "$DATA_DIR/$base" ]; then
     echo "🧹 Removing stale $base (older than its .gz)"
     rm -f "$DATA_DIR/$base"

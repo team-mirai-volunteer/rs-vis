@@ -17,7 +17,8 @@ export async function reprocessBudgetRequests(data: BudgetRequestDataset, cacheD
   const records = new Map<string, BudgetRequestRecord[]>(next.documents.map(doc => [doc.id, next.records.filter(record => record.documentId === doc.id)]));
   const bytes = new Map<string, Uint8Array>();
   for (const doc of next.documents) {
-    if (!doc.hash) continue;
+    // 外部抽出（igomuni の CSV から変換）の資料は当方に原本が無いので、再抽出せず行をそのまま保つ
+    if (!doc.hash || doc.validation.some(note => note.startsWith('外部抽出:'))) continue;
     try {
       const source = await readFile(join(cacheDir, doc.hash));
       if (sha256(source) !== doc.hash) throw new Error('原本のハッシュが一致しません');
@@ -41,7 +42,7 @@ export async function reprocessBudgetRequests(data: BudgetRequestDataset, cacheD
       const types = [...new Set(result.records.map(record => record.documentType))];
       if (types.length === 1) doc.documentType = types[0];
       Object.assign(doc, { status: result.status, recordCount: result.records.length, error: null,
-        validation: [...doc.validation.filter(note => /同一URL|リダイレクト|再発見|今回未取得/.test(note)), ...result.validation] });
+        validation: [...doc.validation.filter(note => /同一URL|リダイレクト|再発見|今回未取得|^手動取得/.test(note)), ...result.validation] });
     } catch (error) {
       const retained = (records.get(doc.id) ?? []).filter(record => record.provenance.hash === doc.hash);
       records.set(doc.id, retained);

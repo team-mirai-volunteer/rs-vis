@@ -36,7 +36,6 @@ import { useProjectSortMetrics } from '@/client/hooks/useProjectSortMetrics';
 import { buildProgramRanking, programSortNeedsMetrics, programSortNeedsScore } from '@/app/lib/unified-budget/program-sort';
 import type { LabelDensity } from '@/types/mof-hierarchy';
 import { applyFilter, applyTopN, collapseColumns, countByColumn, offsetToReveal, sortForDisplay, toRsMinistryGraph, toViewGraph } from '@/app/lib/unified-budget/transform';
-import { withProvisionalSpending } from '@/app/lib/unified-budget/provisional';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { YearSelect } from '@/components/navigation/YearSelect';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
@@ -68,7 +67,7 @@ const basesOf = (year: number): readonly UnifiedBasis[] => UNIFIED_BASES_BY_YEAR
 const coerceBasis = (year: number, basis: UnifiedBasis | null | undefined): UnifiedBasis =>
   basis && basesOf(year).includes(basis) ? basis : basesOf(year).includes(DEFAULT_BASIS) ? DEFAULT_BASIS : 'initial';
 /** 読み込んだグラフのキー。府省庁基準は当初予算ファイルを共有する */
-const graphKey = (year: number, basis: UnifiedBasis, provisional = false) => `${year}-${unifiedFileBasis(basis)}${provisional ? '-provisional' : ''}`;
+const graphKey = (year: number, basis: UnifiedBasis) => `${year}-${unifiedFileBasis(basis)}`;
 
 /** 列 → URL パラメータ名の短縮（t=TopN, o=表示位置） */
 const COL_KEY: Record<UnifiedColumn, string> = {
@@ -81,6 +80,7 @@ const COL_KEY: Record<UnifiedColumn, string> = {
   program: 'pr',
   'program-spending': 'ps',
   recipient: 're',
+  award: 'aw',
 };
 const KEY_COL = Object.fromEntries(Object.entries(COL_KEY).map(([c, k]) => [k, c])) as Record<string, UnifiedColumn>;
 
@@ -140,8 +140,6 @@ function UnifiedBudgetSankeyContent() {
     return coerceBasis(year0, searchParams.get('b') as UnifiedBasis | null);
   });
   const [visibleColumns, setVisibleColumns] = useState<UnifiedColumn[]>(() => parseColumns(searchParams.get('cols')) ?? UNIFIED_PRESET_COLUMNS.full);
-  const [provisionalView, setProvisionalView] = useState(() => searchParams.get('view') === 'provisional' || searchParams.get('b') === 'execution');
-  const effectiveProvisional = year === 2025 && provisionalView;
   const [topN, setTopN] = useState<UnifiedTopN>(() => parsePerColumn(searchParams, 't'));
   const [offset, setOffset] = useState<UnifiedOffset>(() => parsePerColumn(searchParams, 'o'));
   const [programSort, setProgramSort] = useState<UnifiedProgramSort>(() => parseProgramSort(searchParams.get('sort')));
@@ -206,18 +204,13 @@ function UnifiedBudgetSankeyContent() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const key = graphKey(year, effectiveBasis, effectiveProvisional);
+    const key = graphKey(year, effectiveBasis);
     if (graphs.has(key)) return;
     let cancelled = false;
     setLoading(true);
-    const budget = fetch(`/data/${unifiedGraphFileName(year, effectiveBasis)}`)
-      .then(res => (res.ok ? res.json() : Promise.reject(new Error(`統合グラフ（${year}年度・${UNIFIED_BASIS_LABELS[effectiveBasis]}）を取得できませんでした: ${res.status}`))));
-    const data: Promise<UnifiedGraph> = effectiveProvisional
-      ? Promise.all([budget, fetch('/data/unified-budget-2025-execution-graph.json').then(r => {
-        if (!r.ok) throw new Error(`暫定支出データを取得できませんでした: ${r.status}`);
-        return r.json();
-      })]).then(([b, e]) => withProvisionalSpending(b, e)) : budget;
-    data.then((g: UnifiedGraph) => {
+    fetch(`/data/${unifiedGraphFileName(year, effectiveBasis)}`)
+      .then(res => (res.ok ? res.json() : Promise.reject(new Error(`統合グラフ（${year}年度・${UNIFIED_BASIS_LABELS[effectiveBasis]}）を取得できませんでした: ${res.status}`))))
+      .then((g: UnifiedGraph) => {
         if (cancelled) return;
         setGraphs(prev => new Map(prev).set(key, g));
         setError(null);
@@ -227,9 +220,9 @@ function UnifiedBudgetSankeyContent() {
     return () => {
       cancelled = true;
     };
-  }, [year, effectiveBasis, effectiveProvisional, graphs]);
+  }, [year, effectiveBasis, graphs]);
 
-  const graph = graphs.get(graphKey(year, effectiveBasis, effectiveProvisional)) ?? null;
+  const graph = graphs.get(graphKey(year, effectiveBasis)) ?? null;
   const rsMinistryMode = isRsMinistryBasis(effectiveBasis);
 
   // 変換パイプライン。絞り込み・畳み込みまでは browse（サイドパネル用・全件）、TopN 後が図用。
@@ -256,7 +249,7 @@ function UnifiedBudgetSankeyContent() {
   // 取得前（undefined）・取得失敗（null）のときは ctx.policy を渡さず、スコアの絞り込みは効かせない
   const scoreFilterActive = UNIFIED_SCORE_FIELDS.some(s => hasScoreRange(filter[s.field])) || hasScoreRange(filter.years) || filter.outcome !== '';
   // 並べ替えの値（総合点・継続年数・差額）も、その並べ替えを選んだときだけ読む。暫定（API）ビューには無い
-  const sheetYear = graph && !graph.metadata.apiCoverage ? graph.metadata.rsSheetYear : null;
+  const sheetYear = graph ? graph.metadata.rsSheetYear : null;
   const policySummary = usePolicySummary((scoreFilterActive || programSortNeedsScore(programSort)) && sheetYear !== null ? sheetYear : null);
   const sortMetrics = useProjectSortMetrics(programSortNeedsMetrics(programSort) && sheetYear !== null ? sheetYear : null);
   const programRanking = useMemo(
@@ -308,7 +301,6 @@ function UnifiedBudgetSankeyContent() {
     const params = new URLSearchParams();
     params.set('year', String(year));
     params.set('b', effectiveBasis);
-    if (effectiveProvisional) params.set('view', 'provisional');
     // 年度による一時的な非表示を、ユーザーが列を隠した設定として保存しない。
     params.set('cols', serializeColumns(visibleColumns));
     for (const c of UNIFIED_COLUMNS) {
@@ -324,7 +316,7 @@ function UnifiedBudgetSankeyContent() {
     if (filterOpen) params.set('ffp', '1');
     const next = `?${params.toString()}`;
     if (next !== window.location.search) window.history.replaceState(null, '', next);
-  }, [graph, year, effectiveBasis, effectiveProvisional, visibleColumns, topN, offset, programSort, resolvedSelectedId, fontPxOverride, flowScale, labelDensity, filter, filterOpen]);
+  }, [graph, year, effectiveBasis, visibleColumns, topN, offset, programSort, resolvedSelectedId, fontPxOverride, flowScale, labelDensity, filter, filterOpen]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -333,7 +325,6 @@ function UnifiedBudgetSankeyContent() {
       const restoredYear = (AVAILABLE_YEARS as readonly number[]).includes(y) ? y : DEFAULT_YEAR;
       setYear(restoredYear);
       setBasis(coerceBasis(restoredYear, params.get('b') as UnifiedBasis | null));
-      setProvisionalView(params.get('view') === 'provisional' || params.get('b') === 'execution');
       setVisibleColumns(parseColumns(params.get('cols')) ?? UNIFIED_PRESET_COLUMNS.full);
       setTopN(parsePerColumn(params, 't'));
       setOffset(parsePerColumn(params, 'o'));
@@ -366,10 +357,7 @@ function UnifiedBudgetSankeyContent() {
   if (!graph || !display || !collapsed) return <CenterMessage text="データを取得できませんでした" error />;
 
   const { metadata } = graph;
-  // 暫定（API）ビューの取得状況は設定パネルに出さない（長い注記で図の操作を妨げるため）
-  const summary = metadata.apiCoverage
-    ? undefined
-    : rsMinistryMode
+  const summary = rsMinistryMode
     ? `${metadata.budgetYear}年度 府省庁基準（RSシステムの府省庁 → 事業。予算書の会計〜目は使わない）。事業の値は${
         metadata.rsAmountKind === 'request' ? '翌年度要求額' : UNIFIED_RS_MINISTRY_MEASURE
       } / RSシート${metadata.rsSheetYear}`
@@ -411,12 +399,6 @@ function UnifiedBudgetSankeyContent() {
       <UnifiedHelp sheetYear={graph?.metadata.rsSheetYear ?? year + 1} />
       <UnifiedBasisSelect value={effectiveBasis} available={basesOf(year)} onChange={setBasis} />
       <UnifiedViewSelect
-        provisional={effectiveProvisional}
-        provisionalAvailable={year === 2025}
-        onProvisionalChange={enabled => {
-          setProvisionalView(enabled);
-          if (enabled) setVisibleColumns(UNIFIED_PRESET_COLUMNS.full);
-        }}
         visibleColumns={effectiveColumns}
         availableColumns={availableColumns}
         onChange={(preset, columns) => {
@@ -432,7 +414,7 @@ function UnifiedBudgetSankeyContent() {
     <h1 className="sr-only">国の予算と支出の流れ</h1>
     <div className="fixed inset-x-0 bottom-0 top-[var(--app-header-h)] overflow-hidden bg-background">
       <UnifiedSankeyChart
-        key={`${year}-${effectiveBasis}-${effectiveProvisional}`}
+        key={`${year}-${effectiveBasis}`}
         nodes={display.nodes}
         links={display.links}
         browseNodes={collapsed.nodes}
@@ -454,12 +436,11 @@ function UnifiedBudgetSankeyContent() {
         basisMeasureLabel={UNIFIED_BASIS_MOF_MEASURE[effectiveBasis]}
         rsMeasureLabel={rsMinistryMode ? UNIFIED_RS_MINISTRY_MEASURE : metadata.rsMeasureLabel}
         columnLabels={rsMinistryMode ? UNIFIED_RS_MINISTRY_COLUMN_LABELS : undefined}
-        provisional={!!metadata.apiCoverage}
         rsSheetYear={metadata.rsSheetYear}
         programSortLabel={programRanking ? UNIFIED_PROGRAM_SORT_SHORT[programSort] : undefined}
         rsAmountKind={metadata.rsAmountKind}
         hasSpending={metadata.hasSpending}
-        scoreStatus={metadata.apiCoverage ? 'unavailable' : !scoreFilterActive ? 'idle' : policySummary === undefined ? 'loading' : policySummary === null ? 'unavailable' : 'ready'}
+        scoreStatus={!scoreFilterActive ? 'idle' : policySummary === undefined ? 'loading' : policySummary === null ? 'unavailable' : 'ready'}
       />
       {/* 表示数のコントロールパネル。sm 以上は左上（検索・AI・表示設定は右上）。
           sm 未満では右上の 1 ボタンに表示設定と一緒に畳み、押すと下に縦に開く */}

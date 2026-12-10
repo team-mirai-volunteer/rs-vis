@@ -24,6 +24,7 @@ import { HIGHLIGHT_METRIC_NAMES } from '@/app/lib/highlights';
 import { QUALITY_SCORES_PID_LIMIT, type QueryExecution } from '@/app/lib/ai/tool-shaping';
 import { NAV_TARGETS, NAV_TARGET_KEYS, FISCAL_POLICIES, HOUSEHOLD_IDS, TAX_EXPENDITURE_YEARS, TAX_EXPENDITURE_VIEWS, findNavTarget, navTargetHref, type NavParams, type TaxExpenditureYear } from '@/app/lib/ai/nav-targets';
 import { parseTaxBurdenInput, type TaxBurdenInput } from '@/app/lib/ai/tool-shaping-secondary';
+import { SUPPORTED_YEARS } from '@/types/rs-year';
 
 // ── OpenAI 互換の LLM メッセージ・ツール型（OpenRouter の chat.completions と1対1） ──
 
@@ -77,6 +78,10 @@ export interface ChatToolExecutor {
   searchFunds(q: string, pid: string | null): Promise<unknown> | unknown;
   /** 基金 1 件の詳細（key = lineage_id） */
   getFund(key: string): Promise<unknown> | unknown;
+  /** 政策体系（府省 > 政策 > 施策）を名前・府省で検索 */
+  searchRsPolicies(year: SupportedYear, q: string, ministry: string): Promise<unknown> | unknown;
+  /** 政策体系の 1 ノードの集計と配下の事業 */
+  getRsPolicy(year: SupportedYear, policyId: string): Promise<unknown> | unknown;
   /** 事業者（支出先の法人）の検索と詳細。key（法人番号）があれば 1 件、無ければ q で検索 */
   getVendor(q: string, key: string | null): Promise<unknown> | unknown;
   /** 事業の来年度概算要求（財務省の明細表との突き合わせ） */
@@ -129,7 +134,7 @@ export const isGiveUpMessage = (message: string): boolean => message === GIVE_UP
 const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
-    year: { type: 'string', enum: ['2024', '2025'], description: '対象年度。通常は現在表示中の年度を維持する' },
+    year: { type: 'string', enum: [...SUPPORTED_YEARS], description: '対象年度。通常は現在表示中の年度を維持する' },
     filter: {
       type: 'object',
       description: 'どの事業・支出先を残すか（条件は AND 結合）',
@@ -367,8 +372,8 @@ export const TOOLS: LlmToolDef[] = [
             ...SANKEY_QUERY_SCHEMA,
             description: 'フィルタ条件（filter中心）。省略時はフィルタなし全体を比較する',
           },
-          baseYear: { type: 'string', enum: ['2024', '2025'], description: '基準年度' },
-          compareYear: { type: 'string', enum: ['2024', '2025'], description: '比較対象年度（baseYear と異なる年度）' },
+          baseYear: { type: 'string', enum: [...SUPPORTED_YEARS], description: '基準年度' },
+          compareYear: { type: 'string', enum: [...SUPPORTED_YEARS], description: '比較対象年度（baseYear と異なる年度）' },
         },
         required: ['baseYear', 'compareYear'],
       },
@@ -413,12 +418,12 @@ export const TOOLS: LlmToolDef[] = [
     function: {
       name: 'search_funds',
       description:
-        '基金（国が法人に積んだ資金）を名前・保有法人・府省で検索し、残高・国庫返納・終了予定・点検結果の要点を返す（上位10件）。' +
+        '基金（国が法人に積んだ資金）を名前・保有法人（クールジャパン機構などの通称も可）・府省・関連事業・必要性の記載などで検索し、残高・国庫返納・終了予定・点検結果の要点を返す（上位10件）。' +
         'pid を指定すると、その事業が造成した／関連する基金を返す。詳細は get_fund。',
       parameters: {
         type: 'object',
         properties: {
-          q: { type: 'string', description: '基金名・保有法人名・府省名の部分一致。pid 指定時は省略可' },
+          q: { type: 'string', description: '基金名・保有法人名（通称を含む）・府省名・関連事業名・必要性や点検の記載の部分一致。空白区切りは AND。pid 指定時は省略可' },
           pid: { type: 'string', description: '事業ID。この事業に関連する基金だけを返す' },
         },
       },
@@ -433,6 +438,35 @@ export const TOOLS: LlmToolDef[] = [
         type: 'object',
         properties: { key: { type: 'string', description: '基金のキー（search_funds の key）' } },
         required: ['key'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'search_rs_policies',
+      description:
+        '府省の政策体系（府省 > 政策 > 施策）を政策・施策名で検索し、配下の事業数・予算額・執行額・AI 総合点（金額加重平均）を返す（金額の大きい順・上位15件）。' +
+        '「子育て支援の施策にいくら使われている」「この府省の施策ごとの金額」のように、府省が定めた施策の単位で事業をまとめて見たいときに使う。' +
+        '複数の施策に属する事業は各施策に全額を数えているので、施策ごとの金額を足し合わせないこと。配下の事業は get_rs_policy。',
+      parameters: {
+        type: 'object',
+        properties: {
+          q: { type: 'string', description: '政策・施策名の部分一致。空なら府省で絞った全件' },
+          ministry: { type: 'string', description: '府省名の部分一致（例: 厚生労働省）。施策の側の府省で絞る' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_rs_policy',
+      description: '政策体系の 1 ノード（施策・政策・府省）の集計と、配下の事業（金額の大きい順・上位20件。他の施策にも属する事業には alsoInOtherPolicies）を返す。policyId は search_rs_policies の結果。',
+      parameters: {
+        type: 'object',
+        properties: { policyId: { type: 'string', description: 'search_rs_policies の policyId' } },
+        required: ['policyId'],
       },
     },
   },
@@ -632,7 +666,7 @@ function buildSystemPrompt(year: SupportedYear, currentQuery: SankeyQuery | unde
     '- 数値・事実は必ずツール応答から転記する。ツールで確認していない数値を推測で書かない',
     '- **0件・除外の理由を推測で説明しない**: 「なぜこの事業がマッチしなかったのか」を述べるときは、条件を変えた run_sankey_query（金額下限を外す等）や search_projects で実測してから、トークンごとに「名前不一致 / 金額条件で除外 / マッチ」を切り分けて答える（実例: 事業名の表記ゆれで0件だったものを「予算未満で除外」と誤説明した事故がある）',
     '- pid はユーザーには分からない前提。事業名から聞かれたら、まず search_projects でpidを特定してから深掘りツールを呼ぶ。支出先も同様に search_recipients でキーを特定する',
-    '- 契約方式（1者応札・随意契約・落札率）や「誰にいくら払ったか」は get_project_recipients。事業者（法人）側から「どこから受注しているか」「複数年度で1者応札の事業」は get_vendor。基金（残高・国庫返納・終了予定）は search_funds → get_fund。来年度の概算要求は事業 1 件なら get_budget_request、府省や事項名で探すなら search_budget_requests',
+    '- 契約方式（1者応札・随意契約・落札率）や「誰にいくら払ったか」は get_project_recipients。事業者（法人）側から「どこから受注しているか」「複数年度で1者応札の事業」は get_vendor。基金（残高・国庫返納・終了予定）は search_funds → get_fund。府省の施策（政策体系）の単位でまとめて見るときは search_rs_policies → get_rs_policy（施策ごとの金額は按分していないので足し合わせない）。来年度の概算要求は事業 1 件なら get_budget_request、府省や事項名で探すなら search_budget_requests',
     '- 補助ビューの領域: 法人税の租税特別措置（税優遇の制度・適用額・AI 評価）は search_tax_expenditures。「年収○万円・片働き・子2人の税と保険料はいくら？」「手取り率は？」のような家計の負担は estimate_tax_burden（2025年度制度のモデル計算。回答に「モデル計算で実際の課税とは異なる」と添える）。財政余力（「次の1兆円で何が先に足りなくなるか」「消費税を5兆円減税したら」のような政策の仮定）は会話では計算できないので、navigate_page に params.policies（政策 id と年額）を付けて財政余力ページへ案内する',
     '- 品質スコアについて回答する際の語彙規律: スコアは「事業レビューシートに書かれた説明の質（支出先の特定可能性・使途の説明性・成果設計の明確さ等）」を評価したものであり、事業そのものの善悪・要不要・無駄の有無を判定するものではない。「この事業は無駄」のような断定はせず、「レビューシートの記載としては〜」のように表現する',
     '- ツール実行に失敗した・データが見つからない場合はその旨を正直に伝える（存在しないふりをしない）',
@@ -831,6 +865,16 @@ export async function executeToolCall(
       const key = typeof args.key === 'string' ? args.key.trim() : '';
       return { payload: key ? await executor.getFund(key) : { error: 'key（基金のキー）を指定してください' } };
     }
+    case 'search_rs_policies': {
+      const q = typeof args.q === 'string' ? args.q.trim().slice(0, 200) : '';
+      const ministry = typeof args.ministry === 'string' ? args.ministry.trim().slice(0, 100) : '';
+      if (!q && !ministry) return { payload: { error: 'q（政策・施策名）か ministry（府省名）のどちらかを指定してください' } };
+      return { payload: await executor.searchRsPolicies(year, q, ministry) };
+    }
+    case 'get_rs_policy': {
+      const policyId = typeof args.policyId === 'string' ? args.policyId.trim() : '';
+      return { payload: policyId ? await executor.getRsPolicy(year, policyId) : { error: 'policyId を指定してください（search_rs_policies の結果）' } };
+    }
     case 'get_vendor': {
       const q = typeof args.q === 'string' ? args.q.trim() : '';
       const key = typeof args.key === 'string' && args.key.trim() ? args.key.trim() : null;
@@ -858,9 +902,10 @@ export async function executeToolCall(
       return { payload: await executor.estimateTaxBurden(parsed.input) };
     }
     case 'compare_years': {
-      const baseYear = args.baseYear === '2024' || args.baseYear === '2025' ? args.baseYear : null;
-      const compareYear = args.compareYear === '2024' || args.compareYear === '2025' ? args.compareYear : null;
-      if (!baseYear || !compareYear) return { payload: { error: 'baseYear・compareYear には "2024" または "2025" を指定してください' } };
+      const isYear = (v: unknown): v is SupportedYear => (SUPPORTED_YEARS as readonly unknown[]).includes(v);
+      const baseYear = isYear(args.baseYear) ? args.baseYear : null;
+      const compareYear = isYear(args.compareYear) ? args.compareYear : null;
+      if (!baseYear || !compareYear) return { payload: { error: `baseYear・compareYear には ${SUPPORTED_YEARS.map(y => `"${y}"`).join('・')} のいずれかを指定してください` } };
       return { payload: await executor.compareYears(args.query as SankeyQuery | undefined, baseYear, compareYear) };
     }
     default:

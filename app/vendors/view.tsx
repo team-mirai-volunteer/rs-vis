@@ -136,7 +136,7 @@ export default function VendorsView() {
         <span className="mr-3 inline-block"><span className="font-bold text-mirai-text">1者応札</span> 計{formatBudgetFromYen(summary.single)}</span>
         <span className="mr-3 inline-block"><span className="font-bold text-mirai-text">競争なしの随意契約</span> 計{formatBudgetFromYen(summary.sole)}</span>
         </>}
-        <span className="inline-block text-xs">{sheetYears.length ? `${sheetYears[0] - 1}〜${sheetYears[sheetYears.length - 1] - 1}年度の契約（RS公開API・${sheetYears[sheetYears.length - 1] - 1}年度は暫定）の合計・府省の記載どおり` : ''}</span>
+        <span className="inline-block text-xs">{sheetYears.length ? `${sheetYears[0] - 1}〜${sheetYears[sheetYears.length - 1] - 1}年度の契約の合計・府省の記載どおり` : ''}</span>
       </p>
     </div>
     <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4 lg:flex-row">
@@ -282,7 +282,7 @@ function VendorDetail({ vendorKey, row, signals, onClose, onPrev, onNext, positi
     {full && <>
       <h3 className="mb-1 mt-4 font-bold text-mirai-text-secondary">年度別の受注</h3>
       <table className="w-full table-fixed text-[11px]">
-        <thead className="text-mirai-text-muted"><tr><th className="w-[34%] text-left font-normal" />{full.years.map(y => <th key={y.sheetYear} className="text-right font-normal">{historyYearLabel(String(y.sheetYear)).replace('（暫定）', '*')}</th>)}</tr></thead>
+        <thead className="text-mirai-text-muted"><tr><th className="w-[34%] text-left font-normal" />{full.years.map(y => <th key={y.sheetYear} className="text-right font-normal">{historyYearLabel(String(y.sheetYear))}</th>)}</tr></thead>
         <tbody className="divide-y divide-border tabular-nums">
           {([['契約額', y => yen(y.contractAmount)], ['うち競争入札', y => yen(y.competitiveAmount)], ['うち1者応札', y => yen(y.singleAmount)],
             ['1者応札の件数／記載あり', y => (y.competitiveWithApplicants ? `${y.singleCount}／${y.competitiveWithApplicants}件` : '—')],
@@ -291,7 +291,7 @@ function VendorDetail({ vendorKey, row, signals, onClose, onPrev, onNext, positi
             .map(([label, fmt]) => <tr key={label}><td className="py-1 text-mirai-text-muted">{label}</td>{full.years.map(y => <td key={y.sheetYear} className="py-1 text-right">{fmt(y)}</td>)}</tr>)}
         </tbody>
       </table>
-      <p className="mt-1 text-[10px] text-mirai-text-muted">* は公開途中の暫定値。年度は契約の実績年度（シート年度の前年度）。</p>
+      <p className="mt-1 text-[10px] text-mirai-text-muted">年度は契約の実績年度（シート年度の前年度）。</p>
       {full.ministries.length > 0 && <>
         <h3 className="mb-1 mt-4 font-bold text-mirai-text-secondary">支出元の府省（契約額・全年度）</h3>
         <ul className="m-0 list-none space-y-0.5 p-0">{full.ministries.map(m => <li key={m.ministry} className="flex justify-between gap-2">
@@ -337,7 +337,7 @@ function VendorsHelp() {
     <p className="mt-2 text-mirai-text-muted">いずれも確かめる手がかりで、不適切さの判定ではありません。</p>
     <h2 className="mb-2 mt-4 text-[13px] font-bold">データについて</h2>
     <ul className="m-0 list-disc space-y-1 pl-4 text-mirai-text-subtle">
-      <li>RS公開APIの契約方式（2024〜2026年版シート＝2023〜2025年度の契約。2025年度は公開途中の暫定）。金額・応札者数・落札率は府省の記載どおりです。</li>
+      <li>RSシートの契約方式（2024〜2026年版シート＝2023〜2025年度の契約）。金額・応札者数・落札率は府省の記載どおりです。</li>
       <li>事業者は法人番号でまとめ、番号の無い記載は名前でまとめています。同じ会社が番号あり・なしで別に数えられることがあります。</li>
       <li>一覧は契約額が一定以上の事業者だけです。それ未満は「全事業者から検索」で引けます。補助金・交付金だけの相手は含みません。</li>
       <li>1者応札率は、応札者数の記載がある競争入札に対する件数の割合です。落札率は記載のある契約の単純平均です。</li>

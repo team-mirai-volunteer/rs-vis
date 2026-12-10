@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { MAX_CHAT_MESSAGES, type SankeyChatContext, type SankeyChatMessage, type SankeyChatResponse, type SankeyChatResult } from '@/types/sankey-ai-chat';
 import type { GraphData } from '@/types/sankey-svg';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
+import { SUPPORTED_YEARS } from '@/types/rs-year';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { deleteByokSettings, loadByokSettings, saveByokSettings, type ByokSettings } from '@/client/lib/ai/api-key-store';
 import { DEFAULT_BYOK_MODEL, testOpenRouterKey } from '@/client/lib/ai/openrouter-caller';
@@ -43,7 +44,10 @@ const readOpenSessionId = (): string | null => { try { return window.sessionStor
 const writeOpenSessionId = (id: string | null) => { try { if (id) window.sessionStorage.setItem(OPEN_SESSION_KEY, id); else window.sessionStorage.removeItem(OPEN_SESSION_KEY); } catch { /* 保存できない環境では毎回新規 */ } };
 const formatSessionTime = (ts: number) => new Date(ts).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-const AI_YEARS = new Set(['2024', '2025']);
+const AI_YEARS = new Set<string>(SUPPORTED_YEARS);
+/** 支出データのある最新・最古の年度（支出データの無い年度は近いほうで代用する） */
+const NEWEST_AI_YEAR = SUPPORTED_YEARS[SUPPORTED_YEARS.length - 1];
+const OLDEST_AI_YEAR = SUPPORTED_YEARS[0];
 const EXAMPLES = ['再エネ関連で予算100億円以上の事業', '子育て支援で支出先に自治体が多い事業', 'NTTデータが受注している事業'];
 /** 案内リンクに出す上位事業の数 */
 const LINKED_PROJECTS = 5;
@@ -146,7 +150,7 @@ export function AiAssistant({ open, onClose, sheetYear, page }: {
   // AI が条件を考えるのに使う支出データの年度。支出データの無い年度（予算年度2025以降）は最も近い年度で代用し、
   // できた条件（府省・事業名・金額・スコアなど）を表示中の年度の図に当てる
   const ownData = AI_YEARS.has(String(sheetYear));
-  const yearKey = (ownData ? String(sheetYear) : String(sheetYear > 2025 ? 2025 : 2024)) as SupportedYear;
+  const yearKey = (ownData ? String(sheetYear) : (sheetYear > Number(NEWEST_AI_YEAR) ? NEWEST_AI_YEAR : OLDEST_AI_YEAR)) as SupportedYear;
   const canSend = !!mode && !sending;
 
   const getGraph = useCallback(async (y: SupportedYear): Promise<GraphData> => {

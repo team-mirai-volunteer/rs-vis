@@ -23,6 +23,7 @@ import type { BudgetRequestLinkItem, BudgetRequestLinksFile, BudgetRequestMinist
 
 const FULL_CODE = /^\d{5}-\d{1,4}-\d{2}-\d{4}$/;
 const KOU_CODE = /^\d{3}$/;
+const JIKO_CODE = /^\d{2}-\d{2}$/;
 
 /** 表記ゆれを吸収する: 空白・全角括弧・中黒の違いだけを無視する */
 export function normalizeName(value: string | null | undefined): string {
@@ -51,10 +52,15 @@ export function indexRequestRecords(data: BudgetRequestDataset): PdfIndex {
   const byId = new Map(data.records.map(record => [record.id, record]));
   const docs = new Map(data.documents.map(document => [document.id, document]));
   const kouOf = (record: BudgetRequestRecord): string | null => {
-    if (record.itemCodes.length < 2 || !KOU_CODE.test(record.itemCodes[1])) return null;
+    // 項 は 事項（NN-NN）の 1 つ手前の段。一般会計 [組織, 項, 事項, …]、勘定のある特会 [会計, 勘定, 項, 事項, …]
+    // （例 05/2/240 = 労働保険/雇用勘定/項）、勘定の無い特会 [会計, 項, 事項, …]、復興特会 [会計, 所管, 組織, 項, 事項, …]。
+    // 勘定・組織の段を 項 と取り違えると、勘定・組織全体の 目 を合算してしまう
+    const jiko = record.itemCodes.findIndex(code => JIKO_CODE.test(code));
+    const depth = jiko >= 2 ? jiko : /^\d{1,2}$/.test(record.itemCodes[1] ?? '') && KOU_CODE.test(record.itemCodes[2] ?? '') ? 3 : 2;
+    if (record.itemCodes.length < depth || !KOU_CODE.test(record.itemCodes[depth - 1])) return null;
     let current = record.parentId ? byId.get(record.parentId) : undefined;
     while (current) {
-      if (current.itemCodes.length === 2) return current.projectName;
+      if (current.itemCodes.length === depth) return current.projectName;
       current = current.parentId ? byId.get(current.parentId) : undefined;
     }
     return null;
@@ -133,12 +139,13 @@ export function buildLinks(data: BudgetRequestDataset, lines: RsLine[], sheetYea
     let match: PdfMoku | undefined;
     let matchedBy: BudgetRequestLinkItem['matchedBy'] = 'kou-moku';
     for (const ministry of ministryKeys) {
-      match = index.byKouMoku.get(key4(ministry, line.organization, line.kou, line.moku));
+      // RS の 組織・勘定 が空欄（特許特会・復興特会など）の行は、明細表側で組織の無い行（department 無し → 府省名）と引く
+      match = index.byKouMoku.get(key4(ministry, line.organization || ministry, line.kou, line.moku));
       if (match) break;
     }
     if (!match && subaccount) match = index.bySubKouMoku.get([subaccount, line.kou, line.moku].map(normalizeName).join('|'));
     if (!match) for (const ministry of ministryKeys) {
-      const candidates = index.byMoku.get(key3(ministry, line.organization, line.moku));
+      const candidates = index.byMoku.get(key3(ministry, line.organization || ministry, line.moku));
       if (candidates && candidates.size === 1) { match = [...candidates.values()][0]; matchedBy = 'moku-unique'; break; }
     }
     if (!match && subaccount) {

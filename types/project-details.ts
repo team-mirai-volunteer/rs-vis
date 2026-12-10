@@ -5,6 +5,8 @@
  * 出力先: public/data/rs2024-project-details.json
  */
 
+import type { ProjectRsPolicy } from './rs-policies';
+
 /**
  * 実施方法のフラグ（CSV列25-30）
  */
@@ -70,6 +72,12 @@ export interface ProjectDetail {
 
   /** 旧事業番号（列31） */
   oldProjectNumber: string;
+
+  /** 属する施策（府省の政策体系）。/api/project-details が rs-policies-{年}.json から付け足す。データの無い事業は null */
+  rsPolicies?: ProjectRsPolicy[] | null;
+
+  /** AI による1行要約（RS の事業名・目的・概要から生成）。/api/project-details が project-oneliners.json から付け足す。無い事業は null */
+  oneLiner?: string | null;
 }
 
 /**

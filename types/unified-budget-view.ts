@@ -234,6 +234,7 @@ export const DEFAULT_UNIFIED_TOP_N: Record<UnifiedColumn, number> = {
   program: 40,
   'program-spending': 40,
   recipient: 60,
+  award: 60,
 };
 
 /** 集約ノードの名前に使う単位（「41項」のように件数で出す） */
@@ -247,6 +248,7 @@ export const UNIFIED_AGGREGATE_UNITS: Record<UnifiedColumn, string> = {
   program: '事業',
   'program-spending': '事業',
   recipient: '支出先',
+  award: '件の落札',
 };
 
 export const AGGREGATE_ID_PREFIX = '__others__';

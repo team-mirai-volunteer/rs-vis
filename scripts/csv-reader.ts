@@ -22,8 +22,8 @@ export function readShiftJISCSV(filePath: string): CSVRow[] {
  * @returns パースされたオブジェクト配列
  */
 function parseCSV(content: string): CSVRow[] {
-  const lines = content.split(/\r?\n/);
-  if (lines.length === 0) {
+  const records = parseCSVRecords(content.replace(/^﻿/, ''));
+  if (records.length === 0) {
     return [];
   }
 
@@ -31,20 +31,17 @@ function parseCSV(content: string): CSVRow[] {
   // RSシステムのCSVはダウンロード時期によってヘッダの括弧が全角「予算額（歳出予算項目ごと）」と
   // 半角「予算額(歳出予算項目ごと)」で揺れ、同一ファイル内で混在することもある
   // （例: 2-1 の「翌年度への繰越し(合計）」）。各スクリプトは半角表記で列名を参照しているので、
-  // ヘッダだけ NFKC 正規化して揃える（データ本体は生値のまま）。先頭のBOMも除く。
-  const headers = parseLine(lines[0].replace(/^﻿/, '')).map(h => h.normalize('NFKC').trim());
+  // ヘッダだけ NFKC 正規化して揃える（データ本体は生値のまま）。
+  const headers = records[0].map(h => h.normalize('NFKC').trim());
 
-  // データ行をパース
   const rows: CSVRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (line === '') {
+  for (let i = 1; i < records.length; i++) {
+    const values = records[i];
+    if (values.length === 1 && values[0] === '') {
       continue; // 空行をスキップ
     }
-
-    const values = parseLine(line);
     if (values.length !== headers.length) {
-      console.warn(`Line ${i + 1}: カラム数が一致しません (期待: ${headers.length}, 実際: ${values.length})`);
+      console.warn(`Record ${i + 1}: カラム数が一致しません (期待: ${headers.length}, 実際: ${values.length})`);
       continue;
     }
 
@@ -59,40 +56,50 @@ function parseCSV(content: string): CSVRow[] {
 }
 
 /**
- * CSV行を解析してフィールド配列に分割
- * ダブルクォート囲みのフィールドに対応
- * @param line CSV行
- * @returns フィールド配列
+ * CSV全体をレコード（フィールド配列）の配列に分割する（RFC 4180）。
+ * 2026年版以降の公式CSVはダブルクォート内に改行を含むセル（事業概要・所見など）があるため、
+ * 行単位ではなく文字単位で読む。各フィールドは前後の空白を除く（従来の挙動）。
  */
-function parseLine(line: string): string[] {
-  const fields: string[] = [];
-  let currentField = '';
+export function parseCSVRecords(content: string): string[][] {
+  const records: string[][] = [];
+  let fields: string[] = [];
+  let field = '';
   let inQuotes = false;
 
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    const nextChar = line[i + 1];
-
-    if (char === '"' && inQuotes && nextChar === '"') {
-      // エスケープされたダブルクォート
-      currentField += '"';
-      i++; // 次の文字をスキップ
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i];
+    if (inQuotes) {
+      if (char === '"') {
+        if (content[i + 1] === '"') {
+          field += '"'; // エスケープされたダブルクォート
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += char;
+      }
     } else if (char === '"') {
-      // クォートの開始/終了
-      inQuotes = !inQuotes;
-    } else if (char === ',' && !inQuotes) {
-      // フィールド区切り
-      fields.push(currentField.trim());
-      currentField = '';
+      inQuotes = true;
+    } else if (char === ',') {
+      fields.push(field.trim());
+      field = '';
+    } else if (char === '\n' || char === '\r') {
+      if (char === '\r' && content[i + 1] === '\n') i++;
+      fields.push(field.trim());
+      records.push(fields);
+      fields = [];
+      field = '';
     } else {
-      currentField += char;
+      field += char;
     }
   }
+  if (field !== '' || fields.length > 0) {
+    fields.push(field.trim());
+    records.push(fields);
+  }
 
-  // 最後のフィールドを追加
-  fields.push(currentField.trim());
-
-  return fields;
+  return records;
 }
 
 /**

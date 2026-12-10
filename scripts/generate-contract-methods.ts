@@ -1,6 +1,6 @@
 /**
  * 支出先ごとの契約方式・応札者数・落札率を抜き出す。公式CSV（5-1）があればそれを、無い年度は RS公開APIの取得データを使う（scripts/rs-sheet-groups.ts）。
- *   node scripts/fetch-rs-api.mjs 2026   # CSV の無い年度だけ API を取得
+ *   node scripts/fetch-rs-api.mjs {年}   # CSV の無い年度だけ API を取得
  *   npx tsx scripts/generate-contract-methods.ts 2025
  * 出力: public/data/contract-methods-{シート年度}.json(.gz)。
  * 契約概要は支出行データ（project-quality-recipients）に既にあるので持たない（金額で突き合わせる）。

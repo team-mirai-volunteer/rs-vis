@@ -1,3 +1,4 @@
+import { LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
 import { unifiedProjectNameFilterUrl, unifiedRecipientNameFilterUrl } from '@/app/lib/unified-budget/links';
 /**
  * API応答に埋め込む関連リンク（HATEOAS）の組み立て。
@@ -37,14 +38,14 @@ export function recipientLinks(key: string, year?: string): {
 
 /**
  * 統合ビュー（/budget-sankey）を名前で絞り込んだ状態で開くディープリンク。
- * かつては /sankey-svg（fnp / fnr）を指していた。year は RS シート年度（未指定は 2025）。
+ * かつては /sankey-svg（fnp / fnr）を指していた。year は RS シート年度（未指定は最新の版）。
  */
 export function sankeyProjectViewLink(projectName: string, year?: string): string {
-  return unifiedProjectNameFilterUrl(projectName, year ?? '2025');
+  return unifiedProjectNameFilterUrl(projectName, year ?? String(LATEST_SHEET_YEAR));
 }
 
 export function sankeyRecipientViewLink(recipientName: string, year?: string): string {
-  return unifiedRecipientNameFilterUrl(recipientName, year ?? '2025');
+  return unifiedRecipientNameFilterUrl(recipientName, year ?? String(LATEST_SHEET_YEAR));
 }
 
 /** 法人番号から外部サイト（gBizINFO）へのリンク */

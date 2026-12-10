@@ -9,7 +9,7 @@ import { API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes'
 import { loadPolicyEvaluations } from '@/app/lib/api/policy-evaluations-loader';
 import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
 import { loadOutcomeCounts } from '@/app/lib/api/outcome-counts';
-import { parseQualityYear, qualitySourceYear, QUALITY_YEAR_ERROR, type QualityYear } from '@/app/lib/api/quality-year';
+import { parseQualityApiYear, qualitySourceYear, QUALITY_API_YEAR_ERROR, type QualityYear, qualityYearValue, type QualityYearValue } from '@/app/lib/api/quality-year';
 
 /**
  * Sankey 図に重ねるための、事業ごとの政策評価サマリ。
@@ -47,14 +47,16 @@ export interface PolicySummaryEntry {
 
 /** `?pid=` 指定時の応答。1事業の完全な政策評価を返す */
 export interface PolicyEvaluationResponse {
-  year: number;
+  /** シート年度は数値、要求年度は 'r2027' などのキー */
+  year: QualityYearValue;
   /** 政策類型 id → 表示名 */
   categories: Record<string, string>;
   evaluation: PolicyEvaluation;
 }
 
 export interface PolicySummaryResponse {
-  year: number;
+  /** シート年度は数値、要求年度は 'r2027' などのキー */
+  year: QualityYearValue;
   /** 番号 → ラベル の対応表。クライアントで文字列を復元するために同梱する */
   recommendations: Record<number, string>;
   actions: Record<number, string>;
@@ -107,7 +109,7 @@ function build(year: QualityYear): PolicySummaryResponse {
   }
 
   const result: PolicySummaryResponse = {
-    year: Number(year),
+    year: qualityYearValue(year),
     recommendations: invert(RECOMMENDATION_ORDER),
     actions: invert(IMPROVEMENT_ACTION_ORDER),
     categories: POLICY_CATEGORY_LABELS,
@@ -120,9 +122,9 @@ function build(year: QualityYear): PolicySummaryResponse {
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    const year = parseQualityYear(url.searchParams.get('year'));
+    const year = parseQualityApiYear(url.searchParams);
     if (year === null) {
-      return NextResponse.json({ error: QUALITY_YEAR_ERROR }, { status: 400 });
+      return NextResponse.json({ error: QUALITY_API_YEAR_ERROR }, { status: 400 });
     }
     // pid 指定は「サイドパネル等から1事業だけ引きたい」用途。サマリの圧縮形では
     // 判定理由（recommendationReason・findings）まで返せないため、完全な
@@ -135,7 +137,7 @@ export async function GET(req: Request) {
       }
       return NextResponse.json(
         {
-          year: Number(year),
+          year: qualityYearValue(year),
           categories: POLICY_CATEGORY_LABELS,
           evaluation,
         } satisfies PolicyEvaluationResponse,
