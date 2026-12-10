@@ -1,4 +1,4 @@
-import { parseQualityApiYear } from '../app/lib/api/quality-year';
+import { parseQualityApiYear, qualityYearQuery } from '../app/lib/api/quality-year';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,6 +18,14 @@ test('実績年度と旧シート年度URLが同じデータを選び、要求�
   assert.equal(sheetYearFromParams(new URLSearchParams('year=2026'), 'year', true), 'r2026');
   assert.equal(parseQualityApiYear(new URLSearchParams('year=2026')), 'r2026');
   assert.equal(parseQualityApiYear(new URLSearchParams('sheetYear=2026')), '2026');
+  // 2026 年版の実績は画面では fiscalYear=2025。旧 year=2026 より優先し、API へは sheetYear=2026 で渡す
+  assert.equal(sheetYearFromParams(new URLSearchParams('fiscalYear=2025'), 'year', true), '2026');
+  assert.equal(sheetYearFromParams(new URLSearchParams('fiscalYear=2025&year=2026'), 'year', true), '2026');
+  assert.equal(qualityYearQuery('2026'), 'sheetYear=2026');
+  assert.equal(qualityYearQuery('r2026'), 'year=r2026');
+  assert.equal(qualityYearQuery(2025), 'year=2025');
+  assert.equal(parseQualityApiYear(new URLSearchParams('sheetYear=r2026')), null);
+  assert.equal(parseQualityApiYear(new URLSearchParams('sheetYear=2026&year=r2027')), '2026', 'sheetYear を優先');
   for (const fiscal of [2026, 2027]) {
     const key = `r${fiscal}`;
     assert.equal(fiscalYear(key), fiscal);

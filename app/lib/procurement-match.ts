@@ -7,7 +7,7 @@
  * 照合は、その組（法人 × 親府省）の契約と落札をまとめて割り当てる（matchContracts）。
  * 1 件の落札には、税込の落札価格を超えて RS の金額を割り当てない（同じ額の別の契約が 1 件の落札に集まらないように）。
  *
- * 一致（exact）: 件名の Dice 係数が 0.6 以上で、以下の金額条件を満たす。件名の裏付けが弱い金額一致は推定。落札 1 件に RS の契約 1 行
+ * 一致（exact）: 件名の Dice 係数が 0.3 以上で、以下の金額条件を満たす。件名の裏付けが弱い金額一致（と前年度に一致で使った落札）は推定。落札 1 件に RS の契約 1 行
  *   - 落札価格 × 1.1（円未満切り捨て）が RS の金額と 1 円単位で一致（落札は税抜、RS は税込とみられる）
  *   - 落札価格がそのまま RS の金額と一致（税込で落札した契約）
  *   - 税込で 0.1% 以内（端数処理の差）。ただし差が 1,000 円を超えるものは件名も似ていること
@@ -62,6 +62,11 @@ export interface ProcurementMatchResult {
 }
 
 export const NAME_SIMILARITY = 0.6;
+/**
+ * 金額が合った組を一致とする件名の Dice 係数の下限。金額の裏付けがあるので推定（NAME_SIMILARITY）より緩い。
+ * 2024〜2026 年版の抜き取りで 0.3 以上はほぼ同じ契約、0.2 未満には「ロッカールーム整備等工事 ↔ 液晶ディスプレイの納入」のような別件が混ざった
+ */
+export const EXACT_NAME_SIMILARITY = 0.3;
 /** 税込で一致とみなす誤差（相対）。端数処理の差を吸収する */
 export const NEAR_TOLERANCE = 0.001;
 /** 0.1% 以内でも、件名を見ずに一致とする差の上限（円）。大きな契約で 0.1% は数百万円になる */
@@ -76,8 +81,11 @@ export const ESTIMATED_YEARS_BACK = 3;
 const YEAR = '(20\\d{2}|(?:令和|平成|R)(?:\\d{1,2}|元)|\\d(?!\\d))';
 /** 件名の頭の年度: 令和７年度 / R7年度 / 2025年度 / ７年度 / 令和6・7年度 / 令和6年度～令和8年度 / 2024～2026年度 */
 const TITLE_YEAR = new RegExp(`^${YEAR}(?:年度)?(?:[・~〜\\-－]${YEAR})?年度(分)?`);
-/** 頭の括弧: 【再公告】のような年度を含まないものは外し、（令和7年度）のように年度を含むものは中身だけ残す */
-const LEADING_BRACKET = /^[【[(「『〔]([^】\])」』〕]*)[】\])」』〕]/;
+/**
+ * 頭の括弧: 【再公告】のような年度を含まないものは外し、（令和7年度）のように年度を含むものは中身だけ残す。
+ * 「」『』は件名そのものの引用（「ラジオ放送聴取等の実態に関する調査研究」）なので中身を残す。外すと何も残らないときも中身を残す
+ */
+const LEADING_BRACKET = /^([【[(「『〔])([^】\])」』〕]*)[】\])」』〕]/;
 
 /** NFKC・空白除去のうえ、調達ポータルの案件名の頭に付く番号（07-0049-0018 など）と括弧を除く */
 function cleanTitle(s: string): string {
@@ -85,7 +93,10 @@ function cleanTitle(s: string): string {
   for (let i = 0; i < 3; i++) {
     const m = t.match(LEADING_BRACKET);
     if (!m) break;
-    t = (m[1]!.includes('年度') ? m[1]! : '') + t.slice(m[0].length);
+    const rest = t.slice(m[0].length);
+    const keep = m[1] === '「' || m[1] === '『' || m[2]!.includes('年度') || rest === '';
+    t = (keep ? m[2]! : '') + rest;
+    if (keep) break; // 中身を残したら、その中の括弧はそのまま
   }
   return t;
 }
@@ -129,8 +140,10 @@ const RULE_ORDER: Record<ProcurementMatchRule, number> = { tax: 0, pretax: 1, 't
 
 /**
  * 同じ法人・同じ親府省の RS の契約と落札をまとめて照合する。返り値は contracts と同じ並び（照合できなければ null）。
- * 1. 一致: 候補の組を「規則 → 件名の似ている順 → 執行年度に近い順」に並べ、契約も落札も 1 回ずつ割り当てる
+ * 1. 一致: 金額が合い件名も似ている組を「規則 → 件名の似ている順 → 執行年度に近い順」に並べ、契約も落札も 1 回ずつ割り当てる
  * 2. 推定: 一致しなかった契約について、件名の似ている順に、落札の残りの枠（税込の落札価格 − 割り当て済み）に収まるものを割り当てる
+ * 3. 推定: 金額だけが合う組（件名の裏付けが弱い・前年度に一致で使った落札）を、まだ使っていない落札に 1 回ずつ割り当てる。
+ *    件名で選んだ 2 より後にするのは、金額だけの候補が落札の枠を先に使い切らないため
  */
 export function matchContracts(contracts: readonly MatchableContract[], candidates: readonly MatchableAward[], execYear: number): (ProcurementMatchResult | null)[] {
   const result: (ProcurementMatchResult | null)[] = contracts.map(() => null);
@@ -155,12 +168,14 @@ export function matchContracts(contracts: readonly MatchableContract[], candidat
       }
     }
   });
-  const confirmed = (p: Pair) => !p.a.priorExact && p.score >= NAME_SIMILARITY;
+  const confirmed = (p: Pair) => !p.a.priorExact && p.score >= EXACT_NAME_SIMILARITY;
+  const amountOnly: Pair[] = [];
   exactPairs.sort((x, y) => Number(confirmed(y)) - Number(confirmed(x)) || RULE_ORDER[x.rule] - RULE_ORDER[y.rule] || y.score - x.score || Math.abs(execYear - x.a.year) - Math.abs(execYear - y.a.year) || x.ci - y.ci);
   for (const p of exactPairs) {
+    if (!confirmed(p)) { amountOnly.push(p); continue; }
     if (result[p.ci] || allocated.has(p.a.id)) continue;
     const amount = contracts[p.ci]!.amount;
-    result[p.ci] = { tier: confirmed(p) ? 'exact' : 'estimated', rule: p.rule, awards: [{ id: p.a.id, amount }] };
+    result[p.ci] = { tier: 'exact', rule: p.rule, awards: [{ id: p.a.id, amount }] };
     allocated.set(p.a.id, Math.max(amount, taxOf.get(p.a.id)!)); // 一致した落札は使い切る
   }
 
@@ -183,6 +198,13 @@ export function matchContracts(contracts: readonly MatchableContract[], candidat
     if (used + amount > taxOf.get(p.a.id)!) continue;
     result[p.ci] = { tier: 'estimated', rule: 'name-partial', awards: [{ id: p.a.id, amount }] };
     allocated.set(p.a.id, used + amount);
+  }
+
+  for (const p of amountOnly) {
+    if (result[p.ci] || allocated.has(p.a.id)) continue;
+    const amount = contracts[p.ci]!.amount;
+    result[p.ci] = { tier: 'estimated', rule: p.rule, awards: [{ id: p.a.id, amount }] };
+    allocated.set(p.a.id, Math.max(amount, taxOf.get(p.a.id)!));
   }
   return result;
 }

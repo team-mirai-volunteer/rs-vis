@@ -50,5 +50,7 @@ export type QualityYearValue = number | string;
 export const qualityYearValue = (year: QualityYear): QualityYearValue => isRequestYear(year) ? year : Number(year);
 
 export const QUALITY_YEAR_ERROR = `対応していない年度です（${QUALITY_YEARS.join(' | ')}）`;
+/** year・sheetYear の両方を受ける API（parseQualityApiYear）のエラー。year=2026 は要求年度なので、2026 年版の実績は sheetYear で指定する */
+export const QUALITY_API_YEAR_ERROR = `対応していない年度です（year=${QUALITY_YEARS.filter(y => y !== '2026').join(' | ')}。2026 は r2026 として読む。2026 年版の実績は sheetYear=${SUPPORTED_YEARS.join(' | ')}）`;
 
 export { SUPPORTED_YEARS };

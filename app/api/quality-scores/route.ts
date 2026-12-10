@@ -5,7 +5,7 @@ import {
   toQualityScoreProjection,
 } from '@/app/lib/api/quality-scores-loader';
 import { buildMetadata, QUALITY_SCORE_NOTES, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
-import { parseQualityApiYear, QUALITY_YEAR_ERROR, qualitySourceYear } from '@/app/lib/api/quality-year';
+import { parseQualityApiYear, QUALITY_API_YEAR_ERROR, qualitySourceYear } from '@/app/lib/api/quality-year';
 import { projectLinks } from '@/app/lib/api/links';
 
 // 型の正典は app/lib/api/quality-scores-loader.ts（/quality ページ等はそちらを import する）
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const year = parseQualityApiYear(url.searchParams);
     if (year === null) {
-      return NextResponse.json({ error: QUALITY_YEAR_ERROR }, { status: 400 });
+      return NextResponse.json({ error: QUALITY_API_YEAR_ERROR }, { status: 400 });
     }
 
     // pids=1,2,3 指定時: 該当事業のみの軽量プロジェクションを返す（エージェント探索用・数KB）
