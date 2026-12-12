@@ -50,6 +50,13 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // 分析の作例は public/examples/<名前>/index.html に置く自己完結の静的ページ。
+  // public 配下は index.html を自動では返さないので、拡張子なしの URL で開けるようにする。
+  async rewrites() {
+    return [
+      { source: '/examples/supplementary-budget', destination: '/examples/supplementary-budget/index.html' },
+    ];
+  },
   // データ JSON の関数同梱はトレーサーの推測に任せず明示制御する。
   // 生 .json（展開後 96MB級）が同梱されると Vercel の関数上限 250MB を超えるため
   // （PR #259 で /api/ai/sankey-chat が実測 270MB でデプロイ失敗）、
