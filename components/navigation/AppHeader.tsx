@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
-import { Landmark, Sparkles } from 'lucide-react';
+import { BarChart3, Landmark, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { PageNavMenu } from './PageNavMenu';
@@ -104,6 +104,7 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
 }) {
   // 主要ナビは右スロットの幅しだいで入り切らなくなる。文字の途中で切れないよう、
   // 収まらない項目は丸ごと隠す（全件は右端のメニューから辿れる）。768px 以上なら幅に応じて出せる分だけ出す（以前は 1280px 未満で全部隠していた）
+  const isAnalyze = usePathname().startsWith('/developers');
   const navRef = useRef<HTMLElement>(null);
   const [fitCount, setFitCount] = useState<number>(PRIMARY_PAGES.length);
   // 主要ナビの項目にホバー・フォーカスしたとき、正式名と説明を小さなカードで出す。
@@ -181,6 +182,21 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
             );
           })}
         </nav>
+        {/* 「自分で分析する」はビューではなく入口なので、主要ナビとは縦線で区切って置く */}
+        <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-mirai-border md:block" />
+        <Link
+          href="/developers"
+          aria-current={isAnalyze ? 'page' : undefined}
+          className={cn(
+            'hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-colors md:inline-flex',
+            isAnalyze
+              ? 'bg-mirai-surface-teal font-bold text-primary-accent'
+              : 'font-medium text-mirai-text-subtle hover:bg-mirai-surface hover:text-mirai-text'
+          )}
+        >
+          <BarChart3 className="size-3.5" aria-hidden="true" />
+          自分で分析する
+        </Link>
         {hint && (
           <div
             id={hintId}

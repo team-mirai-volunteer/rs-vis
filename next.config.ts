@@ -55,6 +55,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: '/examples/supplementary-budget', destination: '/examples/supplementary-budget/index.html' },
+      // 外部の AI に案内する MCP の公開 URL（/developers に載せる）。実体は /api/mcp（そちらも互換のため残す）
+      { source: '/mcp', destination: '/api/mcp' },
     ];
   },
   // データ JSON の関数同梱はトレーサーの推測に任せず明示制御する。
