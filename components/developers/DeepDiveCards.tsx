@@ -90,7 +90,7 @@ export function AgentCard({ tabs, note }: { tabs: readonly AgentTab[]; note: str
       tag="本格的に分析したい人向け"
       tagClass="bg-[#f7e8db] text-[#805f34]"
       title="コーディングエージェントで、手元で分析する"
-      body="Claude CodeやCodexなどで、データを丸ごと自分のパソコンに置いて分析します。AIがスクリプトを書いて全事業を集計するので、統計的な分析も、切り口を変えながら何十回でも試せます。"
+      body="Claude CodeやCodexなどで、データを丸ごと自分のパソコンに置いて分析します。AIがスクリプトを書いて全事業を集計できるので、統計的な分析も、切り口を変えながら何十回でも試せます。"
       openLabel="始め方を見る"
     >
       <Pills items={tabs} index={index} onPick={setIndex} label="やり方" />
