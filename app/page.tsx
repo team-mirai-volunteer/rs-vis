@@ -123,11 +123,11 @@ export default function Home() {
         <section aria-labelledby="use-data-heading" className="space-y-3">
           <div>
             <h2 id="use-data-heading" className="text-lg font-bold tracking-normal">データを使って分析する</h2>
-            <p className="text-sm text-mirai-text-muted">同じデータを、お使いの AI やプログラムから引けます（β）。</p>
+            <p className="text-sm text-mirai-text-muted">同じデータを、お使いの AI から使えます。</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {[
-              { href: '/developers', title: '開発者・分析者向け', body: 'MCP サーバー・分析スキル・API のつなぎ方' },
+              { href: '/developers', title: '自分で分析する', body: 'ふだん使っている AI に文を1つ貼るだけで、国の予算を分析できます' },
               { href: '/reports/supplementary-budget', title: '作例：「補正予算はほとんど精査されない」って本当？', body: 'このデータで作った分析の例（エディ個人の作例）' },
             ].map(item => (
               <a

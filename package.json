@@ -23,7 +23,7 @@
     "test:tax-burden": "tsx --test tests/tax-burden.test.ts tests/tax-burden-api.test.ts",
     "test:unified-budget": "tsx --test tests/unified-budget-sort.test.ts tests/unified-budget-policy-aggregate.test.ts tests/unified-budget-links.test.ts tests/unified-budget-filter.test.ts tests/unified-budget-ministry.test.ts",
     "dev": "next dev --turbopack",
-    "prebuild": "bash scripts/decompress-data.sh",
+    "prebuild": "bash scripts/decompress-data.sh && node scripts/build-skill-zip.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint --dir app --dir client --dir components --dir types",

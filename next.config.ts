@@ -68,10 +68,14 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    return STATIC_REPORTS.map(slug => ({
-      source: `/reports/${slug}`,
-      destination: `/reports/${slug}/index.html`,
-    }));
+    return [
+      ...STATIC_REPORTS.map(slug => ({
+        source: `/reports/${slug}`,
+        destination: `/reports/${slug}/index.html`,
+      })),
+      // 外部の AI に案内する MCP の公開 URL（/developers に載せる）。実体は /api/mcp（そちらも互換のため残す）
+      { source: '/mcp', destination: '/api/mcp' },
+    ];
   },
   // データ JSON の関数同梱はトレーサーの推測に任せず明示制御する。
   // 生 .json（展開後 96MB級）が同梱されると Vercel の関数上限 250MB を超えるため
