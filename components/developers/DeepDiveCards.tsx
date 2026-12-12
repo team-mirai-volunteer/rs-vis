@@ -67,7 +67,7 @@ export function McpCard({ clients, skillHref }: { clients: readonly ConnectClien
     <Card
       tag="何度も使う人向け"
       tagClass="bg-mirai-surface-teal text-[#0b5f52]"
-      title="AIに「MCP」と「スキル」を入れる"
+      title="AIツールに「MCP」と「スキル」を導入する"
       body="一度設定すれば、毎回URLを貼らなくても、いつものAIとの会話の中ですぐに分析を始められます。金額の単位や年度の数え方など、データの読み方の注意も最初から踏まえて答えます。"
       openLabel="設定のしかたを見る"
     >
