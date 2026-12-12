@@ -1,0 +1,112 @@
+/**
+ * 「自分で分析する」ページ（/developers）の文言とデータ。
+ *
+ * ページの約束は「ふだん使っている AI に、下の依頼文を貼るだけで分析できる」こと。
+ * 依頼文の先頭の /ai（app/ai/route.ts）が AI 向けの案内で、AI はそこから API をたどって答える。
+ * 答えの例の数字は本番の /api/project-budget-history の値（事業名に「花粉」が入る5事業の totalBudget の合計）。
+ * データを更新したら tests/developers-content.test.ts が食い違いを検出するので、ここの数字も直す。
+ */
+import { SITE_URL } from '@/app/lib/site-url';
+
+/** 案内は本番の URL にそろえる（プレビューやローカルでも、利用者が貼る先は本番） */
+export const PUBLIC_ORIGIN = 'https://rs-vis.team-mir.ai';
+export const MCP_ENDPOINT = `${PUBLIC_ORIGIN}/mcp`;
+export const REPO_URL = 'https://github.com/team-mirai-volunteer/rs-vis';
+export const SKILL_ZIP_HREF = '/downloads/rs-vis-data.zip';
+export const REPORT_HREF = '/examples/supplementary-budget';
+export const PAGE_URL = new URL('/developers', SITE_URL).href;
+
+/** 依頼文。画面の3行とコピーされる文は、この配列から作るので必ず一致する。2行目の question だけ書き換えてもらう */
+export const PROMPT = {
+  before: `${PUBLIC_ORIGIN}/ai を読んで、政府予算ビューのデータで調べてください。`,
+  label: '知りたいこと：',
+  question: '花粉症対策に、国はいくら使っているの？ ここ数年の予算の推移をグラフにして。',
+  after: '数字には出典とサイトで確かめるためのリンクを付けて、データから分かることと分からないことを分けて書いてください。',
+} as const;
+
+export const PROMPT_TEXT = `${PROMPT.before}\n${PROMPT.label}${PROMPT.question}\n${PROMPT.after}`;
+
+/** 答えの例で集計した事業（事業名に「花粉」が入る事業。2026年度に始まる要求事業 21429 は予算0円のため除く） */
+export const EXAMPLE_PROJECT_IDS = [20868, 19649, 7675, 3352] as const;
+/** 中心の事業（「サイトで確かめる」のリンク先） */
+export const EXAMPLE_MAIN_PROJECT = { pid: 20868, name: '花粉の少ない森林への転換促進緊急総合対策' } as const;
+
+/** 答えの例のグラフ。億円（totalBudget の合計を小数第2位で丸めた値）。表示は label */
+export const EXAMPLE_SERIES: readonly { fiscalYear: number; oku: number; label: string }[] = [
+  { fiscalYear: 2021, oku: 1.07, label: '1.1億' },
+  { fiscalYear: 2022, oku: 1.09, label: '1.1億' },
+  { fiscalYear: 2023, oku: 1.05, label: '1.1億' },
+  { fiscalYear: 2024, oku: 117.12, label: '117億' },
+  { fiscalYear: 2025, oku: 111.85, label: '112億' },
+];
+
+/** 検証済みのモデル（実際に依頼文を貼って、期待どおりの答えが返ったもの）と、確かめた時点 */
+export const VERIFIED_MODELS = { models: ['Claude Opus 5.5', 'ChatGPT 6 Pro'], asOf: '2026年12月' } as const;
+
+export interface ConnectClient {
+  label: string;
+  steps: string[];
+  code: string;
+}
+
+/** 「AIに MCP とスキルを入れる」の手順。画面の名前は変わりやすいので、各社のヘルプの名前に合わせる */
+export const CONNECT_CLIENTS: readonly ConnectClient[] = [
+  {
+    label: 'Claude',
+    steps: [
+      '左のメニューの「カスタマイズ」→「コネクタ」を開く',
+      '「追加」→「カスタムコネクタを追加」を選び、名前と下のURLを入れる（認証はいりません）',
+      'スキルも使うときは、「カスタマイズ」→「スキル」→「追加」で、ダウンロードしたZIPファイルをアップロードする',
+      'チャット欄の「＋」から「政府予算ビュー」がオンになっているのを確かめて質問する',
+    ],
+    code: MCP_ENDPOINT,
+  },
+  {
+    label: 'ChatGPT',
+    steps: [
+      'Web版のChatGPTで「プラグイン」（chatgpt.com/plugins）を開き、「＋」→「Add custom MCP server」を選ぶ',
+      '名前と下のURLを入れ、認証は「なし」にして、注意書きを確かめてから作成する',
+      '開発者モードを求められたら、「設定」→「セキュリティとログイン」でオンにする',
+      'チャット欄で「@」を入力して「政府予算ビュー」を選び、質問する',
+    ],
+    code: MCP_ENDPOINT,
+  },
+];
+
+export interface AgentTab {
+  label: string;
+  code: string;
+}
+
+const agentCode = (command: string) =>
+  [
+    `git clone ${REPO_URL}.git`,
+    'cd rs-vis',
+    command,
+    '',
+    '# 起動したら、日本語で頼むだけ',
+    '# 「全事業の予算と執行額を集計して、',
+    '#   府省ごとの執行率を低い順にグラフにして。',
+    '#   グラフと集計したCSVは output フォルダに保存して」',
+  ].join('\n');
+
+/** 「コーディングエージェントで、手元で分析する」のタブ */
+export const AGENT_TABS: readonly AgentTab[] = [
+  { label: 'Claude Code', code: agentCode('claude') },
+  { label: 'Codex', code: agentCode('codex') },
+];
+
+export const AGENT_NOTE =
+  'リポジトリには全事業・全支出先のデータと、データの読み方を書いた指示書（スキル）が入っています。AIはそれを読んでから、手元のデータで集計します。';
+
+/** 作例（エディ個人の分析）の「やったこと」 */
+export const CASE_STEPS = [
+  '補正予算だけで予算が付いた事業を、全件拾い出した',
+  '当初予算・補正予算・実際に使われた額を5年分並べた',
+  '新しく作られた事業の概要・成果の指標・AI評価を読んだ',
+  '契約のやり方と応札した会社の数を比べた',
+] as const;
+
+/** 出典の書き方 */
+export const ATTRIBUTION_TEXT = `出典：行政事業レビュー見える化サイト（内閣官房）、財務省 予算書・決算書データベース ほか。
+チームみらい「政府予算ビュー」（${PUBLIC_ORIGIN}）が編集・加工`;
