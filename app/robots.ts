@@ -11,6 +11,13 @@ export default function robots(): MetadataRoute.Robots {
         // 一括取得は /data/*.json.gz（gzip圧縮済み）を利用してもらう。
         disallow: ['/data/*.json', '/api/'],
       },
+      {
+        // 利用者に頼まれてページを読みに来る AI（クローラーではない）。
+        // /ai の案内に沿って API を読めるよう、/api/ を開ける。
+        userAgent: ['ChatGPT-User', 'Claude-User', 'Perplexity-User'],
+        allow: '/',
+        disallow: ['/data/*.json'],
+      },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,
   };
