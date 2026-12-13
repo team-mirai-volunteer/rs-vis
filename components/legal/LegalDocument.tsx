@@ -28,6 +28,7 @@ export function LegalDocument({ title, updated, lead, children }: {
           <nav aria-label="関連ページ" className="mt-10 flex flex-wrap gap-x-5 gap-y-2 border-t border-mirai-border pt-4 text-sm">
             <Link href="/terms" className="font-bold text-primary-accent underline underline-offset-4">利用規約</Link>
             <Link href="/privacy" className="font-bold text-primary-accent underline underline-offset-4">プライバシーポリシー</Link>
+            <Link href="/sources" className="font-bold text-primary-accent underline underline-offset-4">出典</Link>
             <Link href="/" className="text-mirai-text-subtle underline underline-offset-4">トップへ戻る</Link>
           </nav>
         </article>

@@ -5,5 +5,8 @@
  */
 export const PRODUCT_NAME = '政府予算ビュー';
 
-/** 出典表示に使う「運営者 + 製品名」 */
-export const PRODUCT_ATTRIBUTION = `チームみらい ${PRODUCT_NAME}`;
+/**
+ * 利用者に案内する本番の URL。依頼文・出典の書き方など、利用者が外へ貼る文はこれにそろえる
+ * （プレビューやローカルでも、利用者が貼る先は本番。OGP・canonical は app/lib/site-url.ts の SITE_URL）。
+ */
+export const PUBLIC_ORIGIN = 'https://rs-vis.team-mir.ai';

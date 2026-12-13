@@ -15,6 +15,10 @@ import {
   PUBLIC_ORIGIN,
   REPORT_HREF,
 } from '../app/analyze/content';
+import { ATTRIBUTION_SHORT, SOURCES_URL } from '../app/lib/data-sources';
+import { MCP_INSTRUCTIONS } from '../app/lib/ai/mcp-tools';
+import { GET as aiGuide } from '../app/ai/route';
+import sitemap from '../app/sitemap';
 
 test('依頼文は3行で、2行目の書き換える部分を含む', () => {
   const lines = PROMPT_TEXT.split('\n');
@@ -56,4 +60,25 @@ test('旧 URL /developers は /analyze へ転送される', () => {
 
 test('/llms.txt は /ai と同じ案内を返す', () => {
   assert.match(readFileSync('app/llms.txt/route.ts', 'utf8'), /export \{ GET \} from '\.\.\/ai\/route'/);
+});
+
+test('出典の案内は、短い形「出典：https://rs-vis.team-mir.ai/sources」1本にそろっている', async () => {
+  assert.equal(ATTRIBUTION_SHORT, '出典：https://rs-vis.team-mir.ai/sources');
+  assert.equal(SOURCES_URL, `${PUBLIC_ORIGIN}/sources`);
+  assert.ok(existsSync('app/sources/page.tsx'));
+  // /analyze・/ai（/llms.txt も同じ）・MCP の instructions・スキルが同じ文を案内する
+  assert.match(readFileSync('app/analyze/page.tsx', 'utf8'), /\{ATTRIBUTION_SHORT\}/);
+  const guide = await (await aiGuide(new Request('http://localhost:3000/ai'))).text();
+  assert.ok(guide.includes(`「${ATTRIBUTION_SHORT}」`));
+  assert.ok(MCP_INSTRUCTIONS.includes(`「${ATTRIBUTION_SHORT}」`));
+  assert.ok(readFileSync('skills/rs-vis-data/SKILL.md', 'utf8').includes(`「${ATTRIBUTION_SHORT}」`));
+  // 長い出典文を案内している箇所が残っていない
+  for (const text of [guide, MCP_INSTRUCTIONS, readFileSync('skills/rs-vis-data/SKILL.md', 'utf8'), readFileSync('app/analyze/page.tsx', 'utf8')]) {
+    assert.doesNotMatch(text, /が編集・加工」|による編集・加工」/);
+  }
+});
+
+test('出典ページ /sources は sitemap とフッターに載っている', () => {
+  assert.ok(sitemap().some(entry => entry.url.endsWith('/sources')));
+  assert.match(readFileSync('components/legal/LegalLinks.tsx', 'utf8'), /href="\/sources"/);
 });
