@@ -104,7 +104,7 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
 }) {
   // 主要ナビは右スロットの幅しだいで入り切らなくなる。文字の途中で切れないよう、
   // 収まらない項目は丸ごと隠す（全件は右端のメニューから辿れる）。768px 以上なら幅に応じて出せる分だけ出す（以前は 1280px 未満で全部隠していた）
-  const isAnalyze = usePathname().startsWith('/developers');
+  const isAnalyze = usePathname().startsWith('/analyze');
   const navRef = useRef<HTMLElement>(null);
   const [fitCount, setFitCount] = useState<number>(PRIMARY_PAGES.length);
   // 主要ナビの項目にホバー・フォーカスしたとき、正式名と説明を小さなカードで出す。
@@ -144,7 +144,7 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
         config.className
       )}
     >
-      <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 rounded-2xl border border-mirai-border bg-card px-4 shadow-xs sm:h-12 sm:flex-nowrap">
+      <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 rounded-2xl border border-mirai-border bg-card px-4 shadow-xs max-[359px]:px-3 sm:h-12 sm:flex-nowrap">
         {/* ブランドマーク。チームみらいのワードマークはいったん外し、丸地のアイコン＋製品名にする */}
         <Link href="/" className="flex h-12 shrink-0 items-center gap-2 transition-opacity hover:opacity-80" aria-label={`${PRODUCT_NAME} トップ`}>
           <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-full bg-mirai-gradient text-mirai-text">
@@ -185,7 +185,7 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
         {/* 「自分で分析する」はビューではなく入口なので、主要ナビとは縦線で区切って置く */}
         <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-mirai-border md:block" />
         <Link
-          href="/developers"
+          href="/analyze"
           aria-current={isAnalyze ? 'page' : undefined}
           className={cn(
             'hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-colors md:inline-flex',
@@ -213,7 +213,19 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
         <div ref={slotRef} className={cn('order-last h-[46px] basis-full items-center gap-2 overflow-x-auto pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:ml-auto sm:h-12 sm:basis-auto sm:overflow-visible sm:pb-0', config.hasControls ? 'flex' : 'hidden')} />
         {/* 右スロットがあれば sm 以上ではそちらが ml-auto を持つ（両方に持たせると余白が二分され中央に寄る）。
             右スロットが無いページ（トップなど）は自身で右端へ寄せる */}
-        <div className={cn('ml-auto flex h-12 shrink-0 items-center gap-1.5', config.hasControls && 'sm:ml-0')}>
+        <div className={cn('ml-auto flex h-12 shrink-0 items-center gap-1 sm:gap-1.5', config.hasControls && 'sm:ml-0')}>
+          {/* スマホ（md 未満）では主要ナビが隠れるので、「自分で分析する」を短い名前のボタンでここに出す */}
+          <Link
+            href="/analyze"
+            aria-label="自分で分析する"
+            aria-current={isAnalyze ? 'page' : undefined}
+            className={cn(
+              'inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-mirai-border px-2 text-xs font-bold transition-colors md:hidden',
+              isAnalyze ? 'bg-mirai-surface-teal text-primary-accent' : 'bg-card text-mirai-text-subtle hover:bg-mirai-surface'
+            )}
+          >
+            <BarChart3 className="size-4" aria-hidden="true" /><span className="max-[359px]:sr-only">分析</span>
+          </Link>
           {/* AI ナビ。全件メニューの左に、同じ体裁の丸ボタンで置く */}
           <Button
             variant="outline"

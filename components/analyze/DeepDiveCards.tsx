@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import type { AgentTab, ConnectClient } from '@/app/developers/content';
+import type { AgentTab, ConnectClient } from '@/app/analyze/content';
 
 function Pills<T extends { label: string }>({ items, index, onPick, label }: { items: readonly T[]; index: number; onPick: (i: number) => void; label: string }) {
   return (

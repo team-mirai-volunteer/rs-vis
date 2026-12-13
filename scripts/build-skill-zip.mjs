@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 分析スキル skills/rs-vis-data/ を ZIP にまとめ、public/downloads/rs-vis-data.zip に書き出す。
- * /developers の「分析スキルをダウンロード」から配る。ビルドのたびに作り直す（生成物は Git 管理しない）。
+ * /analyze の「分析スキルをダウンロード」から配る。ビルドのたびに作り直す（生成物は Git 管理しない）。
  *
  * Claude のスキルのアップロードは、ZIP の最上位にスキルのフォルダ（rs-vis-data/）がある形でないと認識されないため、
  * 中身は rs-vis-data/SKILL.md などのパスで格納する。依存を増やさないよう、ZIP は自前で組み立てる（deflate のみ）。

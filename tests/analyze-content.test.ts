@@ -1,5 +1,5 @@
 /**
- * 「自分で分析する」ページ（app/developers/content.ts）が、実際のルート・データと食い違っていないか。
+ * 「自分で分析する」ページ（app/analyze/content.ts）が、実際のルート・データと食い違っていないか。
  * 依頼文の先頭の /ai、案内している MCP の URL、答えの例の数字が、どれも本物とずれると、ページの約束が守れなくなる。
  */
 import { test } from 'node:test';
@@ -14,7 +14,7 @@ import {
   PROMPT_TEXT,
   PUBLIC_ORIGIN,
   REPORT_HREF,
-} from '../app/developers/content';
+} from '../app/analyze/content';
 
 test('依頼文は3行で、2行目の書き換える部分を含む', () => {
   const lines = PROMPT_TEXT.split('\n');
@@ -48,6 +48,10 @@ test('答えの例の数字は、予算の推移データの合計と一致す�
     const sum = EXAMPLE_PROJECT_IDS.reduce((n, pid) => n + (projects[pid]?.find(p => p.fiscalYear === s.fiscalYear)?.totalBudget ?? 0), 0);
     assert.equal(Math.round(sum / 1e6) / 100, s.oku, `${s.fiscalYear}年度`);
   }
+});
+
+test('旧 URL /developers は /analyze へ転送される', () => {
+  assert.match(readFileSync('next.config.ts', 'utf8'), /source: '\/developers', destination: '\/analyze', permanent: true/);
 });
 
 test('/llms.txt は /ai と同じ案内を返す', () => {

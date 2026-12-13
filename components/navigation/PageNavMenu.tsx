@@ -3,6 +3,7 @@
 import { fiscalNavigationUrl } from '@/app/lib/rs-fiscal-year';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Check, Menu } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,7 @@ export function PageNavMenu({
   theme?: 'auto' | 'light';
 }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
@@ -58,7 +60,9 @@ export function PageNavMenu({
           {/* メニュー外クリックで閉じる。sm 未満ではメニューを画面に対して左右 12px で固定し（ボタン基準だと左右の余白が非対称になる）、sm 以上はボタンの右端に揃える */}
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden="true" />
           <nav aria-label="全ページ" className="fixed inset-x-3 top-[63px] z-50 max-h-[calc(100dvh-5rem)] w-auto overflow-y-auto rounded-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-56 lg:w-64 2xl:w-72 border border-mirai-border bg-card p-1.5 text-sm shadow-soft">
-            <MenuLink href="/" label="トップ" isCurrent={current === '/'} onSelect={() => setOpen(false)} />
+            <MenuLink href="/" label="トップ" isCurrent={current === '/' && !pathname.startsWith('/analyze')} onSelect={() => setOpen(false)} />
+            {/* ビューではなく入口。主なビューの手前に置く */}
+            <MenuLink href="/analyze" label="自分で分析する" isCurrent={pathname.startsWith('/analyze')} onSelect={() => setOpen(false)} />
             {MENU_GROUPS.map(group => (
               <div key={group.heading} className="mt-1 border-t border-border pt-1">
                 <p className="px-2.5 pb-0.5 pt-1.5 text-[11px] font-bold text-mirai-text-muted">{group.heading}</p>

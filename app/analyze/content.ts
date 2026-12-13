@@ -1,10 +1,10 @@
 /**
- * 「自分で分析する」ページ（/developers）の文言とデータ。
+ * 「自分で分析する」ページ（/analyze）の文言とデータ。
  *
  * ページの約束は「ふだん使っている AI に、下の依頼文を貼るだけで分析できる」こと。
  * 依頼文の先頭の /ai（app/ai/route.ts）が AI 向けの案内で、AI はそこから API をたどって答える。
  * 答えの例の数字は本番の /api/project-budget-history の値（事業名に「花粉」が入る5事業の totalBudget の合計）。
- * データを更新したら tests/developers-content.test.ts が食い違いを検出するので、ここの数字も直す。
+ * データを更新したら tests/analyze-content.test.ts が食い違いを検出するので、ここの数字も直す。
  */
 import { SITE_URL } from '@/app/lib/site-url';
 
@@ -14,7 +14,7 @@ export const MCP_ENDPOINT = `${PUBLIC_ORIGIN}/mcp`;
 export const REPO_URL = 'https://github.com/team-mirai-volunteer/rs-vis';
 export const SKILL_ZIP_HREF = '/downloads/rs-vis-data.zip';
 export const REPORT_HREF = '/examples/supplementary-budget';
-export const PAGE_URL = new URL('/developers', SITE_URL).href;
+export const PAGE_URL = new URL('/analyze', SITE_URL).href;
 
 /** 依頼文。画面の3行とコピーされる文は、この配列から作るので必ず一致する。2行目の question だけ書き換えてもらう */
 export const PROMPT = {

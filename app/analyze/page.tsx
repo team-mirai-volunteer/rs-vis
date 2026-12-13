@@ -4,9 +4,9 @@ import { Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PRODUCT_NAME } from '@/components/navigation/pages';
-import { CopyPromptButton } from '@/components/developers/CopyPromptButton';
-import { AgentCard, McpCard } from '@/components/developers/DeepDiveCards';
-import { FallingBills } from '@/components/developers/FallingBills';
+import { CopyPromptButton } from '@/components/analyze/CopyPromptButton';
+import { AgentCard, McpCard } from '@/components/analyze/DeepDiveCards';
+import { FallingBills } from '@/components/analyze/FallingBills';
 import { SITE_URL } from '@/app/lib/site-url';
 import {
   AGENT_NOTE,
@@ -109,7 +109,7 @@ function ExampleChart() {
  * 何度も使う人（MCP とスキル）・本格的に分析したい人（コーディングエージェント）への道と、作例を置く。
  * 文言とデータは ./content.ts。依頼文の先頭の /ai は app/ai/route.ts。
  */
-export default function DevelopersPage() {
+export default function AnalyzePage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-mirai-text">
       <AppHeader current="/" />
