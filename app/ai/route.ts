@@ -13,6 +13,8 @@ function guide(base: string): string {
   const q = (s: string) => encodeURIComponent(s);
   return `# 政府予算ビュー：AI 向けの案内
 
+この案内は要約せずに全文を読んでください。お使いの道具がページを要約して返す場合は、curl などで直接取得できるなら、この URL（${base}/ai。${base}/llms.txt も同じ内容）を取得し直してから調べてください。
+
 このページは、利用者に頼まれて「政府予算ビュー」（${base}）のデータで国の予算を調べる AI のための案内です。
 データは JSON の API で取れます。認証は不要です。下の手順で調べ、最後の「答え方」に従って答えてください。
 
