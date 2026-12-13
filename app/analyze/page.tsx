@@ -114,7 +114,7 @@ export default function AnalyzePage() {
     <div className="flex min-h-screen flex-col bg-background text-mirai-text">
       <AppHeader current="/" />
 
-      <main className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col gap-[72px] px-4 pt-6 pb-20">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-[72px] px-4 pt-6 pb-20 sm:px-6 lg:px-8">
         {/* ヒーロー：3ステップ */}
         <section aria-labelledby="h-hero" className="flex flex-col gap-5 rounded-3xl bg-mirai-gradient p-4 sm:p-10 lg:p-14">
           <h1 id="h-hero" className="text-[28px]/[1.35] font-bold tracking-normal [word-break:auto-phrase] sm:text-[44px]/[1.35]">
@@ -241,7 +241,7 @@ export default function AnalyzePage() {
                 <i aria-hidden="true" className="block h-0.5 w-6 bg-[#D7372B]" />
                 分析してみた｜補正予算
               </span>
-              <span className="relative text-[clamp(30px,3.3vw,44px)] leading-[1.25] font-black tracking-[.02em] text-mirai-text">
+              <span className="relative text-[clamp(30px,2.9vw,40px)] leading-[1.25] font-black tracking-[.02em] text-mirai-text">
                 「補正予算は
                 <br />
                 <em className="text-[#D7372B] not-italic">ほとんど精査されない</em>」
@@ -296,8 +296,8 @@ export default function AnalyzePage() {
         </section>
       </main>
 
-      <footer className="bg-mirai-text px-4 py-7 text-xs leading-[1.9] text-white">
-        <div className="mx-auto max-w-[1240px]">
+      <footer className="bg-mirai-text px-4 py-7 text-xs leading-[1.9] text-white sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
           <p className="font-bold">チームみらい</p>
           <p className="mt-1 text-white/80">
             データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したものです。AIによる評価はスクリーニングであり、結論ではありません。
