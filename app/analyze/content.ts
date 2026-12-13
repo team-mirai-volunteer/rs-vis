@@ -55,9 +55,12 @@ export const TRY_SERVICES: readonly TryService[] = [
   { id: 'claude', label: 'Claude', url: 'https://claude.ai/new' },
 ];
 
+/** 「〇〇で試す」の横に、押す前から出しておく一言 */
+export const TRY_HINT = '押すと上の文がコピーされ、新しいタブでチャットが開きます。貼り付けて送ってください';
+
 /** ボタンを押したあとの案内（aria-live で読み上げる） */
 export const COPY_NOTICE = {
-  copied: '依頼文をコピーしました。開いたチャット欄に貼り付けて送ってください',
+  copied: '上の文をコピーしました。開いたチャット欄に貼り付けて送ってください',
   failed: 'コピーできませんでした。下の文を選択してコピーし、チャット欄に貼り付けて送ってください',
 } as const;
 
