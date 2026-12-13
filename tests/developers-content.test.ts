@@ -49,3 +49,7 @@ test('答えの例の数字は、予算の推移データの合計と一致す�
     assert.equal(Math.round(sum / 1e6) / 100, s.oku, `${s.fiscalYear}年度`);
   }
 });
+
+test('/llms.txt は /ai と同じ案内を返す', () => {
+  assert.match(readFileSync('app/llms.txt/route.ts', 'utf8'), /export \{ GET \} from '\.\.\/ai\/route'/);
+});
