@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MCP_TOOLS, MCP_INSTRUCTIONS, resolveToolYear } from '../app/lib/ai/mcp-tools';
+import { MCP_TOOLS, MCP_INSTRUCTIONS, STATS_TOOL_NAME, resolveToolYear } from '../app/lib/ai/mcp-tools';
 import { DATA_TOOL_NAMES, TOOLS, executeToolCall, type ChatToolExecutor } from '../app/lib/ai/chat-core';
 
 function stubExecutor(): { executor: ChatToolExecutor; calls: string[] } {
@@ -37,11 +37,11 @@ function stubExecutor(): { executor: ChatToolExecutor; calls: string[] } {
   return { executor, calls };
 }
 
-test('MCP のカタログはチャットのツールから submit_result を除き、全ツールに year を足したもの', () => {
+test('MCP のカタログはチャットのツールから submit_result を除き、MCP 専用の get_stats を足し、全ツールに year を足したもの', () => {
   const names = MCP_TOOLS.map(t => t.name);
-  assert.deepEqual(names, DATA_TOOL_NAMES);
+  assert.deepEqual(names, [...DATA_TOOL_NAMES, STATS_TOOL_NAME]);
   assert.ok(!names.includes('submit_result'));
-  assert.equal(names.length, TOOLS.length - 2, 'submit_result と navigate_page は MCP に出さない');
+  assert.equal(names.length, TOOLS.length - 2 + 1, 'submit_result と navigate_page は MCP に出さない');
   assert.ok(!names.includes('navigate_page'));
   for (const tool of MCP_TOOLS) {
     const props = tool.inputSchema.properties as Record<string, { enum?: string[] }>;

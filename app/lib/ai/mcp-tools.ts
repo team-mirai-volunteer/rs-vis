@@ -4,11 +4,15 @@
  * チャットのエージェント（chat-core.ts）と同じ `TOOLS` を元にし（会話を終える submit_result・navigate_page は除く）、会話の文脈で決まっていた年度を
  * 明示の引数 `year` に変えて公開する。確定用の `submit_result` は会話を終えるための道具なので出さない。
  * 実行は chat-core の `executeToolCall`（検証込み）に委ね、ここは定義（名前・説明・JSON Schema）だけを持つ Pure 層。
+ *
+ * 例外は MCP 専用の集計ツール `get_stats`（/api/stats と同じ集計）。サンキーの条件を作るチャットには要らないので
+ * chat-core の TOOLS には入れず、ここで定義し、実行は /api/mcp が app/lib/api/stats-loader.ts を直接呼ぶ。
  */
 import { SANKEY_QUERY_DEFAULTS } from '@/app/lib/sankey-query';
 import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 import { ACTION_TOOL_NAMES, TOOLS } from '@/app/lib/ai/chat-core';
 import { PRODUCT_ATTRIBUTION } from '@/app/lib/product';
+import { STATS_BY } from '@/app/lib/stats';
 
 /** MCP クライアントへ送る 1 ツールの定義（JSON Schema はそのまま inputSchema として渡す） */
 export interface McpToolSpec {
@@ -30,6 +34,7 @@ export const MCP_INSTRUCTIONS = [
   'AI 評価（get_quality_scores）は公開資料に基づく独自基準の試行であり、政府の公式評価ではありません。結論ではなく参考情報として示してください。',
   `回答で数字を示すときは出典として「行政事業レビュー見える化サイト（内閣官房）ほか、${PRODUCT_ATTRIBUTION}による編集・加工」と明記してください。`,
   '進め方: search_projects / search_recipients で候補を探し、get_project_detail・get_subcontract_chain・get_quality_scores で深掘りし、条件が固まったら run_sankey_query で件数・金額を確かめます。',
+  '府省ごと・分野ごとの合計や、キーワードで絞った事業の予算の推移のような全体を見る問いは、get_stats で1回で集計できます（割合・順位・増減率は返ってきた行から計算してください）。',
 ].join('\n');
 
 /** JSON Schema に `year` を足して返す（元の定義は変更しない） */
@@ -41,13 +46,38 @@ function withYear(parameters: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
-export const MCP_TOOLS: readonly McpToolSpec[] = TOOLS
-  .filter(t => !ACTION_TOOL_NAMES.includes(t.function.name))
-  .map(t => ({
-    name: t.function.name,
-    description: t.function.description,
-    inputSchema: withYear(t.function.parameters),
-  }));
+/** MCP 専用の集計ツール名（/api/stats と同じ集計。実行は /api/mcp が直接行う） */
+export const STATS_TOOL_NAME = 'get_stats';
+
+const STATS_TOOL: McpToolSpec = {
+  name: STATS_TOOL_NAME,
+  description:
+    '全事業（または q で絞った事業）を決まった切り口で集計する。by=ministry は府省別、by=category は分野別' +
+    '（政府予算ビュー独自の政策類型32分類で、政府の公式分類ではない）で、各行に budgetAmount（歳出予算現額）・execAmount（執行額）・projectCount と、' +
+    '全行の合計 total を返す。by=fiscal_year は予算の年度ごとの推移で、各行に initialBudget（当初予算）・totalBudget（補正・繰越を含む使える予算）・' +
+    'executedAmount（執行額）・projectCount を返す（2025年版シートに載る事業だけの合計なので、古い年度ほど小さく出る。year は使わない）。' +
+    '金額は1円単位。対象は行政事業レビュー対象事業（国の予算の約27%）。割合・順位・増減率は返した行から計算すること。',
+  inputSchema: withYear({
+    type: 'object',
+    properties: {
+      by: { type: 'string', enum: [...STATS_BY], description: '集計の切り口。ministry=府省別、category=分野別、fiscal_year=年度別の推移' },
+      q: { type: 'string', description: '任意。キーワードで事業を絞ってから集計する（search_projects と同じ一致の仕方）。例: "花粉"' },
+      scope: { type: 'string', enum: ['name', 'details'], description: 'q の対象。name（既定）=事業名のみ、details=事業名＋目的・概要の文章' },
+    },
+    required: ['by'],
+  }),
+};
+
+export const MCP_TOOLS: readonly McpToolSpec[] = [
+  ...TOOLS
+    .filter(t => !ACTION_TOOL_NAMES.includes(t.function.name))
+    .map(t => ({
+      name: t.function.name,
+      description: t.function.description,
+      inputSchema: withYear(t.function.parameters),
+    })),
+  STATS_TOOL,
+];
 
 /** 引数の year を取り出し、無ければ既定年度にする（未対応の値はエラー文を返す） */
 export function resolveToolYear(args: Record<string, unknown>): { year: SupportedYear } | { error: string } {

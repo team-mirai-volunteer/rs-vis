@@ -56,6 +56,8 @@ export interface QualityScoreItem {
   effectiveReason?: string;        // 有効性判定の根拠（AI時）
   aiSource?: string;               // "openrouter:<model>" | "heuristic"
   totalScore: number | null;
+  /** 政策類型の id（policy-evaluation.ts の POLICY_CATEGORY_GROUPS の32分類。score-project-quality-ai.py が付与） */
+  policyCategory?: string | null;
   // 事業期間（rs<year>-project-details.json から結合）。長期化した事業の洗い出しに使う
   startYear?: number | null;
   endYear?: number | null;
