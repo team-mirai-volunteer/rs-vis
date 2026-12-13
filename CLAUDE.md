@@ -18,7 +18,7 @@ npm test                # 全ドメイン・API単体テスト
 
 日本の2024年度予算・支出データをインタラクティブなSankey図で可視化する Next.js アプリ。
 
-**公開ページ**: `/`（トップ。各ビューへの入口）、`/budget-sankey`（メイン・統合ビュー。メニュー名「サンキー図」。会計→所管→項→目→事業→支出先を 1 本のサンキーで見る。「RSのみ」プリセットが旧 `/sankey-svg` 相当。`/sankey-svg` は旧パラメータを写してここへリダイレクト）、`/subcontracts`、`/mof-budget-overview`（URL直打ち）、`/quality`（URL直打ち）、`/project-bubble`（URL直打ち・事業バブルチャート＝意味的2次元配置）、`/fiscal-space`（財政余力の条件比較）、`/tax-burden`（税・社会保険料の負担比較）、`/examples/supplementary-budget`（分析の作例「補正予算はほとんど精査されない？」。`public/examples/` に置いた自己完結の静的 HTML を `next.config.ts` の rewrite で返す。個人による分析でチームみらいの公式見解ではない）
+**公開ページ**: `/`（トップ。各ビューへの入口）、`/budget-sankey`（メイン・統合ビュー。メニュー名「サンキー図」。会計→所管→項→目→事業→支出先を 1 本のサンキーで見る。「RSのみ」プリセットが旧 `/sankey-svg` 相当。`/sankey-svg` は旧パラメータを写してここへリダイレクト）、`/subcontracts`、`/mof-budget-overview`（URL直打ち）、`/quality`（URL直打ち）、`/project-bubble`（URL直打ち・事業バブルチャート＝意味的2次元配置）、`/fiscal-space`（財政余力の条件比較）、`/tax-burden`（税・社会保険料の負担比較）、`/analyze`（「自分で分析する」。ふだん使っている AI に依頼文を貼るだけで分析できることを伝える入口。旧 `/developers` はここへ転送。依頼文の先頭の `/ai`（`/llms.txt` も同じ中身）が AI 向けの案内）、`/examples/supplementary-budget`（分析の作例「補正予算はほとんど精査されない？」。`public/examples/` に置いた自己完結の静的 HTML を `next.config.ts` の rewrite で返す。個人による分析でチームみらいの公式見解ではない）
 
 **Key Statistics**: 151.12兆円 総予算 / 5,003事業 / 26,823支出先（予算年度2023実績・再委託先含む）
 

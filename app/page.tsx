@@ -127,7 +127,7 @@ export default function Home() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {[
-              { href: '/developers', title: '自分で分析する', body: 'ふだん使っている AI に文を1つ貼るだけで、国の予算を分析できます' },
+              { href: '/analyze', title: '自分で分析する', body: 'ふだん使っている AI に文を1つ貼るだけで、国の予算を分析できます' },
               { href: '/examples/supplementary-budget', title: '作例：「補正予算はほとんど精査されない」って本当？', body: 'このデータで作った分析の例（エディ個人の作例）' },
             ].map(item => (
               <a
