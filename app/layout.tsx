@@ -7,11 +7,12 @@ import { SiteGoogleAnalytics } from '@/components/analytics/SiteGoogleAnalytics'
 import { AppHeaderProvider } from '@/components/navigation/AppHeader';
 import "./globals.css";
 
-// 和文フォント。400（本文）/ 500（中肉）/ 700（見出し）を最低限ロード
+// 和文フォント。400（本文）/ 500（中肉）/ 700（見出し）/ 900（/analyze の作例カードの極太見出し）をロード。
+// 和文の字形は unicode-range で分割配信され、使われた太さ・文字の分だけブラウザが取得する
 const notoSansJP = Noto_Sans_JP({
   variable: "--font-noto-sans-jp",
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
+  weight: ["400", "500", "700", "900"],
   display: "swap",
 });
 
