@@ -3,7 +3,7 @@ import { loadSpendingSearchRows } from '@/app/lib/api/quality-recipients-loader'
 import { getQualityScore } from '@/app/lib/api/quality-scores-loader';
 import { searchSpending } from '@/app/lib/search/spending-search';
 import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
-import { projectLinks, sankeyProjectViewLink } from '@/app/lib/api/links';
+import { absoluteUrl, aiGuideMeta, projectLinks, requestOrigin, sankeyProjectViewLink } from '@/app/lib/api/links';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 
 const MAX_LIMIT = 100;
@@ -27,6 +27,7 @@ function projectMinistry(year: SupportedYear, pid: string): string | null {
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
+    const origin = requestOrigin(req);
     const q = url.searchParams.get('q') ?? '';
     if (q.trim().length < MIN_QUERY_LENGTH) {
       return NextResponse.json({ error: `q パラメータは${MIN_QUERY_LENGTH}文字以上で指定してください` }, { status: 400 });
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
 
     const nextOffset = offset + limit < totalHits ? offset + limit : null;
     const body = {
-      metadata: buildMetadata(year, { query: q, totalHits, limit, offset }, SPENDING_SEARCH_NOTES),
+      metadata: buildMetadata(year, { query: q, totalHits, limit, offset, ...aiGuideMeta(origin) }, SPENDING_SEARCH_NOTES),
       aggregate: {
         hitCount: aggregate.hitCount,
         projectCount: aggregate.projectCount,
@@ -69,14 +70,14 @@ export async function GET(req: Request) {
           matchedIn,
           excerpt,
           links: {
-            ...projectLinks(row.pid, year),
-            sankeyProjectViewLink: name ? sankeyProjectViewLink(name, year) : null,
+            ...projectLinks(row.pid, year, origin),
+            sankeyProjectViewLink: name ? sankeyProjectViewLink(name, year, origin) : null,
           },
         };
       }),
       links: {
         next: nextOffset != null
-          ? `/api/search/spending?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}`
+          ? absoluteUrl(`/api/search/spending?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}`, origin)
           : null,
       },
     };

@@ -1,15 +1,35 @@
 import { unifiedProjectNameFilterUrl, unifiedRecipientNameFilterUrl } from '@/app/lib/unified-budget/links';
 /**
  * API応答に埋め込む関連リンク（HATEOAS）の組み立て。
- * すべて相対URLで返し、ホスト名に依存しない。
+ * origin（リクエスト元。\`requestOrigin(req)\`）を渡すと絶対 URL で返す。応答を要約して読む AI は
+ * 相対パスを組み立て損ねるため、API ルートは origin を渡す（Issue #100）。省略時は相対 URL。
  *
  * 例外は API ガイドへの外部リンクだけで、これは配置先ごとに異なるため
  * 環境変数で与える（未設定なら応答に含めない）。リポジトリURLを直書きすると
  * 公開ミラーの応答が開発元リポジトリを指してしまう。
  */
 import { isValidCorporateNumber } from '@/app/lib/recipient-key';
+import { AI_GUIDE_VERSION } from '@/app/lib/product';
 
-export function projectLinks(pid: string | number, year?: string): {
+/** リクエスト元の origin（例: https://rs-vis.team-mir.ai） */
+export function requestOrigin(req: Request): string {
+  return new URL(req.url).origin;
+}
+
+/** origin があればパスを絶対 URL にする */
+export function absoluteUrl(path: string, origin?: string): string {
+  return origin ? new URL(path, origin).href : path;
+}
+
+/**
+ * 応答の metadata に入れる AI 向け案内（/ai）のありか。版は /analyze の依頼文の ?v= と同じ定数。
+ * 要約された /ai の代わりに、API の応答から案内へたどれるようにする。
+ */
+export function aiGuideMeta(origin: string): { docs: string; docsVersion: string } {
+  return { docs: `${origin}/ai?v=${AI_GUIDE_VERSION}`, docsVersion: AI_GUIDE_VERSION };
+}
+
+export function projectLinks(pid: string | number, year?: string, origin?: string): {
   detail: string;
   subcontracts: string;
   qualityRecipients: string;
@@ -17,21 +37,22 @@ export function projectLinks(pid: string | number, year?: string): {
 } {
   const y = year ? `?year=${year}` : '';
   const yAmp = year ? `&year=${year}` : '';
+  const a = (path: string) => absoluteUrl(path, origin);
   return {
-    detail: `/api/project-details/${pid}${y}`,
-    subcontracts: `/api/subcontracts/${pid}${y}`,
-    qualityRecipients: `/api/quality-scores/recipients?pid=${pid}${yAmp}`,
-    web: `/subcontracts/${pid}${y}`,
+    detail: a(`/api/project-details/${pid}${y}`),
+    subcontracts: a(`/api/subcontracts/${pid}${y}`),
+    qualityRecipients: a(`/api/quality-scores/recipients?pid=${pid}${yAmp}`),
+    web: a(`/subcontracts/${pid}${y}`),
   };
 }
 
-export function recipientLinks(key: string, year?: string): {
+export function recipientLinks(key: string, year?: string, origin?: string): {
   recipient: string;
 } {
   const y = year ? `?year=${year}` : '';
   const encoded = encodeURIComponent(key);
   return {
-    recipient: `/api/recipients/${encoded}${y}`,
+    recipient: absoluteUrl(`/api/recipients/${encoded}${y}`, origin),
   };
 }
 
@@ -39,12 +60,12 @@ export function recipientLinks(key: string, year?: string): {
  * 統合ビュー（/budget-sankey）を名前で絞り込んだ状態で開くディープリンク。
  * かつては /sankey-svg（fnp / fnr）を指していた。year は RS シート年度（未指定は 2025）。
  */
-export function sankeyProjectViewLink(projectName: string, year?: string): string {
-  return unifiedProjectNameFilterUrl(projectName, year ?? '2025');
+export function sankeyProjectViewLink(projectName: string, year?: string, origin?: string): string {
+  return absoluteUrl(unifiedProjectNameFilterUrl(projectName, year ?? '2025'), origin);
 }
 
-export function sankeyRecipientViewLink(recipientName: string, year?: string): string {
-  return unifiedRecipientNameFilterUrl(recipientName, year ?? '2025');
+export function sankeyRecipientViewLink(recipientName: string, year?: string, origin?: string): string {
+  return absoluteUrl(unifiedRecipientNameFilterUrl(recipientName, year ?? '2025'), origin);
 }
 
 /** 法人番号から外部サイト（gBizINFO）へのリンク */

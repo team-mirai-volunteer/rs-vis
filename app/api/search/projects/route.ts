@@ -3,7 +3,7 @@ import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
 import { loadProjectDetails } from '@/app/lib/api/project-details-loader';
 import { searchProjects, PROJECT_SEARCH_SCOPES, type ProjectSearchScope } from '@/app/lib/search/project-search';
 import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
-import { projectLinks, sankeyProjectViewLink } from '@/app/lib/api/links';
+import { absoluteUrl, aiGuideMeta, projectLinks, requestOrigin, sankeyProjectViewLink } from '@/app/lib/api/links';
 
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 20;
@@ -11,6 +11,7 @@ const DEFAULT_LIMIT = 20;
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
+    const origin = requestOrigin(req);
     const q = url.searchParams.get('q') ?? '';
     if (!q.trim()) {
       return NextResponse.json({ error: 'q パラメータが必要です' }, { status: 400 });
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
 
     const nextOffset = offset + limit < totalHits ? offset + limit : null;
     const body = {
-      metadata: buildMetadata(year, { query: q, scope, totalHits, limit, offset, sortBy }),
+      metadata: buildMetadata(year, { query: q, scope, totalHits, limit, offset, sortBy, ...aiGuideMeta(origin) }),
       items: items.map(({ item: i, matchedIn }) => ({
         pid: i.pid,
         name: i.name,
@@ -51,13 +52,13 @@ export async function GET(req: Request) {
         redelegationDepth: i.redelegationDepth,
         matchedIn,
         links: {
-          ...projectLinks(i.pid, year),
-          sankeyView: sankeyProjectViewLink(i.name, year),
+          ...projectLinks(i.pid, year, origin),
+          sankeyView: sankeyProjectViewLink(i.name, year, origin),
         },
       })),
       links: {
         next: nextOffset != null
-          ? `/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}&sort=${sortBy}&scope=${scope}`
+          ? absoluteUrl(`/api/search/projects?q=${encodeURIComponent(q)}&year=${year}&limit=${limit}&offset=${nextOffset}&sort=${sortBy}&scope=${scope}`, origin)
           : null,
       },
     };
