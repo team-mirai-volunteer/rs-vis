@@ -20,7 +20,8 @@ export function parseYear(value: string | null): SupportedYear | null {
 /** 全API共通のデータ留意事項 */
 export const COMMON_NOTES: readonly string[] = [
   '全金額は1円単位です（千円単位ではありません）',
-  '事業年度YEARのデータは予算年度YEAR-1の実績を表します（例: 2024年度データ=2023年度予算の執行実績）',
+  'year は行政事業レビューのシートの年で、year=YEAR のデータは YEAR-1年度の予算と執行を表します（例: year=2025 は2024年度の予算・執行。metadata.fiscalYear が予算の年度）',
+  'null は未確定・未報告です。0 として数えたりグラフに描いたりしないでください',
   '対象は行政事業レビュー対象事業のみで、国の全予算の約27%です（国債費・地方交付税等は含みません）',
   '「その他」(支出先名がそのまま報告されたもの)と「その他の支出先」(表示件数制限からの集計ノード)は別物です',
 ];
@@ -46,6 +47,8 @@ export function buildMetadata(
 ): Record<string, unknown> {
   return {
     year: Number(year),
+    /** 予算の年度（シートの年の前年度） */
+    fiscalYear: Number(year) - 1,
     unit: 'JPY',
     generatedAt: new Date().toISOString(),
     notes: [...COMMON_NOTES, ...(extraNotes ?? [])],

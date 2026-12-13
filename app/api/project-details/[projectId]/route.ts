@@ -6,8 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { API_CACHE_CONTROL, SUPPORTED_YEARS } from '@/app/lib/api/api-notes';
-import { projectLinks } from '@/app/lib/api/links';
+import { API_CACHE_CONTROL, SUPPORTED_YEARS, buildMetadata } from '@/app/lib/api/api-notes';
+import { aiGuideMeta, projectLinks, requestOrigin } from '@/app/lib/api/links';
 import { loadProjectDetails } from '@/app/lib/api/project-details-loader';
 
 type SupportedYear = typeof SUPPORTED_YEARS[number];
@@ -53,9 +53,16 @@ export async function GET(
       );
     }
 
-    // レスポンス（既存フィールドはそのまま、関連リンクのみ追加）
+    // レスポンス（既存フィールドはそのまま、共通メタ情報と関連リンクを追加）
+    const origin = requestOrigin(request);
     return NextResponse.json(
-      { ...detail, links: projectLinks(projectId, yearParam) },
+      {
+        ...detail,
+        metadata: buildMetadata(yearParam, { projectId: Number(projectId), ...aiGuideMeta(origin) }, [
+          'oldProjectNumber は前の年度のシートでの事業番号です。旧事業とのつながりを調べるときに使ってください',
+        ]),
+        links: projectLinks(projectId, yearParam, origin),
+      },
       {
         headers: {
           'Cache-Control': API_CACHE_CONTROL,
