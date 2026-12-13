@@ -53,3 +53,7 @@ test('答えの例の数字は、予算の推移データの合計と一致す�
 test('旧 URL /developers は /analyze へ転送される', () => {
   assert.match(readFileSync('next.config.ts', 'utf8'), /source: '\/developers', destination: '\/analyze', permanent: true/);
 });
+
+test('/llms.txt は /ai と同じ案内を返す', () => {
+  assert.match(readFileSync('app/llms.txt/route.ts', 'utf8'), /export \{ GET \} from '\.\.\/ai\/route'/);
+});
