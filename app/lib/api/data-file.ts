@@ -16,6 +16,24 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
+import { createHash } from 'node:crypto';
+
+// Keep the original dataset intact. Reject a partial or stale release as a unit.
+function decodeData<T>(fileName: string, raw: Buffer): T {
+  const original = JSON.parse(raw.toString('utf8'));
+  if (fileName !== 'project-quality-scores-2026.json' || process.env.RS_ASTRA_2026 !== '1') {
+    return original as T;
+  }
+  type Row = { pid: string; aiSource: string };
+  const release = tryReadDataJson<{ baseHash: string; items: Row[] }>('astra-quality-scores-2026.json');
+  if (!release || release.baseHash !== createHash('sha256').update(raw).digest('hex')
+      || !Array.isArray(release.items) || release.items.length !== original.length
+      || !release.items.every((row, i) => row.pid === original[i].pid
+        && row.aiSource === 'codex:gpt-6.3-astra:low:v1')) {
+    throw new Error('Astra 2026 release is missing, incomplete or stale. Unset RS_ASTRA_2026 to restore Luna.');
+  }
+  return release.items as T;
+}
 
 /** raw 優先・.gz フォールバックで読む。どちらの置き場にも無ければ null */
 export function tryReadDataJson<T>(fileName: string): T | null {
@@ -31,11 +49,11 @@ export function tryReadDataJson<T>(fileName: string): T | null {
     path.join(process.cwd(), 'data', 'server', fileName),
   ];
   for (const base of candidates) {
-    if (fs.existsSync(base)) {
-      return JSON.parse(fs.readFileSync(base, 'utf-8')) as T;
+    if (fs.existsSync(base) && fileName !== 'astra-quality-scores-2026.json') {
+      return decodeData<T>(fileName, fs.readFileSync(base));
     }
     if (fs.existsSync(`${base}.gz`)) {
-      return JSON.parse(zlib.gunzipSync(fs.readFileSync(`${base}.gz`)).toString('utf-8')) as T;
+      return decodeData<T>(fileName, zlib.gunzipSync(fs.readFileSync(`${base}.gz`)));
     }
   }
   return null;

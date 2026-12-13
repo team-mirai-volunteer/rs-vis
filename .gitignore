@@ -54,7 +54,10 @@ next-env.d.ts
 !/public/data/dictionaries/*.csv
 
 # raw CSV data (939MB) and build artifacts (houjin.db etc.)
-/data/
+/data/*
+!/data/astra-evaluation/
+/data/astra-evaluation/**/failures/
+/data/astra-evaluation/**/*.tmp
 
 # IDE
 .vscode/
