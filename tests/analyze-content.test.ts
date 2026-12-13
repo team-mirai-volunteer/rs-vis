@@ -63,8 +63,12 @@ test('/llms.txt は /ai と同じ案内を返す', () => {
   assert.match(readFileSync('app/llms.txt/route.ts', 'utf8'), /export \{ GET \} from '\.\.\/ai\/route'/);
 });
 
-test('出典の案内は「出典：https://rs-vis.team-mir.ai」1本にそろっている', async () => {
-  assert.equal(ATTRIBUTION_TEXT, '出典：https://rs-vis.team-mir.ai');
+test('出典の案内は、利用規約 第6条4項の条件を満たす1つの形にそろっている', async () => {
+  assert.equal(ATTRIBUTION_TEXT, '出典：チームみらい 政府予算ビュー（https://rs-vis.team-mir.ai）行政事業レビュー見える化サイト等を加工');
+  // 第6条4項：「チームみらい 政府予算ビュー」・本サービスの URL・元データの公開元・編集・加工した旨
+  const terms = readFileSync('app/terms/page.tsx', 'utf8');
+  assert.match(terms, /出典として「チームみらい \{PRODUCT_NAME\}」と本サービスの URL、および元データの公開元を明記し、当団体が編集・加工したデータである旨を示す/);
+  for (const part of ['チームみらい 政府予算ビュー', PUBLIC_ORIGIN, '行政事業レビュー見える化サイト', '加工']) assert.ok(ATTRIBUTION_TEXT.includes(part), part);
   const page = readFileSync('app/analyze/page.tsx', 'utf8');
   const guide = await (await aiGuide(new Request('http://localhost:3000/ai'))).text();
   const skill = readFileSync('skills/rs-vis-data/SKILL.md', 'utf8');
@@ -72,8 +76,8 @@ test('出典の案内は「出典：https://rs-vis.team-mir.ai」1本にそろ�
   assert.ok(guide.includes(`「${ATTRIBUTION_TEXT}」`));
   assert.ok(MCP_INSTRUCTIONS.includes(`「${ATTRIBUTION_TEXT}」`));
   assert.ok(skill.includes(`「${ATTRIBUTION_TEXT}」`));
-  // 以前の長い出典文を案内している箇所が残っていない
-  for (const text of [page, guide, MCP_INSTRUCTIONS, skill]) assert.doesNotMatch(text, /編集・加工」/);
+  // 以前の長い出典文（「…ほか。…が編集・加工」）を案内している箇所が残っていない
+  for (const text of [page, guide, MCP_INSTRUCTIONS, skill]) assert.doesNotMatch(text, /が編集・加工|による編集・加工/);
 });
 
 test('データの断り書きを持つフッターは、国が作成したものではないことを示す', () => {
