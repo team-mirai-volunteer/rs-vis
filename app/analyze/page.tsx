@@ -277,7 +277,7 @@ export default function AnalyzePage() {
         <section aria-labelledby="h-terms" className="flex flex-wrap gap-4">
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-3.5 rounded-[20px] border border-[#d2d2d2] bg-card p-7">
             <h2 id="h-terms" className="text-[22px] font-bold tracking-normal">分析を公開するときは</h2>
-            <p className="text-sm leading-[1.9] text-[#404040]">SNSや記事、動画で使うときは、次の1行を出典として書いてください。AIに頼めば書いてくれます。</p>
+            <p className="text-sm leading-[1.9] text-[#404040]">SNSや記事、動画で使うときは、次のように出典を書いてください。AIに頼めば書いてくれます。</p>
             <pre className="overflow-x-auto rounded-xl bg-mirai-text p-4 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-white">{ATTRIBUTION_TEXT}</pre>
           </div>
           <div className="flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] border border-[#d2d2d2] bg-card p-7 text-sm leading-[1.85]">
