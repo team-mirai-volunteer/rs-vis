@@ -5,7 +5,6 @@ import { AppHeader } from '@/components/navigation/AppHeader';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PRODUCT_NAME } from '@/components/navigation/pages';
 import { PromptComposer } from '@/components/analyze/PromptComposer';
-import { StepNumber } from '@/components/analyze/parts';
 import { AgentCard, McpCard } from '@/components/analyze/DeepDiveCards';
 import { FallingBills } from '@/components/analyze/FallingBills';
 import { SITE_URL } from '@/app/lib/site-url';
@@ -16,7 +15,6 @@ import {
   CASE_STEPS,
   CONNECT_CLIENTS,
   EXAMPLE_MAIN_PROJECT,
-  EXAMPLE_PROJECT_IDS,
   EXAMPLE_SERIES,
   PAGE_URL,
   PROMPT_TEXT,
@@ -122,17 +120,11 @@ export default function AnalyzePage() {
 
           <div className="flex flex-col gap-4 rounded-[20px] bg-white p-4 sm:p-6 shadow-[0_12px_32px_-16px_rgba(15,94,82,.45)] ">
             <ol className="flex flex-col gap-[18px]">
-              {/* 1. 質問を書き換える 2. 「ChatGPTで試す」「Claudeで試す」（コピー＋新しいタブ） */}
-              <PromptComposer />
-              <li className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2.5">
-                <StepNumber n={3} />
-                  <p className="leading-8">
-                    <b className="text-base">AIが調べて答える</b>
-                    <span className="ml-3 inline-block text-[13px] text-[#4c4c4c]">設定や登録は不要です。次のような回答が返ってきます（例）</span>
-                  </p>
-
-                  {/* 答えの例。チャット画面と同じ並び（自分は右寄せの吹き出し、AI は左） */}
-                  <div aria-label="答えの例" className="col-span-2 flex min-w-0 flex-col gap-[18px] rounded-[14px] border border-[#e5e0d6] px-3.5 pt-5 pb-[22px] sm:col-span-1 sm:col-start-2 sm:px-8">
+              {/* 1. この文をコピーする 2. 書き換える 3. 貼って送る（答えの例と「〇〇で試す」） */}
+              <PromptComposer
+                // 答えの例。チャット画面と同じ並び（自分は右寄せの吹き出し、AI は左）
+                example={
+                  <div aria-label="答えの例" className="flex min-w-0 flex-col gap-[18px] rounded-[14px] border border-[#e5e0d6] px-3.5 pt-5 pb-[22px] sm:px-8">
                     <p className={`${BUBBLE} self-end whitespace-pre-wrap sm:max-w-[560px]`}>{PROMPT_TEXT}</p>
 
                     <div className="flex flex-col gap-1.5">
@@ -143,20 +135,16 @@ export default function AnalyzePage() {
                         </p>
                         <ExampleChart />
                         <p>
-                          <b>このデータでは分からないこと</b>：集計したのは事業名に「花粉」が入る事業だけで、治療の研究など、名前に「花粉」が付かない関連事業は含みません。また、金額はその年度に使える予算（補正予算や前年度からの繰越を含む）で、実際に使った額とは違います。中心の事業は2023年度の補正予算で始まりましたが、2023年度の予算はこのデータに入っていません。
-                        </p>
-                        <p>
-                          サイトで確かめる：
+                          <b>分からないこと</b>：名前に「花粉」が付かない関連事業は含みません。{' '}
                           <a href={`/subcontracts/${EXAMPLE_MAIN_PROJECT.pid}?year=2025`} className="font-bold text-primary-accent underline-offset-4 hover:underline">
-                            {EXAMPLE_MAIN_PROJECT.name} ↗
+                            サイトで確かめる ↗
                           </a>
-                          <span className="ml-3 text-mirai-text-muted">（ほか{EXAMPLE_PROJECT_IDS.length - 1}事業）</span>
                         </p>
-                        <p className="text-[11px] text-mirai-text-muted">{ATTRIBUTION_TEXT}</p>
+                        <p className="text-[11px] text-mirai-text-muted">出典：チームみらい 政府予算ビュー</p>
                       </div>
                     </div>
 
-                    <p className={`${BUBBLE} self-end sm:max-w-[560px]`}>え、なんで2024年度にこんなに増えたの？</p>
+                    <p className={`${BUBBLE} self-end sm:max-w-[560px]`}>なんで2024年度にこんなに増えたの？</p>
 
                     <div className="flex flex-col items-start gap-1.5">
                       <AgentLabel />
@@ -170,7 +158,8 @@ export default function AnalyzePage() {
                       </p>
                     </div>
                   </div>
-              </li>
+                }
+              />
             </ol>
             <p className="border-t border-[#eee] pt-3.5 text-xs leading-[1.8] text-mirai-text-muted">
               ※ Webページを読み込む機能を持つAIが必要です。検証済みのモデル：{VERIFIED_MODELS.models.join('、')}（{VERIFIED_MODELS.asOf}時点）。そのほかのAIでは、正しく動作しない場合があります。
