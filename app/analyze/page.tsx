@@ -18,7 +18,7 @@ import {
   EXAMPLE_MAIN_PROJECT,
   EXAMPLE_SERIES,
   PAGE_URL,
-  PROMPT_TEXT,
+  DISPLAY_PROMPT_TEXT,
   REPORT_HREF,
   SKILL_ZIP_HREF,
   VERIFIED_MODELS,
@@ -129,7 +129,7 @@ export default function AnalyzePage() {
                 // 答えの例。チャット画面と同じ並び（自分は右寄せの吹き出し、AI は左）
                 example={
                   <div aria-label="答えの例" className="flex min-w-0 flex-col gap-[18px] rounded-[14px] border border-[#e5e0d6] px-3 pt-5 pb-[22px] sm:px-8">
-                    <p className={`${BUBBLE} self-end whitespace-pre-wrap sm:max-w-[560px]`}>{PROMPT_TEXT}</p>
+                    <p className={`${BUBBLE} self-end whitespace-pre-wrap sm:max-w-[560px]`}>{DISPLAY_PROMPT_TEXT}</p>
 
                     <div className="flex flex-col gap-1.5">
                       <AgentLabel />
