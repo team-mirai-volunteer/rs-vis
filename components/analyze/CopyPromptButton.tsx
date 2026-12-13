@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
-/** 依頼文をコピーするボタン。文の枠の中（左下）に置く */
-export function CopyPromptButton({ text }: { text: string }) {
+/**
+ * 依頼文をコピーするボタン（「〇〇で試す」を使わない人向けの予備）。
+ * 結果は onResult で返し、失敗時の案内（文を選択してコピー）は呼び出し側が出す。
+ */
+export function CopyPromptButton({ text, onResult }: { text: string; onResult?: (ok: boolean) => void }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -12,17 +15,18 @@ export function CopyPromptButton({ text }: { text: string }) {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+      onResult?.(true);
     } catch {
-      // クリップボードが使えない環境では何もしない（文は選択してコピーできる）
+      onResult?.(false);
     }
   }
 
   return (
     <button
       type="button"
-      onClick={copy}
+      onClick={() => void copy()}
       data-testid="copy-prompt"
-      className="absolute bottom-3 left-3 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#b1b1b1] bg-white px-4 text-[13px] font-bold text-mirai-text transition-colors hover:border-mirai-text"
+      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#b1b1b1] bg-white px-4 text-[13px] font-bold text-mirai-text transition-colors hover:border-mirai-text"
     >
       {copied ? <Check className="size-[18px]" aria-hidden="true" /> : <Copy className="size-[18px]" aria-hidden="true" />}
       <span aria-live="polite">{copied ? 'コピーしました' : 'この文をコピー'}</span>

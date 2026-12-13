@@ -25,7 +25,41 @@ export const PROMPT = {
   after: '数字には出典とサイトで確かめるためのリンクを付けて、データから分かることと分からないことを分けて書いてください。',
 } as const;
 
-export const PROMPT_TEXT = `${PROMPT.before}\n${PROMPT.label}${PROMPT.question}\n${PROMPT.after}`;
+/**
+ * 依頼文を組み立てる。question はページ上で書き換えた「知りたいこと」。
+ * 3行の形を崩さないよう、改行は空白にまとめる。空のときは例の質問を使う（空の依頼文を貼らせない）。
+ */
+export function buildPromptText(question: string = PROMPT.question): string {
+  const q = question.replace(/\s*[\r\n]+\s*/g, ' ').trim() || PROMPT.question;
+  return `${PROMPT.before}\n${PROMPT.label}${q}\n${PROMPT.after}`;
+}
+
+export const PROMPT_TEXT = buildPromptText();
+
+export type TryServiceId = 'chatgpt' | 'claude';
+
+export interface TryService {
+  id: TryServiceId;
+  /** ボタンの文言は「{label}で試す」 */
+  label: string;
+  /**
+   * 新しいチャットの画面。?q= で依頼文を渡す方法は使わない（ChatGPT は外部サイトのリンクからでも自動で送信されるため。Issue #86）。
+   * 依頼文はクリップボードにコピーし、開いた先で貼ってもらう
+   */
+  url: string;
+}
+
+/** 「〇〇で試す」ボタン。押すと依頼文をコピーし、新しいタブで新しいチャットを開く。各社のロゴは使わない */
+export const TRY_SERVICES: readonly TryService[] = [
+  { id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/' },
+  { id: 'claude', label: 'Claude', url: 'https://claude.ai/new' },
+];
+
+/** ボタンを押したあとの案内（aria-live で読み上げる） */
+export const COPY_NOTICE = {
+  copied: '依頼文をコピーしました。開いたチャット欄に貼り付けて送ってください',
+  failed: 'コピーできませんでした。下の文を選択してコピーし、チャット欄に貼り付けて送ってください',
+} as const;
 
 /** 答えの例で集計した事業（事業名に「花粉」が入る事業。2026年度に始まる要求事業 21429 は予算0円のため除く） */
 export const EXAMPLE_PROJECT_IDS = [20868, 19649, 7675, 3352] as const;

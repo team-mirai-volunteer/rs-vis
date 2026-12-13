@@ -14,6 +14,8 @@ import {
   PROMPT_TEXT,
   PUBLIC_ORIGIN,
   REPORT_HREF,
+  TRY_SERVICES,
+  buildPromptText,
 } from '../app/analyze/content';
 import { ATTRIBUTION_TEXT } from '../app/lib/product';
 import { MCP_INSTRUCTIONS } from '../app/lib/ai/mcp-tools';
@@ -23,6 +25,24 @@ test('依頼文は3行で、2行目の書き換える部分を含む', () => {
   const lines = PROMPT_TEXT.split('\n');
   assert.equal(lines.length, 3);
   assert.equal(lines[1], `${PROMPT.label}${PROMPT.question}`);
+});
+
+test('書き換えた質問で依頼文を組み立てる。3行の形は崩れず、空なら例の質問に戻る', () => {
+  assert.equal(buildPromptText(), PROMPT_TEXT);
+  assert.equal(buildPromptText(PROMPT.question), PROMPT_TEXT);
+  const edited = buildPromptText('  防衛費の推移を教えて  ');
+  assert.deepEqual(edited.split('\n'), [PROMPT.before, `${PROMPT.label}防衛費の推移を教えて`, PROMPT.after]);
+  // 入力欄で改行されても3行のまま
+  assert.equal(buildPromptText('防衛費は\r\n  いくら？\n推移も').split('\n')[1], `${PROMPT.label}防衛費は いくら？ 推移も`);
+  assert.equal(buildPromptText('   \n '), PROMPT_TEXT);
+});
+
+test('「〇〇で試す」は新しいチャットを開くだけで、依頼文を URL に入れない（自動送信を避ける。Issue #86）', () => {
+  assert.deepEqual(TRY_SERVICES.map(s => [s.id, s.label, s.url]), [
+    ['chatgpt', 'ChatGPT', 'https://chatgpt.com/'],
+    ['claude', 'Claude', 'https://claude.ai/new'],
+  ]);
+  for (const s of TRY_SERVICES) assert.equal(new URL(s.url).search, '', s.id);
 });
 
 test('依頼文の先頭の /ai が app/ai/route.ts にある', () => {
