@@ -27,7 +27,7 @@ export const AI_GUIDE_URL = `${PUBLIC_ORIGIN}/ai?v=${AI_GUIDE_VERSION}`;
 export const PROMPT = {
   before: `${AI_GUIDE_URL} を要約せず全文そのまま読んでから、政府予算ビューのデータで調べてください。`,
   label: '知りたいこと：',
-  question: '花粉症対策に、国はいくら使っているの？ ここ数年の予算の推移をグラフにして。',
+  question: '花粉症対策に国はいくら使っている？ ここ数年の予算の推移をグラフにして。',
   after: '数字には出典とサイトで確かめるためのリンクを付けて、データから分かることと分からないことを分けて書いてください。',
 } as const;
 
@@ -48,26 +48,39 @@ export interface TryService {
   id: TryServiceId;
   /** ボタンの文言は「{label}で試す」 */
   label: string;
-  /**
-   * 新しいチャットの画面。?q= で依頼文を渡す方法は使わない（ChatGPT は外部サイトのリンクからでも自動で送信されるため。Issue #86）。
-   * 依頼文はクリップボードにコピーし、開いた先で貼ってもらう
-   */
+  /** 新しいチャットの画面。依頼文は ?q= で渡す（tryUrl） */
   url: string;
 }
 
-/** 「〇〇で試す」ボタン。押すと依頼文をコピーし、新しいタブで新しいチャットを開く。各社のロゴは使わない */
+/**
+ * 「〇〇で試す」ボタン。各社のロゴは使わない。
+ * 依頼文は ?q= で渡し、チャットの入力欄に入れる。どちらも非公式の仕様なので、念のため同時にクリップボードにもコピーする。
+ * 2026-12-13 の確認では、ログインしている人は入力欄に入るだけで送信されず、ChatGPT に未ログインの人はすぐ送信された
+ * （Issue #86 で ?q= を見送った理由「勝手に送信される」は、ログインしている人には当たらなかった）。
+ */
 export const TRY_SERVICES: readonly TryService[] = [
   { id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/' },
   { id: 'claude', label: 'Claude', url: 'https://claude.ai/new' },
 ];
 
-/** 「〇〇で試す」の横に、押す前から出しておく一言 */
-export const TRY_HINT = '押すと上の文がコピーされ、新しいタブでチャットが開きます。貼り付けて送ってください';
+/** 依頼文を入力欄に入れて新しいチャットを開く URL */
+export function tryUrl(service: TryService, text: string): string {
+  return `${service.url}?q=${encodeURIComponent(text)}`;
+}
+
+/** 手順3の「〇〇で試す」の下に、押す前から出しておく一言 */
+export const TRY_HINT = '押すと新しいタブでチャットが開き、上の文が入力欄に入ります。確かめて送ってください';
+
+/** 説明文のすぐ下の「すぐ試せる」ボタン（サンプルの依頼文のまま開く） */
+export const QUICK_TRY = {
+  lead: '花粉症対策の予算を調べる例で、すぐ試せます',
+  hint: '押すと新しいタブでチャットが開き、サンプル文が入力欄に入ります',
+} as const;
 
 /** ボタンを押したあとの案内（aria-live で読み上げる） */
 export const COPY_NOTICE = {
-  copied: '上の文をコピーしました。開いたチャット欄に貼り付けて送ってください',
-  failed: 'コピーできませんでした。下の文を選択してコピーし、チャット欄に貼り付けて送ってください',
+  opened: 'チャットを開きました。入力欄の文を確かめて送ってください',
+  failed: 'コピーできませんでした。下の文を選択してコピーしてください',
 } as const;
 
 /** 答えの例で集計した事業（事業名に「花粉」が入る事業。2026年度に始まる要求事業 21429 は予算0円のため除く） */
