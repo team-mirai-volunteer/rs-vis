@@ -5,6 +5,8 @@
  * AI が URL をそのまま開けるよう、すべて絶対 URL で書く（ホストはリクエスト元に合わせる）。
  * 例の URL は実際に開ける形で載せる（AI によっては、ページに書かれた URL しか開けないため）。
  */
+import { ATTRIBUTION_TEXT } from '@/app/lib/product';
+
 export const dynamic = 'force-dynamic';
 
 function guide(base: string): string {
@@ -90,7 +92,7 @@ ${base}/api/stats?year=2025&by={ministry|category|fiscal_year}
 - 利用者が自分で確かめられるよう、事業ごとにサイトの画面へのリンクを付けてください：${base}/subcontracts/{pid}?year=2025
 - **データから分かること** と **データからは分からないこと**（検索で拾えていない事業がありうる、など）を分けて書いてください。
 - グラフを頼まれたら、使った数字の表も一緒に示してください。
-- 出典の書き方の例：「出典：行政事業レビュー見える化サイト（内閣官房）ほか。チームみらい『政府予算ビュー』（${base}）が編集・加工」
+- 出典は「${ATTRIBUTION_TEXT}」と書いてください。
 `;
 }
 

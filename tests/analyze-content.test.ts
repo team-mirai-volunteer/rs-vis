@@ -15,6 +15,9 @@ import {
   PUBLIC_ORIGIN,
   REPORT_HREF,
 } from '../app/analyze/content';
+import { ATTRIBUTION_TEXT } from '../app/lib/product';
+import { MCP_INSTRUCTIONS } from '../app/lib/ai/mcp-tools';
+import { GET as aiGuide } from '../app/ai/route';
 
 test('依頼文は3行で、2行目の書き換える部分を含む', () => {
   const lines = PROMPT_TEXT.split('\n');
@@ -56,4 +59,23 @@ test('旧 URL /developers は /analyze へ転送される', () => {
 
 test('/llms.txt は /ai と同じ案内を返す', () => {
   assert.match(readFileSync('app/llms.txt/route.ts', 'utf8'), /export \{ GET \} from '\.\.\/ai\/route'/);
+});
+
+test('出典の案内は「出典：https://rs-vis.team-mir.ai」1本にそろっている', async () => {
+  assert.equal(ATTRIBUTION_TEXT, '出典：https://rs-vis.team-mir.ai');
+  const page = readFileSync('app/analyze/page.tsx', 'utf8');
+  const guide = await (await aiGuide(new Request('http://localhost:3000/ai'))).text();
+  const skill = readFileSync('skills/rs-vis-data/SKILL.md', 'utf8');
+  assert.match(page, /\{ATTRIBUTION_TEXT\}/);
+  assert.ok(guide.includes(`「${ATTRIBUTION_TEXT}」`));
+  assert.ok(MCP_INSTRUCTIONS.includes(`「${ATTRIBUTION_TEXT}」`));
+  assert.ok(skill.includes(`「${ATTRIBUTION_TEXT}」`));
+  // 以前の長い出典文を案内している箇所が残っていない
+  for (const text of [page, guide, MCP_INSTRUCTIONS, skill]) assert.doesNotMatch(text, /編集・加工」/);
+});
+
+test('データの断り書きを持つフッターは、国が作成したものではないことを示す', () => {
+  for (const file of ['app/page.tsx', 'app/analyze/page.tsx', 'app/lp/page.tsx']) {
+    assert.match(readFileSync(file, 'utf8'), /国が作成したものではありません/, file);
+  }
 });
