@@ -23,6 +23,7 @@ import {
   REPORT_HREF,
   SKILL_ZIP_HREF,
   VERIFIED_MODELS,
+  CAVEATS,
 } from './content';
 
 const TITLE = 'あなたの手元でも、国の予算を分析してみよう。';
@@ -173,6 +174,8 @@ export default function AnalyzePage() {
             </ol>
             <p className="border-t border-[#eee] pt-3.5 text-xs leading-[1.8] text-mirai-text-muted">
               ※ Webページを読み込む機能を持つAIが必要です。検証済みのモデル：{VERIFIED_MODELS.models.join('、')}（{VERIFIED_MODELS.asOf}時点）。そのほかのAIでは、正しく動作しない場合があります。
+              <br />
+              {CAVEATS.aiAnswer}
             </p>
           </div>
         </section>
@@ -181,8 +184,8 @@ export default function AnalyzePage() {
         <section aria-labelledby="h-more" className="flex flex-col gap-5">
           <SectionTitle id="h-more" title="さらに掘り下げて分析したい方へ" lead="何度も分析する方や、より効率よく、本格的に分析したい方には、次の方法がおすすめです。" />
           <div className="flex flex-wrap items-start gap-4">
-            <McpCard clients={CONNECT_CLIENTS} skillHref={SKILL_ZIP_HREF} />
-            <AgentCard tabs={AGENT_TABS} note={AGENT_NOTE} />
+            <McpCard clients={CONNECT_CLIENTS} skillHref={SKILL_ZIP_HREF} caveat={CAVEATS.mcpSteps} />
+            <AgentCard tabs={AGENT_TABS} note={AGENT_NOTE} caveat={CAVEATS.agent} />
           </div>
         </section>
 
@@ -262,7 +265,7 @@ export default function AnalyzePage() {
             <p>
               <b>答えが正しいか不安</b>
               <br />
-              AIは数字と一緒に、サイトで確かめるためのリンクを返します。気になる数字はそこで確かめてください。
+              AIは数字と一緒に、サイトで確かめるためのリンクを返します。気になる数字はそこで確かめてください。回答の内容をチームみらいが保証するものではありません。
             </p>
           </div>
         </section>

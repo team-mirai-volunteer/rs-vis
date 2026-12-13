@@ -131,6 +131,13 @@ export const AGENT_TABS: readonly AgentTab[] = [
   { label: 'Codex', code: agentCode('codex') },
 ];
 
+/** 留保（小さい注記）。日付は検証済みのモデルと同じ時点から出す */
+export const CAVEATS = {
+  aiAnswer: '※ 回答は、お使いのAIがその場で作るものです。数字や解釈の正しさをチームみらいが保証するものではありません。回答に付くリンクから、政府予算ビューの画面で確かめてください。',
+  mcpSteps: `※ 手順は${VERIFIED_MODELS.asOf}時点のものです。各社の画面や機能は変わることがあります。`,
+  agent: '※ 各ツールの使い方は変わることがあります。AIが書いた集計やグラフは、必ず元のデータと突き合わせてください。',
+} as const;
+
 export const AGENT_NOTE =
   'リポジトリには全事業・全支出先のデータと、データの読み方を書いた指示書（スキル）が入っています。AIはそれを読んでから、手元のデータで集計します。';
 

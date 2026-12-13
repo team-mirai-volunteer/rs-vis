@@ -25,6 +25,11 @@ function Pills<T extends { label: string }>({ items, index, onPick, label }: { i
   );
 }
 
+/** カードを開いたときの末尾に置く留保（小さい注記） */
+function Caveat({ children }: { children: string }) {
+  return <p className="text-xs leading-[1.8] text-mirai-text-muted">{children}</p>;
+}
+
 function CodeBlock({ children }: { children: string }) {
   return (
     <pre className="overflow-x-auto rounded-xl bg-mirai-text p-4 font-mono text-[13px] leading-relaxed whitespace-pre text-white">
@@ -60,7 +65,7 @@ function Card({ tag, tagClass, title, body, openLabel, children }: { tag: string
   );
 }
 
-export function McpCard({ clients, skillHref }: { clients: readonly ConnectClient[]; skillHref: string }) {
+export function McpCard({ clients, skillHref, caveat }: { clients: readonly ConnectClient[]; skillHref: string; caveat: string }) {
   const [index, setIndex] = useState(0);
   const client = clients[index];
   return (
@@ -79,11 +84,12 @@ export function McpCard({ clients, skillHref }: { clients: readonly ConnectClien
       <a href={skillHref} download className="self-start text-[13px] font-bold text-primary-accent underline underline-offset-4 hover:opacity-80">
         分析スキル（rs-vis-data）をダウンロード →
       </a>
+      <Caveat>{caveat}</Caveat>
     </Card>
   );
 }
 
-export function AgentCard({ tabs, note }: { tabs: readonly AgentTab[]; note: string }) {
+export function AgentCard({ tabs, note, caveat }: { tabs: readonly AgentTab[]; note: string; caveat: string }) {
   const [index, setIndex] = useState(0);
   return (
     <Card
@@ -96,6 +102,7 @@ export function AgentCard({ tabs, note }: { tabs: readonly AgentTab[]; note: str
       <Pills items={tabs} index={index} onPick={setIndex} label="やり方" />
       <CodeBlock>{tabs[index].code}</CodeBlock>
       <p className="text-[13px] leading-[1.8] text-mirai-text-muted">{note}</p>
+      <Caveat>{caveat}</Caveat>
     </Card>
   );
 }
