@@ -4,7 +4,8 @@ import { Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PRODUCT_NAME } from '@/components/navigation/pages';
-import { CopyPromptButton } from '@/components/analyze/CopyPromptButton';
+import { PromptComposer } from '@/components/analyze/PromptComposer';
+import { StepNumber } from '@/components/analyze/parts';
 import { AgentCard, McpCard } from '@/components/analyze/DeepDiveCards';
 import { FallingBills } from '@/components/analyze/FallingBills';
 import { SITE_URL } from '@/app/lib/site-url';
@@ -18,7 +19,6 @@ import {
   EXAMPLE_PROJECT_IDS,
   EXAMPLE_SERIES,
   PAGE_URL,
-  PROMPT,
   PROMPT_TEXT,
   REPORT_HREF,
   SKILL_ZIP_HREF,
@@ -44,16 +44,7 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title: `${TITLE}｜${PRODUCT_NAME}`, description: DESCRIPTION, images: [new URL('/og/home.png', SITE_URL).href] },
 };
 
-const MARK = 'rounded bg-[#fffd96] px-1 py-0.5 text-inherit';
 const BUBBLE = 'max-w-full rounded-[20px] bg-[#f0efec] px-[18px] py-2.5 text-sm leading-[1.75] text-mirai-text';
-
-function StepNumber({ n }: { n: number }) {
-  return (
-    <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-accent text-[15px] font-bold text-white">
-      {n}
-    </span>
-  );
-}
 
 function AgentLabel() {
   return (
@@ -130,31 +121,12 @@ export default function AnalyzePage() {
 
           <div className="flex flex-col gap-4 rounded-[20px] bg-white p-4 sm:p-6 shadow-[0_12px_32px_-16px_rgba(15,94,82,.45)] ">
             <ol className="flex flex-col gap-[18px]">
-              <li className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2.5">
-                <StepNumber n={1} />
-                  <b className="text-base leading-8">この文をコピーする</b>
-                  <div className="relative col-span-2 sm:col-span-1 sm:col-start-2">
-                    <p data-testid="prompt-text" className="rounded-[14px] border border-[#e5e0d6] bg-[#f7f4f0] px-[18px] pt-3.5 pb-16 text-[15px] leading-[1.75] break-all whitespace-pre-wrap">
-                      {PROMPT.before}
-                      {'\n'}
-                      {PROMPT.label}
-                      <mark className={MARK}>{PROMPT.question}</mark>
-                      {'\n'}
-                      {PROMPT.after}
-                    </p>
-                    <CopyPromptButton text={PROMPT_TEXT} />
-                  </div>
-              </li>
-              <li className="flex items-start gap-3.5">
-                <StepNumber n={2} />
-                <b className="text-base leading-8">
-                  <mark className={MARK}>色の付いたところ</mark>を、あなたの知りたいことに書き換える
-                </b>
-              </li>
+              {/* 1. 質問を書き換える 2. 「ChatGPTで試す」「Claudeで試す」（コピー＋新しいタブ） */}
+              <PromptComposer />
               <li className="grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2.5">
                 <StepNumber n={3} />
                   <p className="leading-8">
-                    <b className="text-base">お使いのAIに貼って送る</b>
+                    <b className="text-base">AIが調べて答える</b>
                     <span className="ml-3 inline-block text-[13px] text-[#4c4c4c]">設定や登録は不要です。次のような回答が返ってきます（例）</span>
                   </p>
 
