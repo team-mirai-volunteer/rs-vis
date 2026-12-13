@@ -17,6 +17,7 @@ import {
   CAVEATS,
   VERIFIED_MODELS,
   TRY_SERVICES,
+  tryUrl,
   buildPromptText,
   AI_GUIDE_URL,
 } from '../app/analyze/content';
@@ -40,12 +41,17 @@ test('書き換えた質問で依頼文を組み立てる。3行の形は崩れ�
   assert.equal(buildPromptText('   \n '), PROMPT_TEXT);
 });
 
-test('「〇〇で試す」は新しいチャットを開くだけで、依頼文を URL に入れない（自動送信を避ける。Issue #86）', () => {
+test('「〇〇で試す」は ?q= で依頼文を入れた新しいチャットを開く', () => {
   assert.deepEqual(TRY_SERVICES.map(s => [s.id, s.label, s.url]), [
     ['chatgpt', 'ChatGPT', 'https://chatgpt.com/'],
     ['claude', 'Claude', 'https://claude.ai/new'],
   ]);
-  for (const s of TRY_SERVICES) assert.equal(new URL(s.url).search, '', s.id);
+  for (const s of TRY_SERVICES) {
+    const url = new URL(tryUrl(s, PROMPT_TEXT));
+    assert.equal(`${url.origin}${url.pathname}`, s.url, s.id);
+    // 3行の依頼文（改行・日本語・/ai の URL）がそのまま戻る
+    assert.equal(url.searchParams.get('q'), PROMPT_TEXT, s.id);
+  }
 });
 
 test('依頼文の先頭は版付きの /ai で、要約せず全文を読むよう求める（Issue #99）', () => {

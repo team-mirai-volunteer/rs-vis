@@ -5,6 +5,7 @@ import { AppHeader } from '@/components/navigation/AppHeader';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { PRODUCT_NAME } from '@/components/navigation/pages';
 import { PromptComposer } from '@/components/analyze/PromptComposer';
+import { QuickTry } from '@/components/analyze/QuickTry';
 import { AgentCard, McpCard } from '@/components/analyze/DeepDiveCards';
 import { FallingBills } from '@/components/analyze/FallingBills';
 import { SITE_URL } from '@/app/lib/site-url';
@@ -24,7 +25,7 @@ import {
   CAVEATS,
 } from './content';
 
-const TITLE = 'あなたの手元でも、国の予算を分析してみよう。';
+const TITLE = 'あなたの手元でも国の予算を分析してみよう。';
 const DESCRIPTION = '専門知識もプログラミングも要りません。ふだん使っているAIに文を1つ貼るだけで、国の予算の集計やグラフづくりができます。';
 
 export const metadata: Metadata = {
@@ -43,7 +44,8 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title: `${TITLE}｜${PRODUCT_NAME}`, description: DESCRIPTION, images: [new URL('/og/home.png', SITE_URL).href] },
 };
 
-const BUBBLE = 'max-w-full rounded-[20px] bg-[#f0efec] px-[18px] py-2.5 text-sm leading-[1.75] text-mirai-text';
+// 自分の発言の吹き出し。右下だけ角を小さくして、吹き出しの形にする
+const BUBBLE = 'max-w-full rounded-[20px] rounded-br-[4px] bg-[#f0efec] px-[18px] py-2.5 text-sm leading-[1.75] text-mirai-text';
 
 function AgentLabel() {
   return (
@@ -105,10 +107,10 @@ export default function AnalyzePage() {
       <AppHeader current="/" />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-[72px] px-4 pt-6 pb-20 sm:px-6 lg:px-8">
-        {/* ヒーロー：3ステップ */}
-        <section aria-labelledby="h-hero" className="flex flex-col gap-5 rounded-3xl bg-mirai-gradient p-4 sm:p-10 lg:p-14">
+        {/* ヒーロー：すぐ試せるボタンと3ステップ。スマホでは画面の端まで広げ、入れ子の余白を詰めて本文の幅を確保する */}
+        <section aria-labelledby="h-hero" className="-mx-4 flex flex-col gap-5 bg-mirai-gradient px-4 py-6 sm:mx-0 sm:rounded-3xl sm:p-10 lg:p-14">
           <h1 id="h-hero" className="text-[28px]/[1.35] font-bold tracking-normal [word-break:auto-phrase] sm:text-[44px]/[1.35]">
-            あなたの手元でも、
+            あなたの手元でも
             <br />
             国の予算を分析してみよう。
           </h1>
@@ -117,14 +119,16 @@ export default function AnalyzePage() {
             <br />
             ふだん使っているAIと会話しながら、気になる分野の集計やグラフづくりができます。
           </p>
+          <QuickTry />
 
-          <div className="flex flex-col gap-4 rounded-[20px] bg-white p-4 sm:p-6 shadow-[0_12px_32px_-16px_rgba(15,94,82,.45)] ">
+          <div className="flex flex-col gap-4 rounded-[20px] bg-white px-3 py-4 shadow-[0_12px_32px_-16px_rgba(15,94,82,.45)] sm:p-6">
+            <h2 className="text-lg leading-normal font-bold">自分の知りたいことで試すには</h2>
             <ol className="flex flex-col gap-[18px]">
-              {/* 1. この文をコピーする 2. 書き換える 3. 貼って送る（答えの例と「〇〇で試す」） */}
+              {/* 1. この文をコピーする 2. 書き換える 3. 貼って送る（「〇〇で試す」と答えの例） */}
               <PromptComposer
                 // 答えの例。チャット画面と同じ並び（自分は右寄せの吹き出し、AI は左）
                 example={
-                  <div aria-label="答えの例" className="flex min-w-0 flex-col gap-[18px] rounded-[14px] border border-[#e5e0d6] px-3.5 pt-5 pb-[22px] sm:px-8">
+                  <div aria-label="答えの例" className="flex min-w-0 flex-col gap-[18px] rounded-[14px] border border-[#e5e0d6] px-3 pt-5 pb-[22px] sm:px-8">
                     <p className={`${BUBBLE} self-end whitespace-pre-wrap sm:max-w-[560px]`}>{PROMPT_TEXT}</p>
 
                     <div className="flex flex-col gap-1.5">
