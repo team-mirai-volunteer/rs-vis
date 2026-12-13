@@ -113,3 +113,11 @@ test('留保の注記：手順の時点は検証済みのモデルと同じ時�
   assert.match(page, /caveat=\{CAVEATS\.mcpSteps\}/);
   assert.match(page, /caveat=\{CAVEATS\.agent\}/);
 });
+
+test('/ai の冒頭（タイトル直後）で、要約せず全文を読むよう求め、直接取得し直す URL を示す', async () => {
+  const guide = await (await aiGuide(new Request('https://example.test/ai'))).text();
+  const [title, , first] = guide.split('\n');
+  assert.equal(title, '# 政府予算ビュー：AI 向けの案内');
+  assert.match(first, /^この案内は要約せずに全文を読んでください。/);
+  assert.ok(first.includes('https://example.test/ai') && first.includes('https://example.test/llms.txt'));
+});
