@@ -18,8 +18,9 @@ import {
   VERIFIED_MODELS,
   TRY_SERVICES,
   buildPromptText,
+  AI_GUIDE_URL,
 } from '../app/analyze/content';
-import { ATTRIBUTION_TEXT } from '../app/lib/product';
+import { AI_GUIDE_VERSION, ATTRIBUTION_TEXT } from '../app/lib/product';
 import { MCP_INSTRUCTIONS } from '../app/lib/ai/mcp-tools';
 import { GET as aiGuide } from '../app/ai/route';
 
@@ -47,9 +48,23 @@ test('「〇〇で試す」は新しいチャットを開くだけで、依頼�
   for (const s of TRY_SERVICES) assert.equal(new URL(s.url).search, '', s.id);
 });
 
-test('依頼文の先頭の /ai が app/ai/route.ts にある', () => {
-  assert.ok(PROMPT.before.startsWith(`${PUBLIC_ORIGIN}/ai `));
+test('依頼文の先頭は版付きの /ai で、要約せず全文を読むよう求める（Issue #99）', () => {
+  assert.equal(AI_GUIDE_URL, `${PUBLIC_ORIGIN}/ai?v=${AI_GUIDE_VERSION}`);
+  assert.match(AI_GUIDE_VERSION, /^\d{8}$/);
+  assert.ok(PROMPT.before.startsWith(`${AI_GUIDE_URL} `));
+  assert.match(PROMPT.before, /要約せず全文/);
+  assert.ok(PROMPT_TEXT.split('\n')[0].includes(AI_GUIDE_URL));
   assert.ok(existsSync('app/ai/route.ts'));
+});
+
+test('?v= 付きでも /ai と /llms.txt は同じ内容を返す', async () => {
+  const { GET: llms } = await import('../app/llms.txt/route');
+  const plain = await (await aiGuide(new Request('https://example.test/ai'))).text();
+  for (const [get, path] of [[aiGuide, '/ai'], [llms, '/llms.txt']] as const) {
+    const res = await get(new Request(`https://example.test${path}?v=${AI_GUIDE_VERSION}`));
+    assert.equal(res.status, 200);
+    assert.equal(await res.text(), plain, path);
+  }
 });
 
 test('MCP の公開 URL /mcp は /api/mcp に書き換えられる', () => {

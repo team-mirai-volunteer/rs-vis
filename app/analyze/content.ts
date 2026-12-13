@@ -7,7 +7,7 @@
  * データを更新したら tests/analyze-content.test.ts が食い違いを検出するので、ここの数字も直す。
  */
 import { SITE_URL } from '@/app/lib/site-url';
-import { PUBLIC_ORIGIN } from '@/app/lib/product';
+import { AI_GUIDE_VERSION, PUBLIC_ORIGIN } from '@/app/lib/product';
 
 /** 案内は本番の URL にそろえる（プレビューやローカルでも、利用者が貼る先は本番） */
 export { PUBLIC_ORIGIN };
@@ -16,10 +16,16 @@ export const REPO_URL = 'https://github.com/team-mirai-volunteer/rs-vis';
 export const SKILL_ZIP_HREF = '/downloads/rs-vis-data.zip';
 export const REPORT_HREF = '/examples/supplementary-budget';
 export const PAGE_URL = new URL('/analyze', SITE_URL).href;
+/** 依頼文で読ませる /ai の URL。版付きにして、取得道具の古いキャッシュを読ませない（版は app/lib/product.ts） */
+export const AI_GUIDE_URL = `${PUBLIC_ORIGIN}/ai?v=${AI_GUIDE_VERSION}`;
 
-/** 依頼文。画面の3行とコピーされる文は、この配列から作るので必ず一致する。2行目の question だけ書き換えてもらう */
+/**
+ * 依頼文。画面の3行とコピーされる文は、この配列から作るので必ず一致する。2行目の question だけ書き換えてもらう。
+ * 要約を挟む取得道具（WebFetch など）は、ページの中の指示ではなく呼び出し側の AI の質問に従うので、
+ * 「要約せず全文を読む」は /ai の中ではなく、この依頼文に書く（Issue #99）。
+ */
 export const PROMPT = {
-  before: `${PUBLIC_ORIGIN}/ai を読んで、政府予算ビューのデータで調べてください。`,
+  before: `${AI_GUIDE_URL} を要約せず全文そのまま読んでから、政府予算ビューのデータで調べてください。`,
   label: '知りたいこと：',
   question: '花粉症対策に、国はいくら使っているの？ ここ数年の予算の推移をグラフにして。',
   after: '数字には出典とサイトで確かめるためのリンクを付けて、データから分かることと分からないことを分けて書いてください。',
