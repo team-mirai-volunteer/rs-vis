@@ -8,10 +8,10 @@ import { CopyPromptButton } from '@/components/analyze/CopyPromptButton';
 import { AgentCard, McpCard } from '@/components/analyze/DeepDiveCards';
 import { FallingBills } from '@/components/analyze/FallingBills';
 import { SITE_URL } from '@/app/lib/site-url';
+import { ATTRIBUTION_TEXT } from '@/app/lib/product';
 import {
   AGENT_NOTE,
   AGENT_TABS,
-  ATTRIBUTION_TEXT,
   CASE_STEPS,
   CONNECT_CLIENTS,
   EXAMPLE_MAIN_PROJECT,
@@ -179,7 +179,7 @@ export default function AnalyzePage() {
                           </a>
                           <span className="ml-3 text-mirai-text-muted">（ほか{EXAMPLE_PROJECT_IDS.length - 1}事業）</span>
                         </p>
-                        <p className="text-[11px] text-mirai-text-muted">出典：行政事業レビュー見える化サイト（内閣官房）ほか。チームみらい「政府予算ビュー」が編集・加工</p>
+                        <p className="text-[11px] text-mirai-text-muted">{ATTRIBUTION_TEXT}</p>
                       </div>
                     </div>
 
@@ -277,8 +277,8 @@ export default function AnalyzePage() {
         <section aria-labelledby="h-terms" className="flex flex-wrap gap-4">
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-3.5 rounded-[20px] border border-[#d2d2d2] bg-card p-7">
             <h2 id="h-terms" className="text-[22px] font-bold tracking-normal">分析を公開するときは</h2>
-            <p className="text-sm leading-[1.9] text-[#404040]">SNSや記事、動画で使うときは、次のように出典を書いてください。AIに頼めば書いてくれます。</p>
-            <pre className="overflow-x-auto rounded-xl bg-mirai-text p-4 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-white">{ATTRIBUTION_TEXT}</pre>
+            <p className="text-sm leading-[1.9] text-[#404040]">SNSや記事、動画で使うときは、次の1行を出典として書いてください。AIに頼めば書いてくれます。</p>
+            <pre className="overflow-x-auto rounded-xl bg-mirai-text p-4 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-white">{ATTRIBUTION_TEXT}</pre>
           </div>
           <div className="flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] border border-[#d2d2d2] bg-card p-7 text-sm leading-[1.85]">
             <p className="text-base font-bold">よくある質問</p>
@@ -300,7 +300,7 @@ export default function AnalyzePage() {
         <div className="mx-auto max-w-6xl">
           <p className="font-bold">チームみらい</p>
           <p className="mt-1 text-white/80">
-            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したものです。AIによる評価はスクリーニングであり、結論ではありません。
+            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したもので、国が作成したものではありません。AIによる評価はスクリーニングであり、結論ではありません。
           </p>
           <LegalLinks />
         </div>

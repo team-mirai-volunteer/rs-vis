@@ -7,9 +7,10 @@
  * データを更新したら tests/analyze-content.test.ts が食い違いを検出するので、ここの数字も直す。
  */
 import { SITE_URL } from '@/app/lib/site-url';
+import { PUBLIC_ORIGIN } from '@/app/lib/product';
 
 /** 案内は本番の URL にそろえる（プレビューやローカルでも、利用者が貼る先は本番） */
-export const PUBLIC_ORIGIN = 'https://rs-vis.team-mir.ai';
+export { PUBLIC_ORIGIN };
 export const MCP_ENDPOINT = `${PUBLIC_ORIGIN}/mcp`;
 export const REPO_URL = 'https://github.com/team-mirai-volunteer/rs-vis';
 export const SKILL_ZIP_HREF = '/downloads/rs-vis-data.zip';
@@ -106,7 +107,3 @@ export const CASE_STEPS = [
   '新しく作られた事業の概要・成果の指標・AI評価を読んだ',
   '契約のやり方と応札した会社の数を比べた',
 ] as const;
-
-/** 出典の書き方 */
-export const ATTRIBUTION_TEXT = `出典：行政事業レビュー見える化サイト（内閣官房）、財務省 予算書・決算書データベース ほか。
-チームみらい「政府予算ビュー」（${PUBLIC_ORIGIN}）が編集・加工`;
