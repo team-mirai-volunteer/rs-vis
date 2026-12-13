@@ -12,9 +12,11 @@ export const PRODUCT_NAME = '政府予算ビュー';
 export const PUBLIC_ORIGIN = 'https://rs-vis.team-mir.ai';
 
 /**
- * 利用者に書いてもらう出典。X などの字数制限に収まるよう、トップページへのリンク1本にする。
- * 元データ・編集加工の旨（国が作成したものではないこと）はサイトのフッター側で示す。
+ * 利用者に書いてもらう出典。利用規約 第6条4項（app/terms/page.tsx）の条件
+ * ①「チームみらい 政府予算ビュー」②本サービスの URL ③元データの公開元 ④編集・加工した旨 をすべて含む、
+ * いちばん短い形（X で約60字。URL は長さによらず23字と数えられる）。③は主な公開元＋「等」でまとめる。
+ * 国が作成したものではない旨はサイトのフッター側で示す。
  * /analyze・/ai（app/ai/route.ts）・MCP の instructions・スキル（skills/rs-vis-data/SKILL.md は手で揃える）が
  * 同じ文を案内する（tests/analyze-content.test.ts で確認）。
  */
-export const ATTRIBUTION_TEXT = `出典：${PUBLIC_ORIGIN}`;
+export const ATTRIBUTION_TEXT = `出典：チームみらい ${PRODUCT_NAME}（${PUBLIC_ORIGIN}）行政事業レビュー見える化サイト等を加工`;
