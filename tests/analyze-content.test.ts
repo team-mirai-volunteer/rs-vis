@@ -14,6 +14,8 @@ import {
   PROMPT_TEXT,
   PUBLIC_ORIGIN,
   REPORT_HREF,
+  CAVEATS,
+  VERIFIED_MODELS,
 } from '../app/analyze/content';
 import { ATTRIBUTION_TEXT } from '../app/lib/product';
 import { MCP_INSTRUCTIONS } from '../app/lib/ai/mcp-tools';
@@ -78,4 +80,12 @@ test('データの断り書きを持つフッターは、国が作成したも�
   for (const file of ['app/page.tsx', 'app/analyze/page.tsx', 'app/lp/page.tsx']) {
     assert.match(readFileSync(file, 'utf8'), /国が作成したものではありません/, file);
   }
+});
+
+test('留保の注記：手順の時点は検証済みのモデルと同じ時点から出し、3か所に置いている', () => {
+  assert.ok(CAVEATS.mcpSteps.includes(`${VERIFIED_MODELS.asOf}時点`));
+  const page = readFileSync('app/analyze/page.tsx', 'utf8');
+  assert.match(page, /\{CAVEATS\.aiAnswer\}/);
+  assert.match(page, /caveat=\{CAVEATS\.mcpSteps\}/);
+  assert.match(page, /caveat=\{CAVEATS\.agent\}/);
 });
