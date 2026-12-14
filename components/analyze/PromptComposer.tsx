@@ -61,7 +61,7 @@ export function PromptComposer({ example }: { example: ReactNode }) {
             data-testid="prompt-text"
             className="flex flex-col gap-1 rounded-[14px] border border-[#e5e0d6] bg-[#f7f4f0] px-3 pt-3.5 pb-16 text-[15px] sm:px-[18px] leading-[1.75] break-all"
           >
-            <p>{PROMPT.displayBefore}</p>
+            <p>{PROMPT.before}</p>
             <div className="flex flex-wrap items-start gap-x-1">
               <span className="py-1.5">{PROMPT.label}</span>
               <textarea
