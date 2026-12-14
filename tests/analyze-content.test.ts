@@ -12,7 +12,6 @@ import {
   MCP_ENDPOINT,
   PROMPT,
   PROMPT_TEXT,
-  DISPLAY_PROMPT_TEXT,
   PUBLIC_ORIGIN,
   REPORT_HREF,
   CAVEATS,
@@ -55,16 +54,12 @@ test('「〇〇で試す」は ?q= で依頼文を入れた新しいチャット
   }
 });
 
-test('AI に渡す依頼文は /ai を要約せず全文読むよう求め、画面の文はその一言と ?v= を見せない（Issue #99）', () => {
+test('AI に渡す依頼文は /ai を読むよう頼むが、全文は求めない（求めるとシェルやブラウザ操作の許可待ちで止まる）。?v= も付けない', () => {
   assert.equal(AI_GUIDE_URL, `${PUBLIC_ORIGIN}/ai`);
   assert.ok(PROMPT.before.startsWith(`${AI_GUIDE_URL} `));
-  assert.match(PROMPT.before, /要約せず全文/);
+  assert.doesNotMatch(PROMPT_TEXT, /全文|要約せず/);
   assert.ok(PROMPT_TEXT.split('\n')[0].includes(AI_GUIDE_URL));
-  assert.ok(PROMPT.displayBefore.startsWith(`${AI_GUIDE_URL} `));
-  assert.doesNotMatch(DISPLAY_PROMPT_TEXT, /要約|\?v=/);
   assert.doesNotMatch(PROMPT_TEXT, /\?v=/);
-  // 1行目以外は同じ
-  assert.deepEqual(DISPLAY_PROMPT_TEXT.split('\n').slice(1), PROMPT_TEXT.split('\n').slice(1));
   assert.ok(existsSync('app/ai/route.ts'));
 });
 
