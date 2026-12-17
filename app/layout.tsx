@@ -7,11 +7,14 @@ import { SiteGoogleAnalytics } from '@/components/analytics/SiteGoogleAnalytics'
 import { AppHeaderProvider } from '@/components/navigation/AppHeader';
 import "./globals.css";
 
-// 和文フォント。400（本文）/ 500（中肉）/ 700（見出し）を最低限ロード
+// 和文フォント。Noto Sans JP は可変フォントなので、太さを列挙せず 100〜900 の範囲（variable）で読む。
+// 太さを列挙すると Google Fonts が太さごとの @font-face を返し（同じファイルを指す）、900 を足した後は
+// ビルド時の取得が断続的に失敗した（next/font の "Cannot read properties of null (reading '1')"）。
+// 範囲で読めば @font-face は字形の分割ごとに1つになり、400〜900 のどの太さも同じファイルで描ける
 const notoSansJP = Noto_Sans_JP({
   variable: "--font-noto-sans-jp",
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
+  weight: "variable",
   display: "swap",
 });
 

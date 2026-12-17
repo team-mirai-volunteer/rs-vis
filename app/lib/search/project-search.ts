@@ -17,16 +17,10 @@ export type ProjectSearchScope = 'name' | 'details';
 
 export const PROJECT_SEARCH_SCOPES: readonly ProjectSearchScope[] = ['name', 'details'];
 
-export interface ProjectSearchOptions {
+export interface ProjectSearchOptions extends ProjectMatchOptions {
   limit: number;
   offset: number;
   sortBy: 'budget' | 'spending';
-  /** 検索対象。'name'（既定）= 事業名のみ / 'details' = 事業名 + 事業詳細（purpose/overview/currentIssues） */
-  scope?: ProjectSearchScope;
-  /** scope='details' 時に使う事業詳細データ（app/lib/api/project-details-loader.ts の loadProjectDetails 結果） */
-  projectDetails?: ProjectDetailsData;
-  /** scope='details' のとき、事業名に一致した事業を除き、内容だけに一致した事業を返す（totalHits もその件数） */
-  detailsOnly?: boolean;
 }
 
 export interface ProjectSearchHit {
@@ -75,13 +69,26 @@ export interface ProjectSearchResult {
   items: ProjectSearchHit[];
 }
 
-export function searchProjects(
+export interface ProjectMatchOptions {
+  /** 検索対象。'name'（既定）= 事業名のみ / 'details' = 事業名 + 事業詳細（purpose/overview/currentIssues） */
+  scope?: ProjectSearchScope;
+  /** scope='details' 時に使う事業詳細データ（app/lib/api/project-details-loader.ts の loadProjectDetails 結果） */
+  projectDetails?: ProjectDetailsData;
+  /** scope='details' のとき、事業名に一致した事業を除き、内容だけに一致した事業を返す（totalHits もその件数） */
+  detailsOnly?: boolean;
+}
+
+/**
+ * キーワードに一致する事業を全件返す（並べ替え・ページングなし、入力順のまま）。
+ * /api/search/projects（searchProjects）と /api/stats の q 絞り込みが同じ一致判定を使うための共通部。
+ */
+export function matchProjects(
   allItems: QualityScoreItem[],
   query: string,
-  opts: ProjectSearchOptions,
-): ProjectSearchResult {
+  opts: ProjectMatchOptions = {},
+): ProjectSearchHit[] {
   const q = normalizeQuery(query);
-  if (!q) return { totalHits: 0, items: [] };
+  if (!q) return [];
 
   const scope = opts.scope ?? 'name';
   const details = opts.projectDetails;
@@ -116,6 +123,15 @@ export function searchProjects(
       hits.push({ item, matchedIn: 'details', excerpt });
     }
   }
+  return hits;
+}
+
+export function searchProjects(
+  allItems: QualityScoreItem[],
+  query: string,
+  opts: ProjectSearchOptions,
+): ProjectSearchResult {
+  const hits = matchProjects(allItems, query, opts);
 
   hits.sort((a, b) =>
     opts.sortBy === 'spending'

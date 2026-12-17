@@ -1,13 +1,13 @@
 /**
  * 事業詳細データAPI
- * GET /api/project-details/[projectId]?year=2024|2025
+ * GET /api/project-details/[projectId]?year=2024|2025|2026
  *
  * 指定されたprojectIdの詳細情報を返す
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { API_CACHE_CONTROL, SUPPORTED_YEARS } from '@/app/lib/api/api-notes';
-import { projectLinks } from '@/app/lib/api/links';
+import { API_CACHE_CONTROL, SUPPORTED_YEARS, buildMetadata } from '@/app/lib/api/api-notes';
+import { aiGuideMeta, projectLinks, requestOrigin } from '@/app/lib/api/links';
 import { loadProjectDetails } from '@/app/lib/api/project-details-loader';
 import { projectRsPolicies } from '@/app/lib/api/rs-policies-loader';
 import { projectOneLiner } from '@/app/lib/api/project-oneliners-loader';
@@ -19,7 +19,7 @@ function isSupportedYear(year: string): year is SupportedYear {
 }
 
 /**
- * GET /api/project-details/[projectId]?year=2024|2025
+ * GET /api/project-details/[projectId]?year=2024|2025|2026
  */
 export async function GET(
   request: NextRequest,
@@ -55,9 +55,17 @@ export async function GET(
       );
     }
 
-    // レスポンス（既存フィールドはそのまま、関連リンクと政策体系を追加）
+    const origin = requestOrigin(request);
     return NextResponse.json(
-      { ...detail, links: projectLinks(projectId, yearParam), rsPolicies: projectRsPolicies(yearParam, projectId), oneLiner: projectOneLiner(projectId) },
+      {
+        ...detail,
+        metadata: buildMetadata(yearParam, { projectId: Number(projectId), ...aiGuideMeta(origin) }, [
+          'oldProjectNumber は前の年度のシートでの事業番号です。旧事業とのつながりを調べるときに使ってください',
+        ]),
+        links: projectLinks(projectId, yearParam, origin),
+        rsPolicies: projectRsPolicies(yearParam, projectId),
+        oneLiner: projectOneLiner(projectId),
+      },
       {
         headers: {
           'Cache-Control': API_CACHE_CONTROL,

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildMetadata, API_CACHE_CONTROL, RECIPIENT_NOTES, SUPPORTED_YEARS } from '@/app/lib/api/api-notes';
-import { projectLinks, recipientLinks } from '@/app/lib/api/links';
+import { aiGuideMeta, projectLinks, recipientLinks, requestOrigin } from '@/app/lib/api/links';
 import { buildRecipientKey, isExcludedRecipientName } from '@/app/lib/recipient-key';
 import { loadSubcontracts, loadProjectBudgetComposition } from '@/app/lib/api/subcontracts-loader';
 import { loadOthersCounts } from '@/app/lib/api/contract-methods-loader';
@@ -18,6 +18,7 @@ export async function GET(
 ) {
   const { projectId } = await params;
   const year = request.nextUrl.searchParams.get('year') ?? '2024';
+  const origin = requestOrigin(request);
 
   if (!isSupportedYear(year)) {
     return NextResponse.json({ error: `Unsupported year: ${year}` }, { status: 400 });
@@ -43,7 +44,7 @@ export async function GET(
     ...graph,
     budgetSummary,
     budgetBreakdown,
-    metadata: buildMetadata(year, { projectId: graph.projectId }, RECIPIENT_NOTES),
+    metadata: buildMetadata(year, { projectId: graph.projectId, ...aiGuideMeta(origin) }, RECIPIENT_NOTES),
     blocks: graph.blocks.map(block => ({
       ...block,
       othersCount: blockOthersCount(block.recipients, othersCounts?.[block.blockId]) ?? undefined,
@@ -53,11 +54,11 @@ export async function GET(
           : {
               ...r,
               recipientKey: buildRecipientKey(r.name, r.corporateNumber),
-              links: recipientLinks(buildRecipientKey(r.name, r.corporateNumber), year),
+              links: recipientLinks(buildRecipientKey(r.name, r.corporateNumber), year, origin),
             }
       ),
     })),
-    links: projectLinks(projectId, year),
+    links: projectLinks(projectId, year, origin),
   };
 
   return NextResponse.json(body, { headers: { 'Cache-Control': API_CACHE_CONTROL } });

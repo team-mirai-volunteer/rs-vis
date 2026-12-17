@@ -13,7 +13,16 @@ import { fromJsonSchema } from '@modelcontextprotocol/server';
 import type { JsonSchemaType } from '@modelcontextprotocol/server';
 import { executeToolCall } from '@/app/lib/ai/chat-core';
 import { serverToolExecutor } from '@/app/lib/ai/tool-executor-server';
-import { MCP_INSTRUCTIONS, MCP_TOOLS, resolveToolYear } from '@/app/lib/ai/mcp-tools';
+import { MCP_INSTRUCTIONS, MCP_TOOLS, STATS_TOOL_NAME, resolveToolYear } from '@/app/lib/ai/mcp-tools';
+import { buildStats } from '@/app/lib/api/stats-loader';
+import { parseStatsParams } from '@/app/lib/stats';
+import type { SupportedYear } from '@/types/rs-year';
+
+/** MCP 専用の get_stats（/api/stats と同じ検証・集計） */
+function runStatsTool(args: Record<string, unknown>, year: SupportedYear): unknown {
+  const parsed = parseStatsParams({ ...args, year });
+  return 'error' in parsed ? { error: parsed.error } : buildStats(parsed.params);
+}
 
 const SERVER_INFO = { name: 'rs-vis', version: '0.1.0' };
 
@@ -29,7 +38,9 @@ const handler = createMcpHandler(
           if ('error' in resolved) return { content: [{ type: 'text', text: JSON.stringify({ error: resolved.error }) }], isError: true };
           const { year, ...rest } = { ...input, year: resolved.year };
           try {
-            const { payload } = await executeToolCall(tool.name, rest, serverToolExecutor, year);
+            const payload = tool.name === STATS_TOOL_NAME
+              ? runStatsTool(rest, year)
+              : (await executeToolCall(tool.name, rest, serverToolExecutor, year)).payload;
             const isError = typeof payload === 'object' && payload !== null && ('error' in payload || 'errors' in payload);
             return { content: [{ type: 'text', text: JSON.stringify(payload) }], ...(isError ? { isError: true } : {}) };
           } catch (e) {

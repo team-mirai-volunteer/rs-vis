@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
-import { Landmark, Sparkles } from 'lucide-react';
+import { BarChart3, Landmark, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { PageNavMenu } from './PageNavMenu';
@@ -58,7 +58,7 @@ export function AppHeaderProvider({ children }: { children: ReactNode }) {
  * 中央（xl 以上）に主要ナビ、右に各ページ固有のコントロール（年度セレクト等）と全件メニュー。
  *
  * 高さは globals.css の `--app-header-h`（72px = 上下 12px + 島 48px。下の 12px がサイドパネルやキャンバスとの隙間）。
- * 640px 未満（sm 未満）では右スロットを島の 2 段目に落として横スクロールさせる（島 48px + 46px → 変数は 118px）。
+ * 640px 未満（sm 未満）では右スロットを島の 2 段目に落として横スクロールさせる（操作を2段に収め、変数は 118px）。
  * - `position="static"`（既定）: 縦 flex のページで最初の子として置く
  * - `position="fixed"`: 全画面キャンバス型ページで使う。キャンバス側は
  *   `top: var(--app-header-h)` から始める（`fixed inset-x-0 bottom-0 top-[var(--app-header-h)]`）
@@ -104,6 +104,7 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
 }) {
   // 主要ナビは右スロットの幅しだいで入り切らなくなる。文字の途中で切れないよう、
   // 収まらない項目は丸ごと隠す（全件は右端のメニューから辿れる）。768px 以上なら幅に応じて出せる分だけ出す（以前は 1280px 未満で全部隠していた）
+  const isAnalyze = usePathname().startsWith('/analyze');
   const navRef = useRef<HTMLElement>(null);
   const [fitCount, setFitCount] = useState<number>(PRIMARY_PAGES.length);
   // 主要ナビの項目にホバー・フォーカスしたとき、正式名と説明を小さなカードで出す。
@@ -138,21 +139,21 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
     <header
       data-pan-disabled="true"
       className={cn(
-        'pointer-events-none inset-x-0 top-0 z-40 px-3 py-3',
+        'pointer-events-none inset-x-0 top-0 z-40 px-3 py-3 max-lg:px-[10px] max-sm:py-[8px]',
         config.position === 'fixed' ? 'fixed' : 'absolute',
         config.className
       )}
     >
-      <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 rounded-2xl border border-mirai-border bg-card px-4 shadow-xs sm:h-12 sm:flex-nowrap">
+      <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 rounded-2xl border border-mirai-border bg-card px-4 shadow-xs max-lg:gap-x-[4px] max-lg:px-[8px] sm:h-12 sm:flex-nowrap">
         {/* ブランドマーク。チームみらいのワードマークはいったん外し、丸地のアイコン＋製品名にする */}
-        <Link href="/" className="flex h-12 shrink-0 items-center gap-2 transition-opacity hover:opacity-80" aria-label={`${PRODUCT_NAME} トップ`}>
-          <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-full bg-mirai-gradient text-mirai-text">
+        <Link href="/" className="flex h-[48px] shrink-0 items-center gap-2 max-lg:gap-1 transition-opacity hover:opacity-80" aria-label={`${PRODUCT_NAME} トップ`}>
+          <span aria-hidden="true" className="flex size-7 max-lg:size-[26px] items-center justify-center rounded-full bg-mirai-gradient text-mirai-text">
             <Landmark className="size-4" strokeWidth={2.25} />
           </span>
           <span className="text-[15px] font-bold tracking-normal text-mirai-text">{PRODUCT_NAME}</span>
         </Link>
 
-        <nav ref={navRef} aria-label="主要ビュー" className="relative ml-2 hidden min-w-0 items-center gap-0.5 overflow-hidden md:flex">
+        <nav ref={navRef} aria-label="主要ビュー" className="relative lg:ml-2 hidden min-w-0 items-center gap-0.5 overflow-hidden md:flex md:max-lg:flex-1">
           {PRIMARY_PAGES.map((item, index) => {
             const isCurrent = item.href === current;
             const fits = index < fitCount;
@@ -181,6 +182,23 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
             );
           })}
         </nav>
+        {/* 「自分で分析する」はビューではなく入口なので、主要ナビとは縦線で区切って置く */}
+        <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-mirai-border md:block" />
+        <Link
+          href="/analyze"
+          aria-label="自分で分析する"
+          aria-current={isAnalyze ? 'page' : undefined}
+          className={cn(
+            'hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-1.5 text-xs transition-colors sm:inline-flex md:gap-1.5 md:px-3',
+            isAnalyze
+              ? 'bg-mirai-surface-teal font-bold text-primary-accent'
+              : 'font-medium text-mirai-text-subtle hover:bg-mirai-surface hover:text-mirai-text'
+          )}
+        >
+          <BarChart3 className="size-3.5" aria-hidden="true" />
+          <span className="md:hidden">分析</span>
+          <span className="hidden md:inline">自分で分析する</span>
+        </Link>
         {hint && (
           <div
             id={hintId}
@@ -194,10 +212,24 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
         )}
 
         {/* 右スロット。sm 未満では basis-full で 2 段目に落ち、横にスクロールする（スクロールバーは隠す） */}
-        <div ref={slotRef} className={cn('order-last h-[46px] basis-full items-center gap-2 overflow-x-auto pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:ml-auto sm:h-12 sm:basis-auto sm:overflow-visible sm:pb-0', config.hasControls ? 'flex' : 'hidden')} />
+        <div ref={slotRef} className={cn('order-last min-h-[46px] max-lg:min-w-0 basis-full items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:ml-auto sm:h-12 sm:basis-auto lg:gap-2 lg:overflow-visible',
+          'max-lg:[&_select]:[field-sizing:content] max-lg:[&_select]:pl-[8px] max-lg:[&_select]:pr-[24px] max-lg:[&_select+svg]:right-[5px]',
+          config.hasControls ? 'flex' : 'hidden')} />
         {/* 右スロットがあれば sm 以上ではそちらが ml-auto を持つ（両方に持たせると余白が二分され中央に寄る）。
             右スロットが無いページ（トップなど）は自身で右端へ寄せる */}
-        <div className={cn('ml-auto flex h-12 shrink-0 items-center gap-1.5', config.hasControls && 'sm:ml-0')}>
+        <div className={cn('ml-auto flex h-[48px] shrink-0 items-center gap-[4px] lg:gap-1.5 max-sm:[&>div>button]:w-[36px] max-sm:[&_svg]:max-w-[18px]', config.hasControls && 'sm:ml-0')}>
+          {/* sm 未満では年度などが下段に移るため、分析ボタンは AI と同じ段に置く */}
+          <Link
+            href="/analyze"
+            aria-label="自分で分析する"
+            aria-current={isAnalyze ? 'page' : undefined}
+            className={cn(
+              'inline-flex h-9 shrink-0 items-center gap-[2px] rounded-full border border-mirai-border px-[6px] text-xs font-bold transition-colors sm:hidden',
+              isAnalyze ? 'bg-mirai-surface-teal text-primary-accent' : 'bg-card text-mirai-text-subtle hover:bg-mirai-surface'
+            )}
+          >
+            <BarChart3 className="size-4" aria-hidden="true" /><span className="max-[359px]:sr-only">分析</span>
+          </Link>
           {/* AI ナビ。全件メニューの左に、同じ体裁の丸ボタンで置く */}
           <Button
             variant="outline"
@@ -207,7 +239,7 @@ function HeaderFrame({ current, config, slotRef, aiOpen, onToggleAi }: {
             aria-pressed={aiOpen}
             title="AIに聞く（公開データから事業を探す）"
             data-testid="ai-assistant-open"
-            className={cn('gap-1 border-mirai-border px-2.5 text-xs font-bold', aiOpen ? 'bg-mirai-surface-teal text-primary-accent' : 'text-mirai-text-subtle')}
+            className={cn('gap-1 border-mirai-border px-2.5 sm:max-lg:px-2 max-sm:gap-[3px] max-sm:px-[5px] text-xs font-bold', aiOpen ? 'bg-mirai-surface-teal text-primary-accent' : 'text-mirai-text-subtle')}
           >
             <Sparkles className="size-4" />AI
           </Button>

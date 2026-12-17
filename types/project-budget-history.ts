@@ -23,3 +23,11 @@ export interface ProjectBudgetHistoryResponse extends ProjectBudgetHistorySource
   projectId: number;
   points: ProjectBudgetHistoryPoint[];
 }
+
+export interface ProjectBudgetHistoryApiResponse extends ProjectBudgetHistoryResponse {
+  /** 読み方の注記。points が空のときは、その理由を先頭に入れる */
+  notes: string[];
+  /** AI 向けの案内（/ai）の絶対 URL と版 */
+  docs: string;
+  docsVersion: string;
+}

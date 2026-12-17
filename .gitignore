@@ -94,3 +94,6 @@ debug.log
 tests/fixtures/fiscal-debt/imf-cr26-75.pdf
 tests/fixtures/fiscal-demographics/imf_sip_2024-025_japan_fertility.pdf
 tests/fixtures/fiscal-demographics/oecd_selsa_wp299_fertility_family_policy_2023.pdf
+
+# 分析スキルの ZIP（prebuild で skills/rs-vis-data から生成）
+/public/downloads/rs-vis-data.zip

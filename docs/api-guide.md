@@ -100,7 +100,7 @@ ministryName あり  → presetType: 'ministry'
 
 | パラメータ | 型 | デフォルト | 説明 |
 |-----------|-----|----------|------|
-| `year` | string | `"2024"` | 対象年度（`"2024"` または `"2025"`） |
+| `year` | string | `"2024"` | シート年度（`"2024"` / `"2025"` / `"2026"`） |
 
 **データソース**: `public/data/project-quality-scores-{year}.json`
 
@@ -151,7 +151,7 @@ ministryName あり  → presetType: 'ministry'
 
 | パラメータ | 型 | デフォルト | 説明 |
 |-----------|-----|----------|------|
-| `year` | string | `"2024"` | 対象年度（`"2024"` または `"2025"`） |
+| `year` | string | `"2024"` | シート年度（`"2024"` / `"2025"` / `"2026"`） |
 
 **データソース**: `public/data/rs{year}-project-details.json`
 
@@ -167,7 +167,7 @@ ministryName あり  → presetType: 'ministry'
 
 | パラメータ | 型 | デフォルト | 説明 |
 |-----------|-----|----------|------|
-| `year` | string | `"2024"` | 対象年度（`"2024"` または `"2025"`） |
+| `year` | string | `"2024"` | シート年度（`"2024"` / `"2025"` / `"2026"`） |
 
 **データソース**: `public/data/subcontracts-{year}.json`
 
@@ -221,12 +221,22 @@ ministryName あり  → presetType: 'ministry'
 
 ---
 
+## GET /api/stats
+
+全体を見る問い（府省別・分野別・年度別）向けの集計。数十行・数KBで返す（`/ai` から案内）。
+
+- パラメータ: `by`（必須。`ministry` / `category` / `fiscal_year`）、`year`（シート年度 `2024` / `2025` / `2026`。省略時 `2024`）、`q`（任意。`/api/search/projects` と同じ一致で事業を絞る）、`scope`（`name` / `details`）
+- `by=ministry` / `category`: `rows[] = { key, label, budgetAmount, execAmount, projectCount }`（予算額の大きい順）と合計 `total`。出典は `project-quality-scores-{year}.json`（1事業1行）。`category` は同ファイルの `policyCategory`（`/api/policy-summary` と同じ32分類、未分類は `uncategorized`）
+- `by=fiscal_year`: `rows[] = { key, label, fiscalYear, initialBudget, totalBudget, executedAmount, projectCount }`（年度の古い順）。`rs2026-project-budget-history.json`（`/api/project-budget-history` と同じ）を事業ごとに足す。`year` にかかわらず 最新の 2026 年版シートで絞る。`meta.matchedProjects` は検索該当件数、`meta.projectsWithHistory` はそのうち推移のある件数。旧版からの補完はしない
+- 実装: `app/api/stats/route.ts` → `app/lib/api/stats-loader.ts`（読み込み・q 絞り込み）→ `app/lib/stats.ts`（Pure 集計）。q の一致は `app/lib/search/project-search.ts` の `matchProjects` を共用
+- MCP の `get_stats` も同じ集計
+
 ## MCP サーバー: POST /api/mcp
 
 外部の AI（Claude Code・claude.ai・その他の MCP クライアント）が、このサイトのデータをツールとして引くための入口。
 Streamable HTTP（ステートレス・セッション無し）。認証なし（公開データのみ）。LLM は呼ばないので従量課金は発生しない。
 
-- ツールの定義: `app/lib/ai/mcp-tools.ts`（チャットのエージェント `app/lib/ai/chat-core.ts` の `TOOLS` から `submit_result` を除き、各ツールに `year` を足したもの）
+- ツールの定義: `app/lib/ai/mcp-tools.ts`（チャットのエージェント `app/lib/ai/chat-core.ts` の `TOOLS` から `submit_result` を除き、各ツールに `year` を足したもの。加えて MCP 専用の `get_stats`）
 - 実行: `app/lib/ai/chat-core.ts` の `executeToolCall`（引数検証）→ `app/lib/ai/tool-executor-server.ts`（ローダ直呼び）
 - ルート: `app/api/mcp/route.ts`（`mcp-handler` + `@modelcontextprotocol/server`）
 
@@ -251,9 +261,10 @@ Streamable HTTP（ステートレス・セッション無し）。認証なし�
 | `get_budget_request` | `pid` | 来年度（2027 年度）概算要求。レビューシートの要求額と財務省明細表の 目 ごとの額の突き合わせ |
 | `search_budget_requests` | `q`、`ministry` | 概算要求明細の検索（上位 10 件。要求額・要望額・前年度額・関連 RS 事業） |
 | `search_tax_expenditures` | `q`、`year` | 法人税の租税特別措置の検索（上位 10 件。適用件数・適用額（千円）・AI 評価・関連 RS 事業） |
+| `get_stats` | `by`（`ministry` / `category` / `fiscal_year`）、`q`、`scope` | 府省別・分野別・年度別の集計（`/api/stats` と同じ） |
 | `estimate_tax_burden` | `income`、`household`、`age`、`share`、`includeConsumption` | 家計の所得税・住民税・保険料・給付・純負担率の試算（2025 年度制度のモデル計算。`year` は無関係） |
 
-すべてのツールに `year`（RS シート年度 `"2024"` / `"2025"`。省略時 `"2024"`）がある。シート年度 N には N-1 年度の執行・支出先が載る。
+すべてのツールに `year`（RS シート年度 `"2024"` / `"2025"` / `"2026"`。省略時 `"2024"`）がある。シート年度 N には N-1 年度の執行・支出先が載る。
 サーバーの `instructions` でデータの約束事（金額は 1 円単位、「その他」と「その他の支出先」の違い、AI 評価は試行、出典の明記）を渡している。
 
 ### 接続

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { loadRecipientIndex } from '@/app/lib/api/recipient-index-loader';
 import { searchRecipients } from '@/app/lib/search/recipient-search';
 import { parseYear, buildMetadata, API_CACHE_CONTROL, RECIPIENT_NOTES, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
-import { recipientLinks, sankeyRecipientViewLink } from '@/app/lib/api/links';
+import { aiGuideMeta, recipientLinks, requestOrigin, sankeyRecipientViewLink } from '@/app/lib/api/links';
 
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 20;
@@ -10,6 +10,7 @@ const DEFAULT_LIMIT = 20;
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
+    const origin = requestOrigin(req);
     const q = url.searchParams.get('q') ?? '';
     if (!q.trim()) {
       return NextResponse.json({ error: 'q パラメータが必要です' }, { status: 400 });
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
     const { totalHits, items } = searchRecipients(index.recipients, q, limit);
 
     const body = {
-      metadata: buildMetadata(year, { query: q, totalHits, limit }, RECIPIENT_NOTES),
+      metadata: buildMetadata(year, { query: q, totalHits, limit, ...aiGuideMeta(origin) }, RECIPIENT_NOTES),
       items: items.map(e => ({
         key: e.key,
         name: e.name,
@@ -35,8 +36,8 @@ export async function GET(req: Request) {
         subcontractCount: e.totals.subcontractCount,
         projectCount: new Set(e.appearances.map(a => a.pid)).size,
         links: {
-          ...recipientLinks(e.key, year),
-          sankeyView: sankeyRecipientViewLink(e.name, year),
+          ...recipientLinks(e.key, year, origin),
+          sankeyView: sankeyRecipientViewLink(e.name, year, origin),
         },
       })),
     };

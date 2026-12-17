@@ -120,13 +120,38 @@ export default function Home() {
           </div>
         </section>
 
+        <section aria-labelledby="use-data-heading" className="space-y-3">
+          <div>
+            <h2 id="use-data-heading" className="text-lg font-bold tracking-normal">データを使って分析する</h2>
+            <p className="text-sm text-mirai-text-muted">同じデータを、お使いの AI から使えます。</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[
+              { href: '/analyze', title: '自分で分析する', body: 'ふだん使っている AI に文を1つ貼るだけで、国の予算を分析できます' },
+              { href: '/examples/supplementary-budget', title: '作例：「補正予算はほとんど精査されない」って本当？', body: 'このデータで作った分析の例（エディ個人の作例）' },
+            ].map(item => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="group flex items-start justify-between gap-3 rounded-xl border border-mirai-border bg-card px-4 py-3 transition-colors hover:border-primary hover:bg-mirai-surface-teal/60"
+              >
+                <span>
+                  <span className="block text-sm font-bold">{item.title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-mirai-text-subtle">{item.body}</span>
+                </span>
+                <ArrowRight className="mt-0.5 size-4 shrink-0 text-mirai-text-muted transition-colors group-hover:text-primary-accent" aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        </section>
+
       </main>
 
       <footer className="mt-4 bg-mirai-text px-4 py-6 text-xs leading-relaxed text-white sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl">
           <p className="font-bold">チームみらい</p>
           <p className="mt-1 text-white/80">
-            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したものです。
+            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したもので、国が作成したものではありません。
             AI による評価はスクリーニングであり、結論ではありません。
           </p>
           <LegalLinks />
