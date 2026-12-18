@@ -19,6 +19,8 @@ test('事業の推移セクションで最新版（2026年版）の過年度値�
   await expect(page.getByRole('tooltip')).toHaveCount(0);
   await history.getByRole('button', { name: '2026年度の金額', exact: true }).hover();
   await expect(page.getByRole('tooltip')).toContainText('未確定');
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
   await history.getByRole('button', { name: '2025年度の金額', exact: true }).focus();
   await expect(page.getByRole('tooltip')).toContainText('1680.70万円');
   await page.keyboard.press('Escape');

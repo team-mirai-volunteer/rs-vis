@@ -65,14 +65,22 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default', compari
   }, [data]);
   useEffect(() => {
     const dismiss = () => setActiveYear(null);
+    let viewportWidth = window.innerWidth;
+    let viewportHeight = window.innerHeight;
+    const onResize = () => {
+      if (window.innerWidth === viewportWidth && window.innerHeight === viewportHeight) return;
+      viewportWidth = window.innerWidth;
+      viewportHeight = window.innerHeight;
+      dismiss();
+    };
     window.addEventListener('wheel', dismiss, { capture: true, passive: true });
     // フォーカス移動による自動スクロールで、開いたばかりの金額表示を消さない。
     window.addEventListener('touchmove', dismiss, { capture: true, passive: true });
-    window.addEventListener('resize', dismiss);
+    window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('wheel', dismiss, true);
       window.removeEventListener('touchmove', dismiss, true);
-      window.removeEventListener('resize', dismiss);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
   useEffect(() => {
@@ -138,7 +146,10 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default', compari
       </div>
       <a href={data.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-mirai-text-muted hover:underline" style={{ fontSize: legendPx }} title={`${data.sheetYear}年版レビューシートの訂正を含む記載値。取得日：${new Date(data.retrievedAt).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' })}。予算現額は補正・繰越等を含みます。概算要求は前年度のシートに記載された翌年度要求額（この事業の分）です。`}>出典 ↗</a>
     </div>
-    <div ref={chartRef} className="relative mt-1" onMouseLeave={() => setActiveYear(null)} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setActiveYear(null); } }}>
+    <div ref={chartRef} className="relative mt-1"
+      // タッチ後の互換マウスイベントで、タップして開いた金額を消さない。
+      onPointerLeave={event => { if (event.pointerType !== 'touch') setActiveYear(null); }}
+      onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setActiveYear(null); } }}>
     <svg width={width} height={chartH} viewBox={`0 0 ${width} ${chartH}`} className="block" role="group" aria-label={`${firstYear}〜${lastYear}年度の予算・執行額。グラフに触れると金額を表示します。${selectedYear !== undefined ? '年度を選ぶと前年と比較します。' : ''}`}>
       {selectedYear !== undefined && selectedYear > firstYear && <rect aria-hidden="true" x={x(selectedYear - firstYear - 1)}
         y={plotTop} width={step} height={plotBottom - plotTop} className="fill-mirai-surface-teal" />}

@@ -200,9 +200,19 @@ test.describe('タッチ操作', () => {
     const open = panel.getByRole('button', { name: '年度比較' });
     await open.tap();
     const dialog = page.getByRole('dialog', { name: /研修事業.*年度比較/ });
-    await dialog.getByRole('button', { name: '2025年度の金額' }).tap();
+    const year = dialog.getByRole('button', { name: '2025年度の金額' });
+    await year.tap();
     await expect(dialog.getByRole('combobox', { name: '比較する年度' })).toHaveValue('2025');
     await expect(dialog.getByRole('listitem').first()).toContainText('+98.4万円');
+    await expect(page.getByRole('tooltip')).toContainText('1680.70万円');
+    // タッチ後の互換マウスイベントや、寸法が変わらない通知で金額を消さない。
+    await year.dispatchEvent('mouseout', { relatedTarget: null });
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await expect(page.getByRole('tooltip')).toContainText('1680.70万円');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await year.tap();
     await expect(page.getByRole('tooltip')).toContainText('1680.70万円');
     await dialog.getByRole('button', { name: '年度比較を閉じる' }).tap();
     await expect(page.getByRole('tooltip')).toHaveCount(0);
