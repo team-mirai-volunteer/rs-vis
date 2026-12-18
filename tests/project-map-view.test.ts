@@ -1,11 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLegend, buildColorLookup, legendKeyOf, OTHER_COLOR } from '../app/lib/project-map-view';
+import { buildLegend, formatYenShort, buildColorLookup, legendKeyOf, OTHER_COLOR } from '../app/lib/project-map-view';
+import { joinProjectMap } from '../app/lib/project-map';
 import type { ProjectMapPoint } from '../types/project-map';
 
 const point = (ministry: string, budget = 1): ProjectMapPoint => ({
   pid: ministry, name: ministry, ministry, budget, exec: 0, x: 0, y: 0, c: 0,
   score: null, prop: null, nec: null, years: null, cat: null, rec: null,
+});
+
+test('バブル図は記載のない予算と執行を0円に補完しない', () => {
+  const missing = { pid: '11', name: '空欄', ministry: '府省', budgetAmount: 0, execAmount: 246336727, budgetAmountStatus: 'blank' as const };
+  const zero = { ...missing, pid: '12', budgetAmountStatus: 'reported' as const, execAmount: 0, execAmountStatus: 'no-row' as const };
+  const quality = [missing, zero];
+  const result = joinProjectMap({
+    map: {
+      year: 2026, model: '', generatedAt: '', bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 }, clusters: [],
+      params: { neighbors: 1, minDist: 0, clusters: 1, seed: 0, maxChars: 1 }, quality: { kmeansAriVsPolicyCategory: 0 },
+      points: quality.map(({ pid }) => ({ pid, x: 0, y: 0, c: 0 })),
+    },
+    quality, policies: new Map(),
+  });
+  assert.deepEqual(result.points.map(p => [p.budget, p.exec]), [[null, 246336727], [0, null]]);
+  assert.equal(formatYenShort(result.points[0].budget), '記載なし');
+  assert.equal(formatYenShort(result.points[1].budget), '0円');
 });
 
 test('ministry colors survive changes in annual counts, budgets and membership', () => {

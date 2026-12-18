@@ -7,13 +7,13 @@ import { BlockSources } from '@/client/components/subcontract/BlockSources';
 import { ContractMethodBadge } from '@/client/components/quality/ContractMethodBadge';
 import { contractCategory, findContract, type ContractMethodCode, type ContractMethodEntry } from '@/app/lib/contract-method';
 import { subcontractSources } from '@/app/lib/subcontracts/block-sources';
-import { fiscalYear, fiscalYearLabel, LATEST_SHEET_YEAR, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 
 /**
  * /subcontracts/[projectId]（詳細） URL=状態パラメータ一覧。
  * 既定値のときは省略する（クリーンなURL維持）。
  *
- *   year : 年度（既存、2024|2025。既定2025）
+ *   fiscalYear : 実績年度（既定は最新の実績）。旧 year はシート年度。
  *   sel  : 選択中ブロックID（未選択時は省略）。選択・タブ変更は history.pushState（ブラウザバックで戻れる）
  *   tab  : アクティブタブの短縮コード（fl=フロー/bl=ブロック/rc=支出先/ic=間接経費。既定'fl'は省略）
  *   z    : ズーム倍率（絶対スケール値、小数第2位）。history.replaceState（debounce後、履歴を汚さない）
@@ -1314,7 +1314,7 @@ function SubcontractDetailPageInner() {
   const router = useRouter();
 
   const projectId = params.projectId;
-  const year = Number(sheetYearFromParams(searchParams, 'year', false, LATEST_SHEET_YEAR));
+  const year = Number(sheetYearFromParams(searchParams));
   // 「← 一覧」は一覧で最後に見ていた検索・フィルタ・並び順に戻す（覚えていなければ素の一覧）
   const [listHref, setListHref] = useState<string | null>(null);
   useEffect(() => { setListHref(lastSubcontractsListUrl()); }, []);
@@ -1654,11 +1654,20 @@ function SubcontractDetailPageInner() {
     return () => el.removeEventListener('wheel', handleWheel);
   }, [handleWheel, graph]);
 
-  // ページタイトル
   useEffect(() => {
-    if (graph) document.title = `再委託 ${graph.projectName}`;
-    // 遷移先のタイトルは各ルートの metadata に任せる。
-    // cleanup で書き換えると、遷移先が設定したタイトルを上書きしてしまう。
+    if (!graph) return;
+    const title = `再委託 ${graph.projectName}`;
+    const path = window.location.pathname;
+    document.title = title;
+    // 初回表示では親レイアウトの metadata が後から同じ title を一覧名に戻す場合がある。
+    // この要素だけを監視し、ページを離れた後は遷移先のタイトルに触れない。
+    const element = document.querySelector('head > title, body > title');
+    if (!element) return;
+    const observer = new MutationObserver(() => {
+      if (window.location.pathname === path && element.textContent !== title) element.textContent = title;
+    });
+    observer.observe(element, { characterData: true, childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [graph]);
 
   // Hooks はすべて early return より前に呼ぶ必要がある

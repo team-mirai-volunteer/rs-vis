@@ -1,12 +1,24 @@
 /**
  * 事業の予算推移（rs{シート年度}-project-budget-history.json。scripts/generate-project-budget-history.py）。
- * 過年度の値は新しい版のシートで訂正されることがあるので、常に最新シートのものを使う。
+ * 最新版を優先する。事業の掲載がない場合だけ、年度比較用に直前の版を分けて返す。
  */
 import { readDataJson } from '@/app/lib/api/data-file';
 import { LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
-import type { ProjectBudgetHistoryData } from '@/types/project-budget-history';
+import type { ProjectBudgetHistoryData, ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
 
 const cache = new Map<number, ProjectBudgetHistoryData>();
+
+/** 履歴APIと評価の差異表示で、参照する版・事業IDを一致させる。 */
+export function projectBudgetHistory(projectId: string): ProjectBudgetHistoryResponse {
+  const { projects, ...source } = loadBudgetHistory();
+  const response: ProjectBudgetHistoryResponse = { ...source, projectId: Number(projectId), points: projects[projectId] ?? [] };
+  if (!response.points.length) {
+    const { projects: oldProjects, ...older } = loadBudgetHistory(source.sheetYear - 1);
+    const points = oldProjects[projectId];
+    if (points?.length) response.previousEdition = { ...older, projectId: response.projectId, points };
+  }
+  return response;
+}
 
 export function loadBudgetHistory(sheetYear: number = LATEST_SHEET_YEAR): ProjectBudgetHistoryData {
   let data = cache.get(sheetYear);

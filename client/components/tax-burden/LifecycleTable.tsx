@@ -23,7 +23,7 @@ export function LifecycleTable({ years, state, selectedAge }: { years: Lifecycle
   const head = 'whitespace-nowrap py-1 text-right font-normal';
   const rowHead = (y: LifecycleYear) => <th scope="row" className="whitespace-nowrap py-1 text-left font-normal">{y.ageAt}歳（{PHASE_LABEL[y.phase]}）</th>;
   const rowClass = (y: LifecycleYear) => `border-t border-mirai-border/30 ${y.ageAt === selectedAge ? 'font-bold' : ''}`;
-  return <div className="mt-4 grid gap-5">
+  return <div className="mt-4 grid grid-cols-1 gap-5">
     <div>
       <h3 className="mb-1 text-xs font-bold">{state.denominator === 'career' ? '現役期年収' : 'その年の総収入'}に対する割合（%）</h3>
       <div className="overflow-x-auto"><table className="w-full text-xs tabular-nums" aria-label="年齢別の割合（現役期年収比）">

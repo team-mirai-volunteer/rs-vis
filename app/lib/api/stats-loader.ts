@@ -22,7 +22,7 @@ import type { SupportedYear } from '@/types/rs-year';
 export interface StatsResponse {
   meta: Record<string, unknown>;
   /** 府省別・分野別のみ。全行の合計（割合の分母） */
-  total?: { budgetAmount: number; execAmount: number; projectCount: number };
+  total?: ReturnType<typeof sumGroupRows>;
   rows: StatsRow[];
 }
 

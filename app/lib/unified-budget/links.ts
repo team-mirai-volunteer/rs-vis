@@ -6,6 +6,7 @@
  * シート年度 − 1 に写す（執行・支出先の列が出るのは執行年度だけ）。
  * URL パラメータの語彙は app/budget-sankey/page.tsx の parse/serialize と揃えること。
  */
+import { sheetYearFromParams } from '../rs-fiscal-year';
 
 /** RS シート年度 → 統合ビューの予算年度（執行年度） */
 export const sheetYearToBudgetYear = (sheetYear: number | string): number => Number(sheetYear) - 1;
@@ -68,8 +69,7 @@ export function sankeySvgNodeIdToUnified(id: string): string | null {
  */
 export function sankeySvgSearchToUnified(search: string | URLSearchParams): string {
   const p = typeof search === 'string' ? new URLSearchParams(search) : search;
-  const yr = p.get('yr');
-  const sheetYear = yr === '2024' || yr === '2025' ? yr : '2025';
+  const sheetYear = sheetYearFromParams(p, 'yr');
   // 旧サンキー図は RS の府省庁で紐づけていたので、基準「府省庁」で開く（省庁の選択・fm の絞り込みがそのまま写る）
   const out = rsMinistryBase(sheetYear);
 

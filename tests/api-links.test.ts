@@ -51,6 +51,11 @@ test('予算推移 API：リンク先の案内を返し、最新シートに推�
   const missing = await call('20124');
   assert.deepEqual(missing.points, []);
   assert.match(missing.notes[0], /20124 は2026年版シートに推移の記載がありません/);
+  const previous = await call('3352');
+  assert.deepEqual(previous.points, []);
+  assert.equal(previous.previousEdition.sheetYear, 2025);
+  assert.ok(previous.previousEdition.points.length > 0);
+  assert.match(previous.notes[0], /previousEdition/);
 });
 
 test('検索・詳細・支出先の API は絶対 URL のリンクと docs を返す', { skip: !hasQuality }, async () => {

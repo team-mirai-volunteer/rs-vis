@@ -3,7 +3,7 @@ import { referenceRecords } from '@/app/lib/fiscal-space/calibration';
 import { insuranceRevenueRecords, personalTaxRevenueRecords, policyReliefLimit } from '@/app/lib/fiscal-space/policy-limits';
 import { simulate } from '@/app/lib/fiscal-space/simulate';
 import { estimateFiscalSpace } from '@/app/lib/fiscal-space/search';
-import { applyStressReserve } from '@/app/lib/fiscal-space/stress-envelope';
+import { applyStressReserve, checkInputStresses } from '@/app/lib/fiscal-space/stress-envelope';
 import { evaluateConstraints, peakConstraints, constraintInflation } from '@/app/lib/fiscal-space/constraints';
 import { compareNextTrillion, rateShockComparison } from '@/app/lib/fiscal-space/compare';
 import { projectResponse } from '@/app/lib/fiscal-space/project-response';
@@ -53,13 +53,15 @@ export function createFiscalEngine() {
     // The envelope is the amount that survives the selected stresses; the haircut is an output.
     const estimate = applyStressReserve(initial, mix, searched, form.thresholds, horizon, p, shock, form.stresses);
     const riskAudit = auditFiscalSpace(initial, mix, estimate, form.thresholds, horizon, p, shock);
-    const constraints = peakConstraints({ ...projection, steps: projection.steps.slice(0, horizon) }, form.thresholds, p.inflationRule);
+    const evaluated = { ...projection, steps: projection.steps.slice(0, horizon) };
+    const constraints = peakConstraints(evaluated, form.thresholds, p.inflationRule);
+    const inputStresses = totalYen > 0 ? checkInputStresses(initial, allocated, evaluated, form.thresholds, p, shock, form.stresses) : [];
     const baselineConstraints = peakConstraints({ ...baseline, steps: baseline.steps.slice(0, horizon) }, form.thresholds, p.inflationRule);
     const probePolicies = totalYen > 0 ? allocated.map(policy => ({ ...policy,
       annualCost: policy.annualCost * (totalYen + TRILLION) / totalYen })) : [];
     const canProbe = probePolicies.length > 0 && probePolicies.every(policy =>
       policy.annualCost <= policyReliefLimit(policy.id, p));
-    const sensitivity = constraintSensitivity({ ...projection, steps: projection.steps.slice(0, horizon) },
+    const sensitivity = constraintSensitivity(evaluated,
       canProbe ? simulate(initial, probePolicies, horizon, p, shock) : undefined, form.thresholds, p.inflationRule);
     const key = JSON.stringify([initial, policyConfigs, form.thresholds, horizon, p, shock]);
     if (cache?.key !== key) {
@@ -151,7 +153,7 @@ export function createFiscalEngine() {
       ...debtPortfolioRecords(buildDebtPortfolio(initial.fiscal.grossDebt, initial.fiscal.interestPayments)),
     ];
     return { initial, p, horizon, policies, allocated, totalYen, projection, baseline, inputExternal,
-      estimate, riskAudit, constraints, baselineConstraints, sensitivity, comparison, shocks, peaksByYear, taxElasticitySensitivity, powerTimeline,
+      estimate, riskAudit, constraints, baselineConstraints, inputStresses, sensitivity, comparison, shocks, peaksByYear, taxElasticitySensitivity, powerTimeline,
       modelSensitivity, resourceSensitivity, publicCapitalSensitivity, longRun, medium, durationSensitivity, records,
       poverty: povertyScenario(allocated, horizon, form.poverty, p.employeeReliefShare, p.insurance) };
   };

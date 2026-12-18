@@ -3,10 +3,9 @@ import { calibratedEducationGain } from '../../app/lib/fiscal-space/education-re
 import { test, expect, type Page } from '@playwright/test';
 
 /** 「詳細な条件」は開閉状態を localStorage に保存し、既定は閉じている。 */
-const openAdvanced = (page: Page) => page.evaluate(() => {
-  const summary = [...document.querySelectorAll('summary')].find(s => s.textContent?.trim() === '詳細な条件');
-  const details = summary?.closest('details');
-  if (details && !details.open) details.open = true;
+const openAdvanced = (page: Page) => page.locator('#fiscal-advanced').evaluate(summary => {
+  // 共有条件の復元や表示切り替えで「詳しく」の入力欄が描画されるまで待つ。
+  summary.closest('details')!.open = true;
 });
 
 test('insurance incidence and macro tail controls are editable and shared, including legacy mode', async ({ page }) => {
@@ -14,7 +13,7 @@ test('insurance incidence and macro tail controls are editable and shared, inclu
     await openAdvanced(page);
     await page.getByRole('button', { name: '乗数・税収・労働反応の条件', exact: true }).click();
   };
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await openConditions();
   const wage = page.getByLabel('事業主軽減の賃金転嫁率・数値で入力', { exact: true });
   const tail = page.getByLabel('公表期間後のマクロ反応解消年数・数値で入力', { exact: true });
@@ -48,7 +47,7 @@ test('OECD education defaults disclose calibrated gains, share targeted settings
     await page.getByRole('button', { name: '政策別の供給力・長期条件', exact: true }).click();
     await page.locator('summary').filter({ hasText: /^教育の追加支出・学力改善|^旧方式：追加就学/ }).click();
   };
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await openEducation();
   const settings = page.getByTestId('education-supply-settings');
   const gain = page.getByLabel('教育・施策を継続した場合の全国平均PISA改善上限', { exact: true });
@@ -83,7 +82,7 @@ test('OECD education defaults disclose calibrated gains, share targeted settings
 });
 
 test('public investment shows commissioned benefits separately and overlap controls change GDP', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await page.getByLabel('公共投資・数値で入力', { exact: true }).fill('10');
   const benefit = page.getByTestId('public-capital-benefit');
   await expect(benefit.locator('summary')).toContainText('0.25兆円');
@@ -112,7 +111,7 @@ test('public investment shows commissioned benefits separately and overlap contr
 });
 
 test('example allocation displays pinned yen conversion and absolute search results', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('input-overview')).toBeVisible();
   const result = page.getByTestId('horizon-results');
   await expect(result.getByRole('heading', { name: '5年目の結果（試算）' })).toBeVisible();
@@ -136,7 +135,9 @@ test('example allocation displays pinned yen conversion and absolute search resu
   await expect(budget).toContainText('32.70兆円');
   await expect(budget).toContainText('2026年度・国の一般会計（補正後）');
   const headings = await page.locator('main h2').allTextContents();
-  expect(headings.indexOf('追加の財政措置と国の一般会計予算')).toBeLessThan(headings.indexOf('5年目の結果（試算）'));
+  expect(headings).toContain('5年間の推移');
+  expect(headings).not.toContain('追加の財政措置と国の一般会計予算');
+  expect(headings.indexOf('5年間の推移')).toBeLessThan(headings.indexOf('5年目の結果（試算）'));
   expect(headings.indexOf('5年目の結果（試算）')).toBeLessThan(headings.indexOf('次の1兆円で、どの制約が動く？'));
   const projectionTable = page.getByRole('region', { name: '5年間の推計表', exact: true });
   await expect(projectionTable.getByRole('columnheader', { name: '国民負担/GDP', exact: true })).toBeVisible();
@@ -162,11 +163,16 @@ test('example allocation displays pinned yen conversion and absolute search resu
   await expect(page.getByText('名目GDPが1%増えたとき、税（罰金を含む）が約1.7%、社会保険料が約1.0%増える想定です（減税分を引く前）。所得税・住民税・消費税の減税は税から、社会保険料の軽減は社会負担から差し引きます。入力した値を評価期間全体に適用します。', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(result.locator('[data-metric="税・社会保険料収入"]')).toContainText('266.55兆円');
-  await expect(page.getByText('債務経路の仮定：名目GDPへの弾性値は税 1.7・社会保険料 1', { exact: false })).toBeVisible();
+  const assumptions = /名目GDPへの弾性値は税 1\.7・社会保険料 1、徴収ラグ/;
+  const notes = page.locator('#projection-notes');
+  await expect(notes.getByText(assumptions)).toBeVisible();
+  await expect(notes.getByTestId('fiscal-vintage')).toContainText('分子はIMF 2026年推計比率');
+  await expect(projectionTable.getByTestId('fiscal-vintage')).toHaveCount(0);
+  await expect(projectionTable).toHaveAccessibleDescription(assumptions);
 });
 
 test('insurance relief stops at contributor revenue and readjusts when the split changes', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   const input = page.getByLabel('社会保険料の軽減・数値で入力', { exact: true });
   await expect(page.getByTestId('input-overview')).toBeVisible();
   await input.fill('100');
@@ -185,7 +191,7 @@ test('insurance relief stops at contributor revenue and readjusts when the split
 test('neutral input, editable amounts, model conditions and shared URL restore the same result', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await page.waitForFunction(() => {
     const fields = [...document.querySelectorAll('main input')];
     return fields.length > 0 && fields.every(el => Object.keys(el).some(k => k.startsWith('__reactProps$')));
@@ -245,7 +251,7 @@ test('neutral input, editable amounts, model conditions and shared URL restore t
 test('mobile controls open over results and an invalid shared URL is explained', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/fiscal-space#scenario=invalid');
-  await expect(page.getByRole('alert').filter({ hasText: '共有条件を復元できませんでした。' })).toContainText('共有条件を復元できません。初期状態（既定の条件）で計算しています。以下の数値は送信者の条件ではありません。');
+  await expect(page.getByRole('alert').filter({ hasText: '共有条件を復元できませんでした。' })).toContainText('初期状態（既定の条件）で計算しています。以下の数値は送信者の条件ではありません。');
   const panel = page.getByRole('region', { name: '政策の操作パネル' });
   await page.getByRole('button', { name: /^政策を調整/ }).click();
   await expect(panel).toBeVisible();
@@ -262,6 +268,9 @@ test('mobile controls open over results and an invalid shared URL is explained',
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => projection.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
   await expect(page.getByTestId('budget-combined')).toHaveCount(0);
+  await expect(page.getByTestId('difference-chart')).toBeHidden();
+  await page.getByText('実質・潜在・最大GDPの差を折れ線で比べる', { exact: true }).click();
+  await expect(page.getByRole('region', { name: '政策なしとの差のグラフ' }).locator('polyline')).toHaveCount(3);
   await expect(page.getByRole('img', { name: /5年推移/ })).toContainText('ここから先は仮定に基づく試算');
 });
 
@@ -273,7 +282,7 @@ test('pending results are visible, data dialog is lazy, and tables remain keyboa
     };
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('input-overview')).toBeVisible();
   await expect(page.locator('[data-source-key]')).toHaveCount(0);
   await page.getByRole('button', { name: /^政策を調整/ }).click();
@@ -312,7 +321,7 @@ test('worker calculation keeps partial loads unevaluated and restores project co
     });
   }
   const workerStarted = page.waitForEvent('worker');
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   const worker = await workerStarted;
   expect(worker.url()).toContain(new URL(page.url()).origin);
   await expect(page.getByTestId('input-overview')).toBeVisible();
@@ -340,7 +349,7 @@ test('worker calculation keeps partial loads unevaluated and restores project co
   await page.keyboard.press('Escape');
   await evaluated(sectorMeter, false);
   await evaluated(energyMeter, false);
-  await expect(page.getByTestId('recommended-envelope')).toContainText('算出不可：負荷が未評価');
+  await expect(page.getByTestId('recommended-envelope')).toContainText('算出不可（負荷が未評価）');
   const notes = page.getByTestId('input-overview').locator('details').filter({ has: page.getByText('計算上の注意', { exact: true }) });
   await expect(notes).not.toHaveAttribute('open', '');
   await expect(notes.getByText('産業別・電力の追加負荷に未評価の項目があります。')).not.toBeVisible();
@@ -385,7 +394,7 @@ test('worker startup failure leaves inputs usable and retry calculates the edite
     window.addEventListener('test-enable-worker', () => { window.Worker = NativeWorker; });
     window.Worker = new Proxy(NativeWorker, { construct() { throw new Error('Test startup failure'); } });
   });
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.locator('main').getByRole('alert')).toContainText('計算を読み込めませんでした');
   await page.getByLabel('公共投資・数値で入力', { exact: true }).fill('7');
   await page.evaluate(() => window.dispatchEvent(new Event('test-enable-worker')));
@@ -403,10 +412,20 @@ test('stalled worker can be restarted without losing inputs and pending status r
       if (!stalled) post.call(this, message, options as StructuredSerializeOptions);
     };
   });
-  await page.goto('/fiscal-space');
-  await expect(page.getByTestId('calculation-status').getByRole('status')).toBeVisible();
+  // HTML 到着直後、入力イベントの登録前に表示値だけ書き換えられるのを防ぐ。
+  let resumeScripts!: () => void;
+  const gate = new Promise<void>(resolve => { resumeScripts = resolve; });
+  await page.route('**/_next/static/**/*.js*', async route => { await gate; await route.continue(); });
   const amount = page.getByLabel('公共投資・数値で入力', { exact: true });
+  try {
+    await page.goto('/fiscal-space?mode=detail', { waitUntil: 'commit' });
+    await expect(amount).toBeDisabled();
+  } finally {
+    resumeScripts();
+  }
+  await expect(page.getByTestId('calculation-status').getByRole('status')).toBeVisible();
   await amount.fill('7');
+  await expect(page.getByRole('slider', { name: '公共投資', exact: true })).toHaveValue('7');
   const panel = page.getByRole('region', { name: '政策の操作パネル' });
   const top = await panel.evaluate(el => el.getBoundingClientRect().top + scrollY);
   expect(await page.getByTestId('calculation-status').evaluate(el => el.getBoundingClientRect().height)).toBe(0);
@@ -428,7 +447,7 @@ test('unresponsive worker reaches a visible timeout and retries the latest form'
       else document.documentElement.dataset.testWorkerStalled = 'true';
     };
   });
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('calculation-status').getByRole('status')).toBeVisible();
   await page.clock.runFor(200);
   await page.getByLabel('公共投資・数値で入力', { exact: true }).fill('9');
@@ -445,7 +464,7 @@ test('unresponsive worker reaches a visible timeout and retries the latest form'
 });
 
 test('large supply scenarios keep a bounded chart and subsequent edits work', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('input-overview')).toBeVisible();
   await page.getByLabel('公共投資・数値で入力', { exact: true }).fill('100');
   await openAdvanced(page);
@@ -461,7 +480,9 @@ test('large supply scenarios keep a bounded chart and subsequent edits work', as
   await page.getByLabel('公共資本の蓄積・単位費用・基準資本比', { exact: true }).fill('0.01');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('calculation-status')).toBeEmpty();
+  await page.getByText('実質・潜在・最大GDPの差を折れ線で比べる', { exact: true }).click();
   const chart = page.getByRole('img', { name: /5年推移/ });
+  await expect(chart).toBeVisible();
   expect(await chart.locator('text').filter({ hasText: '兆円' }).count()).toBeLessThanOrEqual(9);
   await page.getByLabel('公共投資・数値で入力', { exact: true }).fill('99');
   await expect(page.getByTestId('input-overview')).toContainText('99.00兆円 / 年');
@@ -469,7 +490,7 @@ test('large supply scenarios keep a bounded chart and subsequent edits work', as
 
 
 test('all policies are expanded and personal tax inputs stop at eligible revenue', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('input-overview')).toBeVisible();
   await expect(page.getByText('ほかの8政策を追加する', { exact: true })).toHaveCount(0);
   for (const [name, cap] of [['所得税減税', '21.2'], ['住民税減税', '12.6']]) {
@@ -482,7 +503,7 @@ test('all policies are expanded and personal tax inputs stop at eligible revenue
 });
 
 test('generation settings open beside the amount and stay linked to results and shared URLs', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('input-overview')).toBeVisible();
   const amount = page.getByLabel('発電設備投資・数値で入力', { exact: true });
   await amount.fill('1');
@@ -517,7 +538,7 @@ test('generation settings open beside the amount and stay linked to results and 
 
 
 test('remaining assumptions are edited in panels and restored from the shared URL', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('horizon-results')).toBeVisible();
   const results = page.locator('main').getByRole('heading', { name: '詳細条件・出典', exact: true });
   await expect(results).toBeVisible();

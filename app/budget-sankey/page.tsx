@@ -18,7 +18,8 @@
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { useDeferredValue, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { UNIFIED_BASES_BY_YEAR, UNIFIED_BASIS_LABELS, UNIFIED_BASIS_MOF_MEASURE, UNIFIED_RS_MINISTRY_COLUMN_LABELS, UNIFIED_RS_MINISTRY_MEASURE, isRsMinistryBasis, unifiedFileBasis, unifiedGraphFileName, type UnifiedBasis, type UnifiedColumn, type UnifiedGraph } from '@/types/unified-budget';
+import { LATEST_ACTUAL_FISCAL_YEAR } from '@/app/lib/rs-fiscal-year';
+import { UNIFIED_BASES_BY_YEAR, UNIFIED_BASIS_LABELS, UNIFIED_BASIS_MOF_MEASURE, UNIFIED_RS_MINISTRY_MEASURE, isRsMinistryBasis, unifiedFileBasis, unifiedGraphFileName, type UnifiedBasis, type UnifiedColumn, type UnifiedGraph } from '@/types/unified-budget';
 import { UNIFIED_COLUMNS } from '@/types/unified-budget';
 import {
   UNIFIED_PRESET_COLUMNS,
@@ -30,13 +31,15 @@ import {
   type UnifiedProgramSort,
   type UnifiedTopN,
   type UnifiedViewFilter,
+  type UnifiedSearchHistory,
+  type UnifiedSearchSnapshot,
 } from '@/types/unified-budget-view';
 import { usePolicySummary } from '@/client/components/unified-budget/policy-summary-cache';
 import { useProjectSortMetrics } from '@/client/hooks/useProjectSortMetrics';
 import { buildProgramRanking, programSortNeedsMetrics, programSortNeedsScore } from '@/app/lib/unified-budget/program-sort';
 import type { LabelDensity } from '@/types/mof-hierarchy';
 import { applyFilter, applyTopN, collapseColumns, countByColumn, offsetToReveal, sortForDisplay, toRsMinistryGraph, toViewGraph } from '@/app/lib/unified-budget/transform';
-import { AppHeader } from '@/components/navigation/AppHeader';
+import { AppHeader, useRememberView } from '@/components/navigation/AppHeader';
 import { YearSelect } from '@/components/navigation/YearSelect';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { UnifiedSankeyChart } from '@/client/components/unified-budget/UnifiedSankeyChart';
@@ -58,14 +61,20 @@ import { cn } from '@/lib/utils';
 import { FLOW_SCALE_BASE, FLOW_SCALE_DEFAULT, parseFlowScale } from '@/client/lib/unified-flow-scale';
 import { resolveSelection } from '@/app/lib/unified-budget/selection';
 
-/** 生成済みの予算年度（新しい順）。生成物が増えたらここに足す（decompress-data.sh も） */
-const AVAILABLE_YEARS = [2026, 2025, 2024, 2023] as const;
-const DEFAULT_YEAR = 2024;
+const AVAILABLE_YEARS = Object.keys(UNIFIED_BASES_BY_YEAR).map(Number).sort((a, b) => b - a);
 const DEFAULT_BASIS: UnifiedBasis = 'settlement';
 const basesOf = (year: number): readonly UnifiedBasis[] => UNIFIED_BASES_BY_YEAR[year] ?? ['initial'];
 /** 実績を追える決算を優先。決算未収録の年度は当初予算に戻す。 */
 const coerceBasis = (year: number, basis: UnifiedBasis | null | undefined): UnifiedBasis =>
   basis && basesOf(year).includes(basis) ? basis : basesOf(year).includes(DEFAULT_BASIS) ? DEFAULT_BASIS : 'initial';
+/** 年度の指定がなければ支出実績がある最新年。決算を指定したリンクでは決算のある年を選ぶ。 */
+function yearFromParams(params: Pick<URLSearchParams, 'get'>): number {
+  const year = Number(params.get('year') ?? params.get('fiscalYear'));
+  if (AVAILABLE_YEARS.includes(year)) return year;
+  const settlement = params.get('b') === 'settlement';
+  return AVAILABLE_YEARS.find(y => y <= LATEST_ACTUAL_FISCAL_YEAR && (!settlement || basesOf(y).includes('settlement')))
+    ?? LATEST_ACTUAL_FISCAL_YEAR;
+}
 /** 読み込んだグラフのキー。府省庁基準は当初予算ファイルを共有する */
 const graphKey = (year: number, basis: UnifiedBasis) => `${year}-${unifiedFileBasis(basis)}`;
 
@@ -100,6 +109,16 @@ function parseColumns(raw: string | null): UnifiedColumn[] | null {
     .filter((c): c is UnifiedColumn => !!c);
   return cols.length > 0 ? UNIFIED_COLUMNS.filter(c => cols.includes(c)) : null;
 }
+function columnsFromParams(params: Pick<URLSearchParams, 'get'>) {
+  const columns = parseColumns(params.get('cols'));
+  if (columns) return columns;
+  const scope = params.get('faw');
+  if (scope === 'awards' || scope === 'exact') {
+    return UNIFIED_COLUMNS.filter(c => UNIFIED_PRESET_COLUMNS.full.includes(c) || c === 'award');
+  }
+  return UNIFIED_PRESET_COLUMNS.full;
+}
+
 const serializeColumns = (cols: UnifiedColumn[]) => UNIFIED_COLUMNS.filter(c => cols.includes(c)).map(c => COL_KEY[c]).join(',');
 
 function parsePerColumn(params: URLSearchParams, prefix: 't' | 'o'): Partial<Record<UnifiedColumn, number>> {
@@ -130,20 +149,18 @@ function CenterMessage({ text, error }: { text: string; error?: boolean }) {
 
 function UnifiedBudgetSankeyContent() {
   const searchParams = useSearchParams();
-  const [year, setYear] = useState<number>(() => {
-    const y = Number(searchParams.get('year'));
-    return (AVAILABLE_YEARS as readonly number[]).includes(y) ? y : DEFAULT_YEAR;
-  });
-  const [basis, setBasis] = useState<UnifiedBasis>(() => {
-    const y = Number(searchParams.get('year'));
-    const year0 = (AVAILABLE_YEARS as readonly number[]).includes(y) ? y : DEFAULT_YEAR;
-    return coerceBasis(year0, searchParams.get('b') as UnifiedBasis | null);
-  });
-  const [visibleColumns, setVisibleColumns] = useState<UnifiedColumn[]>(() => parseColumns(searchParams.get('cols')) ?? UNIFIED_PRESET_COLUMNS.full);
+  const [year, setYear] = useState(() => yearFromParams(searchParams));
+  const [basis, setBasis] = useState(() => coerceBasis(year, searchParams.get('b') as UnifiedBasis | null));
+  const [visibleColumns, setVisibleColumns] = useState<UnifiedColumn[]>(() => columnsFromParams(searchParams));
   const [topN, setTopN] = useState<UnifiedTopN>(() => parsePerColumn(searchParams, 't'));
   const [offset, setOffset] = useState<UnifiedOffset>(() => parsePerColumn(searchParams, 'o'));
   const [programSort, setProgramSort] = useState<UnifiedProgramSort>(() => parseProgramSort(searchParams.get('sort')));
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('sel'));
+  const [searchHistory, setSearchHistory] = useState<UnifiedSearchHistory>(() => {
+    // 事業者別からの「戻る」ではこのページが再度マウントされる。
+    const state = typeof window !== 'undefined' ? window.history.state : null;
+    return { revision: 0, restore: state?.budgetResults, fromResults: state?.fromBudgetResults };
+  });
   /** 利用者が明示した文字サイズ（URL の fs）。null は自動（画面の大きさから決める） */
   const [fontPxOverride, setFontPxOverride] = useState<number | null>(() => Number(searchParams.get('fs')) || null);
   const [autoFontPx, setAutoFontPx] = useState(LABEL_FONT_PX_FULL_HD);
@@ -205,21 +222,24 @@ function UnifiedBudgetSankeyContent() {
 
   useEffect(() => {
     const key = graphKey(year, effectiveBasis);
-    if (graphs.has(key)) return;
-    let cancelled = false;
+    if (graphs.has(key)) {
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    // 年度や基準を切り替えたら、不要になった大きなグラフの転送・解析を止める。
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
-    fetch(`/data/${unifiedGraphFileName(year, effectiveBasis)}`)
+    setError(null);
+    fetch(`/data/${unifiedGraphFileName(year, effectiveBasis)}`, { signal })
       .then(res => (res.ok ? res.json() : Promise.reject(new Error(`統合グラフ（${year}年度・${UNIFIED_BASIS_LABELS[effectiveBasis]}）を取得できませんでした: ${res.status}`))))
       .then((g: UnifiedGraph) => {
-        if (cancelled) return;
-        setGraphs(prev => new Map(prev).set(key, g));
-        setError(null);
+        if (!signal.aborted) setGraphs(prev => new Map(prev).set(key, g));
       })
-      .catch((e: Error) => !cancelled && setError(e.message))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
+      .catch((e: Error) => !signal.aborted && setError(e.message))
+      .finally(() => !signal.aborted && setLoading(false));
+    return () => controller.abort();
   }, [year, effectiveBasis, graphs]);
 
   const graph = graphs.get(graphKey(year, effectiveBasis)) ?? null;
@@ -296,6 +316,7 @@ function UnifiedBudgetSankeyContent() {
   const ministries = useMemo(() => (base ? atomicMinistryOptions(base.nodes.filter(n => n.details.column === 'ministry').map(n => n.name)) : []), [base]);
 
   // URL 同期
+  const rememberView = useRememberView();
   useEffect(() => {
     if (!graph) return;
     const params = new URLSearchParams();
@@ -314,18 +335,24 @@ function UnifiedBudgetSankeyContent() {
     params.set('ld', labelDensity);
     serializeFilter(params, filter);
     if (filterOpen) params.set('ffp', '1');
+    rememberView?.('/budget-sankey', year, params.toString());
     const next = `?${params.toString()}`;
-    if (next !== window.location.search) window.history.replaceState(null, '', next);
-  }, [graph, year, effectiveBasis, visibleColumns, topN, offset, programSort, resolvedSelectedId, fontPxOverride, flowScale, labelDensity, filter, filterOpen]);
+    if (next !== window.location.search) {
+      const { budgetResults, fromBudgetResults } = window.history.state ?? {};
+      window.history.replaceState({ budgetResults, fromBudgetResults }, '', next);
+    }
+  }, [rememberView, graph, year, effectiveBasis, visibleColumns, topN, offset, programSort, resolvedSelectedId, fontPxOverride, flowScale, labelDensity, filter, filterOpen]);
 
   useEffect(() => {
-    const onPopState = () => {
+    const onPopState = (event: PopStateEvent) => {
+      setSearchHistory(prev => ({
+        revision: prev.revision + 1, restore: event.state?.budgetResults, fromResults: event.state?.fromBudgetResults,
+      }));
       const params = new URLSearchParams(window.location.search);
-      const y = Number(params.get('year'));
-      const restoredYear = (AVAILABLE_YEARS as readonly number[]).includes(y) ? y : DEFAULT_YEAR;
+      const restoredYear = yearFromParams(params);
       setYear(restoredYear);
       setBasis(coerceBasis(restoredYear, params.get('b') as UnifiedBasis | null));
-      setVisibleColumns(parseColumns(params.get('cols')) ?? UNIFIED_PRESET_COLUMNS.full);
+      setVisibleColumns(columnsFromParams(params));
       setTopN(parsePerColumn(params, 't'));
       setOffset(parsePerColumn(params, 'o'));
       setProgramSort(parseProgramSort(params.get('sort')));
@@ -341,20 +368,31 @@ function UnifiedBudgetSankeyContent() {
   }, []);
 
   const selectNode = useCallback(
-    (id: string | null) => {
+    (id: string | null, revealColumns: UnifiedColumn[] = [], results?: UnifiedSearchSnapshot) => {
       if (id === selectedId) return;
       const params = new URLSearchParams(window.location.search);
+      // 検索で非表示の列を開く場合も、列と選択を一緒に履歴に残す。
+      if (revealColumns.some(c => !visibleColumns.includes(c))) {
+        const columns = UNIFIED_COLUMNS.filter(c => visibleColumns.includes(c) || revealColumns.includes(c));
+        setVisibleColumns(columns);
+        params.set('cols', serializeColumns(columns));
+      }
       if (id) params.set('sel', id);
       else params.delete('sel');
-      window.history.pushState(null, '', `?${params.toString()}`);
+      if (results) {
+        window.history.replaceState({ ...window.history.state, budgetResults: results }, '', window.location.href);
+      }
+      const fromResults = results && id ? id : undefined;
+      window.history.pushState({ fromBudgetResults: fromResults }, '', `?${params.toString()}`);
+      setSearchHistory(prev => ({ revision: prev.revision, fromResults }));
       setSelectedId(id);
     },
-    [selectedId]
+    [selectedId, visibleColumns]
   );
 
   if (loading && !graph) return <LoadingSpinner fullscreen />;
   if (error && !graph) return <CenterMessage text={error} error />;
-  if (!graph || !display || !collapsed) return <CenterMessage text="データを取得できませんでした" error />;
+  if (!graph || !display || !collapsed || !filtered) return <CenterMessage text="データを取得できませんでした" error />;
 
   const { metadata } = graph;
   const summary = rsMinistryMode
@@ -419,12 +457,22 @@ function UnifiedBudgetSankeyContent() {
         links={display.links}
         browseNodes={collapsed.nodes}
         browseLinks={collapsed.links}
+        filteredNodes={filtered.nodes}
+        appliedFilter={deferredFilter}
         visibleColumns={effectiveColumns}
         ministries={ministries}
         selectedId={resolvedSelectedId}
         onSelect={selectNode}
+        searchHistory={searchHistory}
         filter={filter}
-        onFilterChange={setFilter}
+        onFilterChange={next => {
+          if (next.awardScope !== 'all' && filter.awardScope !== next.awardScope) {
+            // 予算側の帯がない事業も追えるように、支出実績がある年度は事業(支出)も開く。
+            const source = metadata.hasSpending ? 'program-spending' : 'program';
+            setVisibleColumns(prev => UNIFIED_COLUMNS.filter(c => prev.includes(c) || c === source || c === 'award'));
+          }
+          setFilter(next);
+        }}
         filterOpen={filterOpen}
         onToggleFilterOpen={() => setFilterOpen(v => !v)}
         searchTrailing={wideControls ? settingsPanel('top-right') : undefined}
@@ -435,7 +483,7 @@ function UnifiedBudgetSankeyContent() {
         budgetYear={metadata.budgetYear}
         basisMeasureLabel={UNIFIED_BASIS_MOF_MEASURE[effectiveBasis]}
         rsMeasureLabel={rsMinistryMode ? UNIFIED_RS_MINISTRY_MEASURE : metadata.rsMeasureLabel}
-        columnLabels={rsMinistryMode ? UNIFIED_RS_MINISTRY_COLUMN_LABELS : undefined}
+        basis={effectiveBasis}
         rsSheetYear={metadata.rsSheetYear}
         programSortLabel={programRanking ? UNIFIED_PROGRAM_SORT_SHORT[programSort] : undefined}
         rsAmountKind={metadata.rsAmountKind}

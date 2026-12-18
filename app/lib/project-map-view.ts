@@ -78,21 +78,42 @@ export type SizeMetric =
   | 'budget' | 'exec' | 'years' | 'blockDiff' | 'blockDiffRatio' | 'uniform'
   | 'inverseScore' | 'inverseProp' | 'inverseNec';
 
-/** 選択肢の並び順でもある。事業そのものの規模（予算・執行・年数・差額）を先に、AI 評価から作る指標を後に置く */
-export const SIZE_METRIC_LABELS: Record<SizeMetric, string> = {
+/** 選択肢・図の説明で共用。並び順は事業規模、AI評価、均一。 */
+const SIZE_METRIC_NAMES: Record<SizeMetric, string> = {
   budget: '予算額',
   exec: '執行額',
   years: '継続年数',
   blockDiff: 'ブロック差額',
-  blockDiffRatio: 'ブロック差額%',
-  inverseScore: '総合点の逆数（低いほど大きい）',
-  inverseProp: '費用対内容の逆数（低いほど大きい）',
-  inverseNec: '代替困難性の逆数（低いほど大きい）',
+  blockDiffRatio: 'ブロック差額率',
+  inverseScore: '総合点',
+  inverseProp: '費用対内容',
+  inverseNec: '代替困難性',
   uniform: '均一',
 };
 
 /** 「点数が低いほど大きい」系の指標。目盛りの文言と値の反転を共有する */
 const INVERSE_METRICS = new Set<SizeMetric>(['inverseScore', 'inverseProp', 'inverseNec']);
+
+function sizeUnit(metric: SizeMetric) {
+  if (INVERSE_METRICS.has(metric)) return '点';
+  if (metric === 'years') return '年';
+  if (metric === 'blockDiffRatio') return '%';
+  return metric === 'uniform' ? '' : '円';
+}
+
+export const SIZE_METRIC_LABELS = Object.fromEntries(
+  (Object.keys(SIZE_METRIC_NAMES) as SizeMetric[]).map(metric => [
+    metric, SIZE_METRIC_NAMES[metric] + (INVERSE_METRICS.has(metric) ? '（低いほど大きい）' : ''),
+  ]),
+) as Record<SizeMetric, string>;
+
+/** 半径は絞り込み前の順位で決まる。面積と金額の比例や点数の逆数ではない。 */
+export function bubbleSizeCaption(metric: SizeMetric, hasValues: boolean) {
+  if (metric === 'uniform') return '丸はすべて同じ大きさ';
+  const label = `${SIZE_METRIC_NAMES[metric]}（${sizeUnit(metric)}）`;
+  if (!hasValues) return `${label}の順位は表示できません`;
+  return INVERSE_METRICS.has(metric) ? `${label}が低いほど丸が大きい` : `大きさは全事業の${label}の順位`;
+}
 
 /** /api/project-sort-metrics の値が要る指標（ブロック差額は事業マップの生成物に無く、別に取る） */
 export const BLOCK_DIFF_METRICS = new Set<SizeMetric>(['blockDiff', 'blockDiffRatio']);
@@ -253,8 +274,8 @@ export function buildSizeScale(
 
   const raw = (p: ProjectMapPoint): number | null => {
     switch (metric) {
-      case 'budget': return p.budget > 0 ? p.budget : null;
-      case 'exec': return p.exec > 0 ? p.exec : null;
+      case 'budget': return p.budget !== null && p.budget > 0 ? p.budget : null;
+      case 'exec': return p.exec !== null && p.exec > 0 ? p.exec : null;
       case 'years': return p.years;
       case 'blockDiff': return metrics?.[p.pid]?.d ?? null;
       case 'blockDiffRatio': return metrics?.[p.pid]?.r ?? null;
@@ -299,9 +320,10 @@ export function buildSizeScale(
 
   // 目盛りは1行に収める必要があるので、単位を極限まで詰める（2.9億 / 150億 / 30兆）
   const fmtCompact = (v: number) => {
-    if (metric === 'years') return `${Math.round(v)}年`;
-    if (metric === 'blockDiffRatio') return `${Math.round(v * 100)}%`;
-    if (INVERSE_METRICS.has(metric)) return `${Math.round(100 - v)}点`;
+    const unit = sizeUnit(metric);
+    if (unit === '年') return `${Math.round(v)}${unit}`;
+    if (unit === '%') return `${Math.round(v * 100)}${unit}`;
+    if (unit === '点') return `${Math.round(100 - v)}${unit}`;
     for (const [d, s] of [[1e12, '兆'], [1e8, '億'], [1e4, '万']] as const) {
       if (v >= d) {
         const x = v / d;
@@ -324,7 +346,8 @@ export function buildSizeScale(
 }
 
 /** 金額の短縮表記。1円単位のデータを兆・億・万で丸める */
-export function formatYenShort(v: number): string {
+export function formatYenShort(v: number | null): string {
+  if (v === null) return '記載なし';
   const a = Math.abs(v);
   if (a >= 1e12) return `${(v / 1e12).toFixed(2)}兆円`;
   if (a >= 1e8) return `${(v / 1e8).toFixed(1)}億円`;

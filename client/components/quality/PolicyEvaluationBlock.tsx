@@ -12,6 +12,7 @@
  */
 
 import { rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import type { OutcomeReview } from '@/app/lib/policy-evaluation';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { scoreColor } from '@/client/components/quality/score-format';
@@ -27,6 +28,8 @@ export interface PolicyEvaluationView {
   transparency?: number | null;
   /** 費用対内容（0-100） */
   proportionality: number | null;
+  scoredFindingWithheld?: boolean;
+  outcomeReview?: OutcomeReview;
   /** 代替困難性（0-100。データ上の名前は necessity） */
   necessity: number | null;
   /** 推奨判断の表示名。未判定は null */
@@ -156,6 +159,12 @@ export function PolicyEvaluationBlock({
           </span>
         )}
       </div>
+      )}
+      {view.outcomeReview && (
+        <p className="mb-1.5 text-xs text-status-warn">成果指標の修正前の点数・推奨です。再確認が必要です。</p>
+      )}
+      {view.scoredFindingWithheld && (
+        <p className="mb-1.5 text-xs text-status-warn">費用対内容の所見は保留中です。点数は総合点に含まれます。</p>
       )}
       <div className={cn('flex items-end', full ? 'flex-wrap gap-y-2 gap-x-3' : 'gap-3')}>
         {cells.map(([label, value]) => (

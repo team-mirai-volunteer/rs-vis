@@ -10,6 +10,33 @@ import { PAGES, PRIMARY_PAGES, SECONDARY_PAGES } from '../components/navigation/
 
 const filters = (overrides: Partial<typeof DEFAULT_REQUEST_FILTERS> = {}) => ({ ...DEFAULT_REQUEST_FILTERS, ...overrides });
 
+test('金額のない事項を別掲し、同一資料の直下行だけを出す', () => {
+  const data = requestDataset();
+  const parent = requestRecord({
+    id: 'parent', projectName: 'ガバメントAI', documentType: 'accounting_table', aggregationFlag: 'subtotal',
+    itemCodes: ['010', '020', '01-95', '006', '122'],
+    provenance: { ...requestRecord().provenance, extractionMethod: 'pdfjs-coordinate-standard-request-table-v1' },
+    amounts: { ...requestRecord().amounts, request: blank() },
+  });
+  const direct = requestRecord({ ...parent, id: 'direct', parentId: parent.id, projectName: '通常分',
+    itemCodes: [...parent.itemCodes, '01'], amounts: requestRecord().amounts });
+  data.records.push(parent, direct,
+    { ...direct, id: 'otherDoc', documentId: 'doc-unsupported' },
+    { ...direct, id: 'wrongCode', itemCodes: ['010', '020', '01-95', '006', '124', '01'] },
+    { ...direct, id: 'grandchild', parentId: direct.id, itemCodes: [...direct.itemCodes, '999'] },
+    { ...direct, id: 'failed', amounts: data.records[2].amounts });
+  const query = 'ガバメントＡＩ';
+  const result = budgetRequestResponse(data, filters({ query }));
+  assert.equal(result.pagination.matchingRecords, 0);
+  assert.deepEqual(result.headings, [{ heading: parent, children: [direct] }]);
+  assert.equal(result.headings[0].children[0].amounts.request.valueYen, 0);
+  assert.equal(result.recordDocuments[0].id, parent.documentId);
+  for (const opts of [{}, { query, ministry: '別省' }, { query, status: 'fetch_failed' as const }]) {
+    assert.equal(budgetRequestResponse(data, filters(opts)).matchingHeadings, 0);
+  }
+  assert.equal(budgetRequestResponse(data, filters({ query, page: 2, pageSize: 1 })).headings.length, 0);
+});
+
 test('主要ナビは サンキー図 … 事業者、補助ビューは 概算要求 → 税優遇 の順に並ぶ', () => {
   assert.equal(PRIMARY_PAGES[0].href, '/budget-sankey');
   assert.equal(PRIMARY_PAGES[PRIMARY_PAGES.length - 1].href, '/funds');

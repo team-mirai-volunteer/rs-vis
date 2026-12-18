@@ -1,6 +1,8 @@
 import type { ProjectDetail } from '@/types/project-details';
 import type { ProjectRsPolicy } from '@/types/rs-policies';
 import { policyDisplayName } from '@/app/lib/rs-policy';
+import { DURATION_HELP, endDescription, hasBothEndEntries, periodReferenceYear, yearsRunning } from '@/app/lib/project-period';
+import { isRequestYearKey } from '@/app/lib/rs-fiscal-year';
 
 /** RS本文の節区切りを改行にする。URL・日付・分数に含まれるスラッシュは保つ。 */
 export function formatProjectText(text: string): string {
@@ -9,31 +11,30 @@ export function formatProjectText(text: string): string {
     .join('');
 }
 
-/** 継続年数（対象年度 − 開始年度 ＋ 1）。評価一覧の「継続年数」と同じ定義で、対象年度はRSシート年度。 */
-export function yearsRunning(startYear: number | null, sheetYear: string | number | undefined): number | null {
-  const target = Number(sheetYear);
-  return startYear && Number.isInteger(target) && target > 0 ? Math.max(1, target - startYear + 1) : null;
-}
-
 /** サイドパネルと詳細ダイアログで共通の事業説明。 */
 export function ProjectDescription({ detail, showSourceLink = true, sheetYear, size = 'default' }: {
   detail: ProjectDetail;
   showSourceLink?: boolean;
-  /** RSシート年度。渡すと継続年数を出す */
+  /** RSシート年度か要求年度キー。渡すと継続年数を出す */
   sheetYear?: string | number;
   /** `large` は評価一覧の詳細ダイアログ（デスクトップ）向け。本文 14px・補足 12px に広げる */
   size?: 'default' | 'large';
 }) {
-  const years = yearsRunning(detail.startYear, sheetYear);
+  const years = yearsRunning(detail, sheetYear);
+  const reference = periodReferenceYear(sheetYear);
+  const future = reference != null && detail.startYear != null && detail.startYear > reference;
+  const both = hasBothEndEntries(detail);
   const large = size === 'large';
   return <div className={large ? 'space-y-4 text-sm' : 'space-y-3 text-xs'}>
     {/* 区分・期間などの補足と政策体系は、本文より目立たない同じ小さな文字でまとめる */}
     <div className={`space-y-0.5 leading-relaxed text-mirai-text-muted ${large ? 'text-xs' : 'text-[10px]'}`}>
     <div className="flex flex-wrap gap-x-3">
       {detail.category && <span>区分: {detail.category}</span>}
-      {(detail.startYear || detail.startYearUnknown) && <span>開始: {detail.startYear ? `${detail.startYear}年度` : '不明'}</span>}
-      {years !== null && <span title={`${sheetYear}年版シートの年度 − 開始年度 ＋ 1（評価一覧の継続年数と同じ）。実績の年度（${Number(sheetYear) - 1}年度）ではなく、シートの年度で数えています`} className="font-bold text-mirai-text-secondary">継続年数: {years}年（{sheetYear}年版シート時点）</span>}
-      <span>終了: {detail.noEndDate ? '予定なし' : detail.endYear ? `${detail.endYear}年度` : '-'}</span>
+      {(detail.startYear || detail.startYearUnknown) && <span>{future ? '開始予定' : '開始'} {detail.startYear ? `${detail.startYear}年度` : '不明'}</span>}
+      {years !== null && <span title={DURATION_HELP} className="font-bold text-mirai-text-secondary">継続年数 {years}年（{reference}{sheetYear != null && isRequestYearKey(sheetYear) ? '年度要求' : '年版シート'}時点）</span>}
+      <span className={both ? 'text-xs font-medium text-mirai-text-secondary' : undefined}>
+        {endDescription(detail)}{both && reference != null && years === null && !future && '。継続年数は確定できません。'}
+      </span>
       {detail.implementationMethods?.length > 0 && <span>実施方法: {detail.implementationMethods.join('・')}</span>}
       {showSourceLink && detail.url && /^https?:\/\//.test(detail.url) && <a href={detail.url} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline hover:text-primary-accent">事業概要URL ↗</a>}
     </div>

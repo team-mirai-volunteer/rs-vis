@@ -1,15 +1,21 @@
 'use client';
 
+import { flushSync } from 'react-dom';
+import { ScenarioGuide } from '@/client/components/fiscal-space/ScenarioGuide';
+import { SimpleFiscalSpace } from '@/client/components/fiscal-space/SimpleFiscalSpace';
+import { FiscalYearProvider } from '@/client/components/fiscal-space/FiscalYearComparison';
+import { envelopeAmount, fiscalModeFromUrl, fiscalModeUrl, policyAmount, type FiscalMode } from '@/client/lib/fiscal-space-display';
+import { firstChoice } from '@/client/lib/fiscal-space-guide';
 import { decodeSharedScenario } from '@/client/lib/fiscal-space-share';
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { policyCostYen, policyInputLimitYen, totalPolicyCostYen } from '@/client/lib/fiscal-space-amounts';
 import { CalculationOverview } from '@/client/components/fiscal-space/CalculationOverview';
 import { defaults, type FiscalForm } from '@/client/lib/fiscal-space-form';
 import { ShareScenario } from '@/client/components/fiscal-space/ShareScenario';
 import { useFiscalCalculation } from '@/client/hooks/useFiscalCalculation';
 import { type ScenarioRestore } from '@/client/lib/fiscal-space-url';
-import { money } from '@/client/components/fiscal-space/format';
+import { buildFiscalPageState } from '@/client/lib/fiscal-space-ai';
 import { LongRun, LongRunSettings, ProductionSettings, DurationSensitivity } from '@/client/components/fiscal-space/ScenarioConditions';
 import { PolicyLoads } from '@/client/components/fiscal-space/PolicyLoads';
 import { ResourceEstimation, ResourceSettings } from '@/client/components/fiscal-space/ResourceEstimation';
@@ -59,11 +65,83 @@ const MemoDemographics = memo(Demographics);
 const DETAIL_SETTINGS = { baseline: '基準データ・初期条件', burden: '家計負担の推計条件', trade: '政策別の事業条件', poverty: '現金給付の対象', childcare: '子育て予算の現金給付割合', capacity: '最大GDP・生産モデルの条件', demographics: '人口動態・出生率の条件', resource: '産業・電力負荷の条件' };
 type DetailSetting = keyof typeof DETAIL_SETTINGS;
 
+// 再計算中のスクロールや回転、ブラウザ自身による位置の補正を上書きしない。
+function useResultPosition(recalculating: boolean) {
+  const results = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{ section: Element; top: number; scroll: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const previous = anchor.current;
+    anchor.current = null;
+    if (recalculating && results.current && window.scrollY > 0) {
+      for (const section of Array.from(results.current.children)) {
+        const { top, height } = section.getBoundingClientRect();
+        if (height > 0 && top >= 0 && top < window.innerHeight) {
+          anchor.current = { section, top, scroll: window.scrollY, width: window.innerWidth };
+          break;
+        }
+      }
+    } else if (previous?.section.isConnected && previous.scroll === window.scrollY && previous.width === window.innerWidth) {
+      // WebKit はスクロール量を整数に丸める。移動前後の表示位置を同じ精度で比較する。
+      const shift = Math.round(previous.section.getBoundingClientRect().top) - Math.round(previous.top);
+      if (shift) window.scrollBy(0, shift);
+    }
+  }, [recalculating]);
+  return results;
+}
+
 export default function FiscalSpacePage() {
+  return <FiscalYearProvider><FiscalSpace /></FiscalYearProvider>;
+}
+
+function FiscalSpace() {
   const [form, setForm] = useState(() => defaults());
   const [shareError, setShareError] = useState('');
   const [restore, setRestore] = useState<ScenarioRestore | null>(null);
+  const [sharedForm, setSharedForm] = useState<FiscalForm | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
+  // 初回の入力が React の準備や共有条件の復元より早いと、表示値だけ変わって計算に反映されない。
+  const [controlsReady, setControlsReady] = useState(false);
+  const [mode, setMode] = useState<FiscalMode>('simple');
+  const simple = mode === 'simple';
+  const [choice, setChoice] = useState<string>();
+  const selected = choice ?? firstChoice(form);
+  // 表示だけを切り替える。入力や試算結果は同じ画面で共有する。
+  const switchMode = (next: FiscalMode) => {
+    if (next === mode) return;
+    window.history.replaceState(null, '', fiscalModeUrl(new URL(window.location.href), next));
+    setControlsOpen(false);
+    setMode(next);
+  };
+  const editControl = useCallback((id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    // Keep mobile keyboard focus within the tap that reveals the hidden panel.
+    if (!target.getClientRects().length) flushSync(() => setControlsOpen(true));
+    if (target.parentElement instanceof HTMLDetailsElement) target.parentElement.open = true;
+    target.focus({ preventScroll: true });
+    if (target instanceof HTMLInputElement) target.select();
+    target.scrollIntoView({ block: 'start' });
+    // 入力欄は操作パネル内、推移はページ内でそれぞれ先頭に合わせる。
+    if (target instanceof HTMLInputElement) document.getElementById('fiscal-results')?.scrollIntoView({ block: 'start' });
+  }, []);
+  const toggleControls = () => {
+    const results = document.getElementById('fiscal-results');
+    const top = results?.getBoundingClientRect().top;
+    // 下の詳細を読んでいる場合は、パネルを開いてもその位置を保つ。
+    if (!controlsOpen && top !== undefined && top > 0 && top < window.innerHeight) {
+      results?.scrollIntoView({ block: 'start' });
+    }
+    setControlsOpen(open => !open);
+  };
+  const showResults = useCallback(() => {
+    const results = document.getElementById('fiscal-results');
+    if (!results) return;
+    setControlsOpen(false);
+    const assumptions = results.querySelector<HTMLDetailsElement>('#fiscal-assumptions');
+    if (assumptions) assumptions.open = true;
+    results.focus({ preventScroll: true });
+    results.scrollIntoView({ block: 'start' });
+  }, []);
   const detailDialog = useRef<HTMLDialogElement>(null);
   const [detailSetting, setDetailSetting] = useState<DetailSetting>('poverty');
   const openBaselineSettings = useCallback(() => { setDetailSetting('baseline'); detailDialog.current?.showModal(); }, []);
@@ -85,19 +163,33 @@ export default function FiscalSpacePage() {
     let restoreSequence = 0;
     const restore = async () => {
       const sequence = ++restoreSequence;
+      setControlsReady(false);
+      setMode(fiscalModeFromUrl(new URL(window.location.href)));
       try {
         if (window.location.hash.startsWith('#scenario=')) {
           const { form: restored, ...info } = await decodeSharedScenario(window.location.hash);
           if (sequence !== restoreSequence) return;
-          setForm(restored); setRestore(info);
+          setForm(restored); setSharedForm(restored); setRestore(info); setChoice(undefined);
+        } else {
+          setSharedForm(null); setRestore(null);
         }
         setShareError('');
-        if (new URL(window.location.href).searchParams.get('panel') === 'optimization') optimizationDialog.current?.showModal();
-      } catch { if (sequence !== restoreSequence) return; setForm(defaults()); setRestore(null); setShareError('共有条件を復元できません。初期状態（既定の条件）で計算しています。以下の数値は送信者の条件ではありません。'); }
+      } catch {
+        if (sequence !== restoreSequence) return;
+        setForm(defaults()); setSharedForm(null); setRestore(null); setChoice(undefined);
+        setShareError('初期状態（既定の条件）で計算しています。以下の数値は送信者の条件ではありません。');
+      } finally {
+        if (sequence === restoreSequence) setControlsReady(true);
+      }
     };
     restore(); window.addEventListener('hashchange', restore);
     return () => { restoreSequence++; window.removeEventListener('hashchange', restore); };
   }, []);
+  useEffect(() => {
+    if (controlsReady && !simple && new URL(window.location.href).searchParams.get('panel') === 'optimization') {
+      optimizationDialog.current?.showModal();
+    }
+  }, [controlsReady, simple]);
   const update = useCallback(<K extends keyof FiscalForm>(key: K, value: FiscalForm[K]) =>
     setForm(f => Object.is(f[key], value) ? f : { ...f, [key]: value }), []);
   // Stable callbacks let unchanged controls skip rendering without retaining stale form values.
@@ -133,62 +225,87 @@ export default function FiscalSpacePage() {
     }),
   }), [update]);
   const result = completed?.result;
+  const resultsRef = useResultPosition(!simple && pending && !!result);
+  const onResults = result && !pending && !error ? showResults : undefined;
   const calculationForm = completed?.form;
   const policies = useMemo(() => POLICIES.map(policy => ({ ...policy, ...form.policySettings[policy.id] })), [form.policySettings]);
   // 減税の入力上限（兆円）。税収・保険料収入を限度とし、上限の無い支出系は100兆円
   const policyMax = useMemo(() => Object.fromEntries(POLICIES.map(policy => { const limit = policyInputLimitYen(policy.id, form.calibration); return [policy.id, Number.isFinite(limit) ? limit / TRILLION : 100]; })), [form.calibration]);
   const loadedPolicies = useMemo(() => result?.allocated.map(policy => ({ ...policy, load: form.loads[policy.id] ?? policy.load })) ?? [], [result, form.loads]);
 
-  const headline = result ? (result.estimate.status === 'unevaluated' ? '参考上限：算出不可' : result.estimate.status === 'empty-mix' ? '参考上限：未計算（政策の配分を入力してください）' : `参考上限 ${money(result.estimate.recommendedEnvelope, 1)}／年・${result.estimate.constraints.find(c => c.status === 'violated')?.label ?? '境界未特定'}`) : undefined;
-  // AI ナビに見せる「いまの画面の状態」。ページの表示と同じ条件付きの試算を短い日本語にする（個人情報は含まない）
+  const headline = error ? '計算できません' : !result || pending ? undefined
+    : result.estimate.status === 'unevaluated' ? '参考上限は算出不可'
+    : result.estimate.status === 'empty-mix' ? '政策の配分を入力してください'
+    : `参考上限 ${envelopeAmount(result.estimate.recommendedEnvelope)}／年`;
   const aiPageState = useMemo(() => {
-    if (!result || !calculationForm) return null;
-    const chosen = POLICIES.filter(policy => (calculationForm.amounts[policy.id] ?? 0) > 0)
-      .map(policy => `${policy.name} ${calculationForm.amounts[policy.id]}兆円／年（${calculationForm.policySettings[policy.id]?.kind === 'permanent' ? '恒久' : `${calculationForm.policySettings[policy.id]?.duration ?? policy.duration}年`}）`);
-    const binding = result.estimate.constraints.filter(c => c.status === 'violated');
-    const lines = [
-      `財政余力シミュレータ（仮定モデルの条件付き試算。評価期間 ${result.horizon} 年、データ ${calculationForm.dataset}）`,
-      `追加の財政措置: ${chosen.length ? chosen.join('、') : 'なし（政策の配分が未入力）'}。年額合計 ${money(result.totalYen, 2)}`,
-      `参考上限（同じ配分を拡大してストレスに耐える額）: ${result.estimate.status === 'empty-mix' ? '未計算' : result.estimate.status === 'unevaluated' ? '算出不可' : `${money(result.estimate.recommendedEnvelope, 1)}／年（ストレスなしの探索額 ${money(result.estimate.theoreticalMaximum, 1)}）`}`,
-      `境界を決めた制約: ${binding.length ? binding.map(c => `${c.label}（年${c.year}、${(c.currentValue * 100).toFixed(2)}% / 上限 ${(c.threshold * 100).toFixed(2)}%）`).join('、') : result.estimate.status === 'revenue-cap' ? `${POLICIES.find(x => x.id === result.estimate.limitingPolicy)?.name ?? ''}の減収対象の収入上限` : '境界未特定'}`,
-      ...result.comparison.filter(row => (calculationForm.amounts[row.policy.id] ?? 0) > 0).map(row =>
-        `${row.policy.name}: 実質GDP効果 ${money(row.realGdpEffect, 2)}、物価圧力 ${(row.inflationPressure * 100).toFixed(2)}ポイント、債務/GDP の変化 ${(row.debtGdpChangeAtHorizon * 100).toFixed(2)}ポイント（${result.horizon}年目）`),
-      ...(result.longRun.length ? [`長期シナリオ（${result.longRun.at(-1)!.year}年目）: 債務/GDP の政策なしとの差 ${((result.longRun.at(-1)!.debtGdp - result.longRun.at(-1)!.baselineDebtGdp) * 100).toFixed(2)}ポイント`] : []),
-    ];
-    return lines.join('\n');
-  }, [result, calculationForm]);
+    if (!controlsReady || pending || error || !result || !calculationForm) return null;
+    return buildFiscalPageState(result, calculationForm.dataset);
+  }, [controlsReady, pending, error, result, calculationForm]);
   useAiPageState(aiPageState);
-  return <div data-fiscal-space className="min-h-screen bg-background text-mirai-text [&_summary]:min-h-11 [&_summary]:py-2">
+  const failure = error === 'timeout' ? '計算の応答がないため停止しました。入力を保ったまま再試行できます。'
+    : error === 'worker' ? '計算を読み込めませんでした。再試行してください。'
+    : error ? 'この条件は計算範囲を超えています。入力を調整して再試行してください。' : undefined;
+  return <div data-fiscal-space className="min-h-screen bg-background text-mirai-text [&_summary]:min-h-11 [&_summary]:py-2"
+    onClickCapture={event => {
+      // WebKit でもダイアログを閉じた後に、開いたボタンへ戻す。
+      if (event.target instanceof Element) event.target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus({ preventScroll: true });
+    }}>
     <AppHeader current="/fiscal-space">
-      <Button variant="outline" size="sm" className="border-mirai-border" onClick={() => { setDialogOpen(true); dataDialog.current?.showModal(); }}>
-        <Info aria-hidden="true" />データについて
-      </Button>
-    </AppHeader>
-    <main className="mx-auto max-w-screen-2xl space-y-5 px-3 pb-24 pt-5 lg:pb-10">
-      <section className="rounded-2xl bg-mirai-gradient p-6 sm:p-8"><p className="mb-2 text-sm font-bold">財政余力（実物制約の条件比較）</p><h1 className="text-2xl font-bold tracking-normal sm:text-3xl">次の1兆円で、何が最初に足りなくなる？</h1><p className="mt-3 max-w-3xl text-sm leading-relaxed">減税・公共投資・研究・エネルギーなどの使い道と規模・期間を入れると、物価・労働・電力・産業能力のどの制約に最初に当たるかを試算できます。債務持続性の判定ではなく、公表モデルの期間（最大5年）での条件付きの比較です。15年評価は公表期間外を仮定で延長します。</p></section>
-      <ShareScenario form={form} onPreset={change.preset} onOptimizationSettings={openOptimizationSettings} error={shareError} restore={restore} />
-      {shareError && <div role="alert" className="rounded-xl border-2 border-mirai-text bg-card p-4 text-sm"><p className="font-bold">共有条件を復元できませんでした。</p><p>{shareError}</p></div>}
-      <div className="contents" data-testid="calculation-status" aria-live="polite">
-        {pending && <div className="fixed right-3 top-[var(--app-header-h)] z-30 max-w-[calc(100vw-1.5rem)] rounded-xl border border-mirai-border bg-card p-3 text-sm shadow-soft lg:bottom-3 lg:top-auto">
-          <p role="status">{result ? '入力を反映しています。結果は直前の条件です。' : '最初の計算を準備しています。政策額は入力できます。'}</p>
-          <Button variant="link" className="mt-1 h-auto text-sm font-medium text-primary-accent" onClick={retry}>計算をやり直す</Button>
-        </div>}
+      <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:gap-2">
+        <Button aria-label="データについて" aria-haspopup="dialog" variant="outline" size="sm" className="border-mirai-border max-sm:px-2" onClick={() => { setDialogOpen(true); dataDialog.current?.showModal(); }}>
+          <Info aria-hidden="true" /><span className="hidden min-[360px]:inline">データ<span className="hidden md:inline">について</span></span>
+        </Button>
+        <div role="group" aria-label="表示モード" className="flex shrink-0 items-center rounded-full border border-mirai-border bg-mirai-surface p-0.5">
+          {([['simple', 'かんたん'], ['detail', '詳しく']] as const).map(([value, label]) =>
+            <Button key={value} type="button" size="sm" variant="ghost" aria-pressed={mode === value}
+              disabled={!controlsReady} onClick={() => switchMode(value)}
+              className="h-8 border border-transparent px-3 max-sm:px-2 text-mirai-text-secondary focus-visible:ring-inset focus-visible:ring-offset-0 aria-pressed:border-primary-accent aria-pressed:bg-mirai-surface-teal aria-pressed:text-primary-accent">
+              {label}
+            </Button>)}
+        </div>
       </div>
-      {error && <div role="alert" className="rounded-xl border border-mirai-border bg-card p-4 text-sm">
-        <p>{error === 'timeout' ? '計算の応答がないため停止しました。入力を保ったまま再試行できます。' : error === 'worker' ? '計算を読み込めませんでした。再試行してください。' : 'この条件は計算範囲を超えています。入力を調整して再試行してください。'}</p>
+    </AppHeader>
+    <main className={simple ? 'mx-auto max-w-6xl space-y-5 px-3 py-6 sm:px-6 sm:py-9' : 'mx-auto max-w-screen-2xl space-y-2 px-3 pb-24 pt-2 sm:space-y-4 sm:pt-4 lg:pb-10'}>
+      {shareError && <div role="alert" className="rounded-xl border-2 border-mirai-text bg-card p-4 text-sm"><p className="font-bold">共有条件を復元できませんでした。</p><p>{shareError}</p></div>}
+      {simple ? (
+        <SimpleFiscalSpace form={form} selected={selected} onSelect={setChoice} onAmount={change.amount} policyMax={policyMax}
+          onHorizon={change.horizon} onInflationLimit={change.cpiLimit}
+          onCompareDuration={() => {
+            flushSync(() => switchMode('detail'));
+            const target = document.getElementById('fiscal-duration');
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ block: 'start' });
+          }}
+          ready={controlsReady} result={result} pending={pending || !controlsReady} failure={failure} retry={retry} />
+      ) : (
+        <ScenarioGuide form={form} selected={selected} onSelect={setChoice} onEdit={editControl} onResults={onResults} />
+      )}
+      <ShareScenario form={form} mode={mode} ready={controlsReady} onPreset={change.preset} onOptimizationSettings={openOptimizationSettings}
+        sharedForm={sharedForm} restore={restore} onShared={snapshot => {
+          setSharedForm(snapshot); setShareError(''); setRestore(null);
+        }} />
+      {!simple && <div className="contents" data-testid="calculation-status" aria-live="polite">
+        {pending && <div className="fixed right-3 top-[var(--app-header-h)] z-30 max-w-[calc(100vw-1.5rem)] rounded-xl border border-mirai-border bg-card p-3 text-sm shadow-soft lg:bottom-3 lg:top-auto">
+          <p role="status" data-testid={result ? 'recalculating' : undefined}>{!controlsReady ? '入力欄を準備しています。' : result ? '入力を反映しています。結果は直前の条件です。' : '最初の計算を準備しています。政策額は入力できます。'}</p>
+          <Button variant="link" disabled={!controlsReady} className="mt-1 h-auto text-sm font-medium text-primary-accent" onClick={retry}>計算をやり直す</Button>
+        </div>}
+      </div>}
+      {!simple && failure && <div role="alert" className="rounded-xl border border-mirai-border bg-card p-4 text-sm">
+        <p>{failure}</p>
         {result && <p>下の結果は直前に計算できた条件です。</p>}
         <Button variant="outline" onClick={retry} className="mt-2">計算を再試行</Button>
       </div>}
-      {result && <p role="status" aria-live="polite" className="sr-only">追加の財政措置は年間{money(result.totalYen, 1)}。追加1兆円への感応度は制約の一覧を参照してください。</p>}
+      {!simple && <>
+      {result && <p role="status" aria-live="polite" className="sr-only">追加の財政措置は年間{policyAmount(result.totalYen)}。追加1兆円への感応度は制約の一覧を参照してください。</p>}
 
       <div className="grid items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-4 lg:z-10">
           <Button variant="outline" className="mb-2 w-full justify-between border-mirai-border bg-card shadow-soft lg:hidden"
-            aria-expanded={controlsOpen} aria-controls="fiscal-policy-controls" onClick={() => setControlsOpen(open => !open)}>
+            disabled={!controlsReady} aria-expanded={controlsOpen} aria-controls="fiscal-policy-controls" onClick={toggleControls}>
             <span className="flex items-center gap-2"><SlidersHorizontal aria-hidden="true" />{controlsOpen ? '政策パネルを閉じる' : '政策を調整'}</span>
-            <span className="tabular-nums">{(totalPolicyCostYen(form.amounts, form.calibration) / TRILLION).toLocaleString('ja-JP', { maximumFractionDigits: 1 })}兆円/年</span>
+            <span className="tabular-nums">{policyAmount(totalPolicyCostYen(form.amounts, form.calibration), 0)}/年</span>
           </Button>
-          <div id="fiscal-policy-controls" className={controlsOpen ? 'block' : 'hidden lg:block'}
+          <fieldset disabled={!controlsReady} id="fiscal-policy-controls" className={controlsOpen ? 'block min-w-0' : 'hidden min-w-0 lg:block'}
             onKeyDown={e => {
               if (e.key === 'Escape' && controlsOpen) {
                 setControlsOpen(false);
@@ -197,7 +314,7 @@ export default function FiscalSpacePage() {
             }}>
         <MemoControls
           structuralUnemployment={form.calibration.structuralUnemployment} headline={headline}
-          onClose={() => setControlsOpen(false)}
+          onClose={() => setControlsOpen(false)} onResults={onResults}
           amounts={form.amounts} rateShock={form.rateShock} energyShock={form.energyShock} stresses={form.stresses} onStress={change.stress}
           thresholds={form.thresholds} gap={form.gap} inflation={form.inflation} construction={form.construction} firmCapacity={form.firmCapacity}
           policyMax={policyMax} calibration={form.calibration} healthShare={form.insuranceHealthShare} onInsuranceSplit={change.insuranceSplit}
@@ -210,17 +327,16 @@ export default function FiscalSpacePage() {
           onAmount={change.amount} onHorizon={change.horizon} onPolicyKind={change.kind} onPolicyDuration={change.duration}
           onRateShock={change.rate} onEnergyShock={change.energy} onThreshold={change.threshold}
           onGap={change.gap} onInflation={change.inflation} onConstruction={change.construction} onFirmCapacity={change.firm} onReset={change.reset} />
-          </div>
+          </fieldset>
         </aside>
-        <div className={`min-w-0 space-y-5 transition-opacity ${pending && result ? 'opacity-60' : ''}`} aria-busy={pending}>
-        {pending && result && <p role="status" data-testid="recalculating" className="sticky top-[var(--app-header-h)] z-30 rounded-lg border border-mirai-border bg-card px-3 py-2 text-sm font-bold">再計算中。以下の数値は直前の条件です。</p>}
+        <div ref={resultsRef} className={`min-w-0 space-y-5 transition-opacity ${pending && result ? 'opacity-60' : ''}`} aria-busy={pending}>
         {result && calculationForm ? <>
           <CalculationOverview result={result} latest={calculationForm.dataset === 'latest'} />
         </> : <p className="rounded-xl border border-mirai-border bg-card p-5">{error
           ? '入力を調整するか、上のボタンで計算を再試行してください。'
           : '政策を入力できます。計算結果を準備しています。'}</p>}
       {result && <>
-      <MemoSummary estimate={result.estimate} horizon={result.horizon} riskAudit={result.riskAudit} longRun={result.longRun}
+      <MemoSummary estimate={result.estimate} horizon={result.horizon} inflationRule={result.p.inflationRule} riskAudit={result.riskAudit} longRun={result.longRun}
         rows={result.modelSensitivity} initial={result.initial} />
       <MemoResourceEstimation result={result} value={calculationForm!.resource} />
       <MemoDurationSensitivity rows={result.durationSensitivity} />
@@ -237,7 +353,9 @@ export default function FiscalSpacePage() {
       </>}
         </div>
       </div>
+      </>}
     </main>
+    {!simple && <>
     <dialog ref={optimizationDialog} aria-labelledby="optimization-title"
       className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-6xl overflow-y-auto rounded-2xl border border-mirai-border bg-card p-0 text-mirai-text backdrop:bg-foreground/30">
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-mirai-border bg-card p-4">
@@ -318,6 +436,7 @@ export default function FiscalSpacePage() {
         <Button variant="outline" onClick={() => powerDialog.current?.close()}>設定を閉じて結果を見る</Button>
       </div>
     </dialog>
+    </>}
     <dialog ref={dataDialog} aria-labelledby="fiscal-data-title" onClose={() => setDialogOpen(false)}
       className="max-h-[85vh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-3xl border border-mirai-border bg-card p-0 text-mirai-text backdrop:bg-foreground/30">
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-mirai-border bg-card p-6">
@@ -329,6 +448,7 @@ export default function FiscalSpacePage() {
         </Button>
       </div>
       <div className="space-y-5 p-3 text-sm leading-relaxed sm:p-6">
+        <p>結果は入力条件を変えたときの違いを見る目安です。将来の確定予測や国の返済能力の判定には使えません。</p>
         {dialogOpen && result ? <>
           {(pending || error) && <p role="status">以下は直前に計算できた条件です。</p>}
           <MemoExplanations initial={result.initial} step={result.projection.steps[0]} parameters={result.p} policies={result.policies} records={result.records} />

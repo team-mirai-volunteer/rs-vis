@@ -2,19 +2,29 @@ import type { SankeyLink } from '@/types/sankey';
 
 type FocusNode = { id: string; value?: number; details: { column: string; aggregated?: boolean } };
 
+// つながりが集中する会計や支出先でも、線を追加するたびに配列全体を複製しない。
+export function appendByNode<T>(groups: Map<string, T[]>, id: string, entry: T): void {
+  const entries = groups.get(id);
+  if (entries) entries.push(entry);
+  else groups.set(id, [entry]);
+}
+
 export function buildAdjacency(links: SankeyLink[]) {
   const parentsOf = new Map<string, string[]>();
   const childrenOf = new Map<string, string[]>();
   for (const link of links) {
-    parentsOf.set(link.target, [...(parentsOf.get(link.target) ?? []), link.source]);
-    childrenOf.set(link.source, [...(childrenOf.get(link.source) ?? []), link.target]);
+    appendByNode(parentsOf, link.target, link.source);
+    appendByNode(childrenOf, link.source, link.target);
   }
   return { parentsOf, childrenOf };
 }
 
 /** 選択したノードに連なる集合（自分・すべての祖先・すべての子孫） */
 export function relatedNodeIds(links: SankeyLink[], selectedId: string): Set<string> {
-  const { parentsOf, childrenOf } = buildAdjacency(links);
+  return collectRelated(buildAdjacency(links), selectedId);
+}
+
+function collectRelated({ parentsOf, childrenOf }: ReturnType<typeof buildAdjacency>, selectedId: string): Set<string> {
   const set = new Set<string>([selectedId]);
   const up = [selectedId];
   while (up.length > 0) {
@@ -41,8 +51,9 @@ export function relatedNodeIds(links: SankeyLink[], selectedId: string): Set<str
 export function focusSankey<N extends FocusNode>(nodes: N[], links: SankeyLink[], selectedId: string,
   options: { columnIndex: (column: string) => number; downstream: 'aggregates' | 'all' }): { nodes: N[]; links: SankeyLink[] } {
   if (!nodes.some(n => n.id === selectedId)) return { nodes: [], links: [] };
-  const related = relatedNodeIds(links, selectedId);
-  const { parentsOf } = buildAdjacency(links);
+  const adjacency = buildAdjacency(links);
+  const related = collectRelated(adjacency, selectedId);
+  const { parentsOf } = adjacency;
   const nodeById = new Map(nodes.map(n => [n.id, n]));
   const colOf = (id: string) => options.columnIndex(nodeById.get(id)?.details.column ?? '');
 

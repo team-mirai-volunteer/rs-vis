@@ -41,9 +41,10 @@ export interface DetailNavItem { id: string; label: string }
  * 目次の状態。描かれていない（隠れた・未取得で null の）節は目次から外し、
  * スクロール位置から今読んでいる節を出す。
  */
-export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: readonly DetailNavItem[]) {
+export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: readonly DetailNavItem[], projectKey: string) {
   const [visible, setVisible] = useState<string[]>(() => items.map(i => i.id));
   const [active, setActive] = useState<string | null>(items[0]?.id ?? null);
+  const jumpTarget = useRef<HTMLElement | null>(null);
   const key = items.map(i => i.id).join(',');
 
   useEffect(() => {
@@ -72,15 +73,29 @@ export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: re
       setActive(current);
     };
     update();
-    root.addEventListener('scroll', update, { passive: true });
-    // 共有部品は後から読み込まれて高さが変わる・null から中身が出るので、中身の大きさの変化でも測り直す
-    const ro = new ResizeObserver(update);
+    const controller = new AbortController();
+    const options = { passive: true, signal: controller.signal };
+    root.addEventListener('scroll', update, options);
+    const release = () => { jumpTarget.current = null; };
+    // 目次を押した直後に上の節が読み込まれても、選んだ節を見失わないようにする。
+    // 自分でスクロール・タップ・キー操作を始めた後は位置を補正しない。
+    for (const event of ['wheel', 'pointerdown', 'keydown']) root.addEventListener(event, release, options);
+    const ro = new ResizeObserver(() => {
+      const target = jumpTarget.current;
+      if (target && root.contains(target) && target.offsetHeight > 0) {
+        target.scrollIntoView({ behavior: 'instant', block: 'start' });
+      }
+      update();
+    });
     Array.from(root.children).forEach(c => ro.observe(c));
-    return () => { root.removeEventListener('scroll', update); ro.disconnect(); };
+    return () => { release(); controller.abort(); ro.disconnect(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- items は key で比較する
-  }, [scrollRef, key]);
+  }, [scrollRef, key, projectKey]);
 
-  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const jump = (id: string) => {
+    jumpTarget.current = document.getElementById(id);
+    jumpTarget.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const byId = new Map(items.map(i => [i.id, i]));
   return { items: visible.map(id => byId.get(id)).filter((i): i is DetailNavItem => !!i), active, jump };
 }

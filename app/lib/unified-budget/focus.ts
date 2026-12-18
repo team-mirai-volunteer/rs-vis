@@ -1,4 +1,4 @@
-import { focusSankey, relatedNodeIds as relatedByLinks } from '@/app/lib/sankey-focus';
+import { appendByNode, focusSankey, relatedNodeIds as relatedByLinks } from '@/app/lib/sankey-focus';
 
 /**
  * 統合ビューの「選択したノードに連なる筋」の計算（純関数）。
@@ -10,51 +10,48 @@ import { focusSankey, relatedNodeIds as relatedByLinks } from '@/app/lib/sankey-
 import type { SankeyLink } from '@/types/sankey';
 import type { UnifiedColumn } from '@/types/unified-budget';
 import { aggregateId, type UnifiedViewNode } from '@/types/unified-budget-view';
-import { columnIndex, isAggregateId, relatedSet } from './transform';
+import { columnIndex, contractsForRecipient, isAggregateId, relatedAwardIds, relatedSet } from './transform';
+
+function relatedProjectIds(nodes: UnifiedViewNode[], related: Set<string>) {
+  const pids = new Set<number>();
+  for (const { id, details } of nodes) {
+    if (details.projectId !== undefined && (details.column === 'program' || details.column === 'program-spending') && related.has(id)) {
+      pids.add(details.projectId);
+    }
+  }
+  return pids;
+}
 
 /** 金額の辺がない双子も、同じ事業として選択・強調表示する。 */
-function projectSeeds(nodes: UnifiedViewNode[], links: SankeyLink[], selectedId: string): Set<string> {
-  const related = relatedByLinks(links, selectedId);
-  const projectIds = new Set(nodes.filter(n => related.has(n.id)
-    && (n.details.column === 'program' || n.details.column === 'program-spending'))
-    .map(n => n.details.projectId).filter(id => id !== undefined));
-  return new Set([selectedId, ...nodes.filter(n => n.details.projectId !== undefined
+function projectTwins(nodes: UnifiedViewNode[], related: Set<string>): Set<string> {
+  const projectIds = relatedProjectIds(nodes, related);
+  return new Set(nodes.filter(n => n.details.projectId !== undefined
     && projectIds.has(n.details.projectId)
     && (n.details.column === 'program' || n.details.column === 'program-spending')
-    && !related.has(n.id)).map(n => n.id)]);
+    && !related.has(n.id)).map(n => n.id));
 }
 
 export function relatedNodeIds(links: SankeyLink[], selectedId: string, nodes: UnifiedViewNode[] = []): Set<string> {
-  const award = awardRelated(links, selectedId, nodes);
-  if (award) return award;
-  const related = new Set<string>();
-  for (const seed of projectSeeds(nodes, links, selectedId)) {
-    for (const id of relatedByLinks(links, seed)) related.add(id);
+  const selected = nodes.find(n => n.id === selectedId);
+  if (selected?.details.award) {
+    const related = relatedAwardIds({ nodes, links }, [selected]);
+    if (related) return related;
   }
-  return related;
-}
-
-/**
- * 落札を選んだときの関連: 落札・その支出先・照合した契約の事業と、その事業の上流だけ。
- * 支出先から上へリンクで辿ると、同じ支出先へ払う無関係な事業・府省まで関連になるため
- * （サイドパネルの ancestorsByColumn と同じ扱い）。契約の事業が図に無ければ null（リンクで辿る）
- */
-function awardRelated(links: SankeyLink[], selectedId: string, nodes: UnifiedViewNode[]): Set<string> | null {
-  const contracts = nodes.find(n => n.id === selectedId)?.details.award?.contracts;
-  if (!contracts?.length) return null;
-  const pids = new Set(contracts.map(c => c.projectId));
-  const seeds = nodes.filter(n => (n.details.column === 'program' || n.details.column === 'program-spending')
-    && n.details.projectId !== undefined && pids.has(n.details.projectId)).map(n => n.id);
-  if (seeds.length === 0) return null;
-  const parentsOf = new Map<string, string[]>();
-  for (const l of links) parentsOf.set(l.target, [...(parentsOf.get(l.target) ?? []), l.source]);
-  const related = new Set<string>([selectedId, ...(parentsOf.get(selectedId) ?? [])]);
-  const stack = [...seeds];
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (related.has(id) && !seeds.includes(id)) continue;
-    related.add(id);
-    for (const p of parentsOf.get(id) ?? []) if (!related.has(p)) stack.push(p);
+  const related = relatedByLinks(links, selectedId);
+  const twins = projectTwins(nodes, related);
+  // 予算と支出の間に線がない事業をまとめてたどる。事業数だけ全リンクを走査しない。
+  if (twins.size) {
+    for (const id of relatedSet(links, twins)) related.add(id);
+  }
+  // 共通の支出先につながっていても、別事業の落札まで強調しない。
+  if (selected && selected.details.column !== 'recipient' && nodes.some(n => n.details.award)) {
+    const pids = relatedProjectIds(nodes, related);
+    if (pids.size) {
+      for (const n of nodes) {
+        const contracts = n.details.award?.contracts;
+        if (contracts?.length && related.has(n.id) && !contracts.some(c => pids.has(c.projectId))) related.delete(n.id);
+      }
+    }
   }
   return related;
 }
@@ -94,17 +91,19 @@ export function relatedThroughAggregates(display: Graph, full: Graph | undefined
 export function descendantsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[], selectedId: string): Map<UnifiedColumn, UnifiedViewNode[]> {
   const nodeById = new Map(nodes.map(n => [n.id, n]));
   const outgoing = new Map<string, SankeyLink[]>();
-  for (const l of links) outgoing.set(l.source, [...(outgoing.get(l.source) ?? []), l]);
+  for (const l of links) appendByNode(outgoing, l.source, l);
   const weight = new Map<string, number>();
   weight.set(selectedId, nodeById.get(selectedId)?.value ?? 0);
   const selected = nodeById.get(selectedId);
-  if (selected?.details.column === 'program' && selected.value === 0 && selected.details.projectId !== undefined) {
+  if (selected?.details.column === 'program' && !outgoing.has(selectedId) && selected.details.projectId !== undefined) {
     for (const node of nodes) {
       if (node.details.column === 'program-spending' && node.details.projectId === selected.details.projectId) {
         weight.set(node.id, node.value);
       }
     }
   }
+  // 支出先は複数事業で共有する。落札への寄与額には、照合した事業ごとの割合を使う。
+  const projectRatios = new Map<number, number>();
   // 列順に伝播（DAG なので列の昇順で処理すれば親が先に確定する）
   const order = [...nodes].sort((a, b) => columnIndex(a.details.column) - columnIndex(b.details.column));
   for (const n of order) {
@@ -114,7 +113,23 @@ export function descendantsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[
     const total = outs.reduce((s, l) => s + l.value, 0);
     if (total <= 0) continue;
     const ratio = Math.min(1, w / Math.max(n.value, 1e-9));
-    for (const l of outs) weight.set(l.target, (weight.get(l.target) ?? 0) + l.value * ratio);
+    if ((n.details.column === 'program' || n.details.column === 'program-spending') && n.details.projectId !== undefined) {
+      projectRatios.set(n.details.projectId, ratio);
+    }
+    for (const l of outs) {
+      let share = ratio;
+      const contracts = nodeById.get(l.target)?.details.award?.contracts;
+      if (contracts?.length && n.details.column === 'recipient' && projectRatios.size) {
+        const mine = contractsForRecipient(contracts, n.name);
+        const amount = mine.reduce((s, c) => s + c.amount, 0);
+        const matched = mine.reduce((s, c) => s + c.amount * (projectRatios.get(c.projectId) ?? 0), 0);
+        share = amount > 0 ? matched / amount : 0;
+      } else if (contracts?.length && n.details.projectId !== undefined && !contracts.some(c => c.projectId === n.details.projectId)) {
+        // 支出先を畳んだ図で、契約の事業が無く按分された帯を別事業の案件として扱わない。
+        continue;
+      }
+      if (share > 0) weight.set(l.target, (weight.get(l.target) ?? 0) + l.value * share);
+    }
   }
   const result = new Map<UnifiedColumn, UnifiedViewNode[]>();
   for (const [id, w] of weight) {
@@ -153,7 +168,7 @@ function awardProjectSeeds(node: UnifiedViewNode | undefined, nodeById: Map<stri
 export function ancestorsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[], selectedId: string): Map<UnifiedColumn, UnifiedViewNode[]> {
   const nodeById = new Map(nodes.map(n => [n.id, n]));
   const incoming = new Map<string, SankeyLink[]>();
-  for (const l of links) incoming.set(l.target, [...(incoming.get(l.target) ?? []), l]);
+  for (const l of links) appendByNode(incoming, l.target, l);
   const weight = new Map<string, number>();
   weight.set(selectedId, nodeById.get(selectedId)?.value ?? 0);
   // 落札は照合した契約の事業が分かるので、支出先から先は按分せずその事業から遡る
@@ -199,7 +214,8 @@ export function focusGraph(allNodes: UnifiedViewNode[], allLinks: SankeyLink[], 
   const links = allowed ? allLinks.filter(l => allowed.has(l.source) && allowed.has(l.target)) : allLinks;
   const focusedNodes = new Map<string, UnifiedViewNode>();
   const focusedLinks = new Map<string, SankeyLink>();
-  for (const seed of projectSeeds(nodes, links, selectedId)) {
+  const twins = projectTwins(nodes, relatedByLinks(links, selectedId));
+  for (const seed of [selectedId, ...twins]) {
     const branch = focusSankey(nodes, links, seed, { columnIndex: column => columnIndex(column as UnifiedColumn), downstream: 'all' });
     for (const n of branch.nodes) if (!focusedNodes.has(n.id)) focusedNodes.set(n.id, n);
     // 0円で孤立した選択ノードも描画対象にする。

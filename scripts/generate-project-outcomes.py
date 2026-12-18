@@ -10,6 +10,7 @@
 
 入力:
   data/year_{YEAR}/3-1_RS_{YEAR}_効果発現経路_目標・実績.csv   （long format・約13万行）
+  data/year_{YEAR}/3-2_RS_{YEAR}_効果発現経路_目標のつながり.csv
   data/year_{YEAR}/4-1_RS_{YEAR}_点検・評価.csv
   data/year_{YEAR}/1-5_RS_{YEAR}_基本情報_関連事業.csv
 
@@ -21,151 +22,66 @@
 
 3-1 の構造:
   指標1つにつき「1.目標年度 / 2.目標値 / 3.実績値 / 4.達成率」の4行があり、
-  それぞれ 2007〜2060 の年度列に値が入る。番号(列16)で指標を束ねる。
+  それぞれ 2007〜2060 の年度列に値が入る。番号は同じ段階内でも一意ではない。
 
 実行:
-  python3 scripts/generate-project-outcomes.py [--year 2025]
+  node scripts/download-rs-csv.mjs 2026 3-1 3-2 4-1 1-5
+  python3 scripts/extract-rs-csv.py 2026
+  python3 scripts/generate-project-outcomes.py --year 2026 --gzip
 """
 import argparse
 import csv
-import io
+import gzip
 import json
-import sys
 from collections import defaultdict
 from pathlib import Path
+
+from rs_project_indicators import OUTCOME_SCHEMA, read_indicators
 
 parser = argparse.ArgumentParser(description='成果目標・実績／点検・評価の集約')
 parser.add_argument('--year', type=int, default=2025)
 parser.add_argument('--recent', type=int, default=6, help='保持する直近年度数（既定6）')
+parser.add_argument('--gzip', action='store_true', help='配布用の .json.gz も更新する')
+parser.add_argument('--output-dir', type=Path, help='照合用に出力先を変更する')
 args = parser.parse_args()
 
 YEAR = args.year
 ROOT = Path(__file__).parent.parent
 SRC = ROOT / 'data' / f'year_{YEAR}'
-OUT = ROOT / 'public' / 'data' / f'rs{YEAR}-project-outcomes.json'
-OUT_SLIM = ROOT / 'public' / 'data' / f'rs{YEAR}-project-indicators.json'
+OUT_DIR = args.output_dir or ROOT / 'public' / 'data'
+OUT = OUT_DIR / f'rs{YEAR}-project-outcomes.json'
+OUT_SLIM = OUT_DIR / f'rs{YEAR}-project-indicators.json'
 
 # UI 用の軽量版に残す指標の項目（types/project-indicators.ts と対応）
 SLIM_KEYS = ('no', 'kind', 'period', 'goalType', 'goal', 'indicator', 'unit', 'direction',
-             'source', 'qualitativeResult', 'target', 'actual', 'rate')
+             'source', 'qualitativeResult', 'target', 'actual', 'rate', 'variant')
 
 GOALS_CSV = SRC / f'3-1_RS_{YEAR}_効果発現経路_目標・実績.csv'
 LINKS_CSV = SRC / f'3-2_RS_{YEAR}_効果発現経路_目標のつながり.csv'
 REVIEW_CSV = SRC / f'4-1_RS_{YEAR}_点検・評価.csv'
 RELATED_CSV = SRC / f'1-5_RS_{YEAR}_基本情報_関連事業.csv'
 
-# 3-1 の列位置
-C_PID, C_NO, C_KIND = 2, 16, 17
-C_PERIOD, C_GOAL_TYPE, C_GOAL, C_INDICATOR, C_UNIT, C_DIRECTION = 18, 19, 20, 21, 22, 23
-C_SOURCE, C_QUAL_REASON, C_QUAL_RESULT, C_ROWKIND = 24, 25, 26, 27
-C_YEAR_START = 28
 
-ROWKIND = {'1.目標年度': 'targetYear', '2.目標値': 'target', '3.実績値': 'actual', '4.達成率': 'rate'}
-
-
-def read_csv(path):
-    """RSシステムのCSVは UTF-8 BOM。壊れた行は落とさず置換して読む。"""
-    if not path.exists():
-        print(f'  [warn] {path.name} が見つかりません', file=sys.stderr)
-        return None, []
-    with io.open(path, encoding='utf-8-sig', errors='replace', newline='') as f:
-        rd = csv.reader(f)
-        header = next(rd)
-        return header, list(rd)
-
-
-def num(v):
-    try:
-        return float(str(v).replace(',', ''))
-    except (TypeError, ValueError):
-        return None
-
-
-def build_goals(recent_n):
-    header, rows = read_csv(GOALS_CSV)
-    if header is None:
-        return {}
-    years = [(i, header[i]) for i in range(C_YEAR_START, len(header)) if header[i].strip().isdigit()]
-    keep_years = [(i, y) for i, y in years if int(y) >= YEAR - recent_n]
-
-    # (pid, 指標番号) ごとに4行を束ねる
-    bucket = defaultdict(dict)
-    meta = {}
-    for r in rows:
-        if len(r) <= C_ROWKIND:
-            continue
-        pid, no = r[C_PID].strip(), r[C_NO].strip()
-        if not pid:
-            continue
-        key = (pid, no)
-        if key not in meta:
-            meta[key] = {
-                'no': no,
-                'kind': r[C_KIND].strip(),
-                'period': r[C_PERIOD].strip(),
-                'goalType': r[C_GOAL_TYPE].strip(),
-                'goal': r[C_GOAL].strip(),
-                'indicator': r[C_INDICATOR].strip(),
-                'unit': r[C_UNIT].strip(),
-                'direction': r[C_DIRECTION].strip(),
-                'source': r[C_SOURCE].strip(),
-                'qualitativeResult': r[C_QUAL_RESULT].strip(),
-            }
-        rk = ROWKIND.get(r[C_ROWKIND].strip())
-        if not rk:
-            continue
-        series = {y: r[i].strip() for i, y in keep_years if i < len(r) and r[i].strip()}
-        if series:
-            bucket[key][rk] = series
-
-    out = defaultdict(lambda: {'indicators': [], 'counts': {}})
-    for key, m in meta.items():
-        pid = key[0]
-        vals = bucket.get(key, {})
-        # 指標名も目標文も無い空行は捨てる
-        if not m['indicator'] and not m['goal']:
-            continue
-        latest_actual = None
-        latest_rate = None
-        if vals.get('actual'):
-            y = max(vals['actual'], key=int)
-            latest_actual = {'year': int(y), 'value': vals['actual'][y]}
-        if vals.get('rate'):
-            y = max(vals['rate'], key=int)
-            latest_rate = {'year': int(y), 'value': num(vals['rate'][y])}
-        out[pid]['indicators'].append({
-            **m,
-            'targetYear': vals.get('targetYear', {}),
-            'target': vals.get('target', {}),
-            'actual': vals.get('actual', {}),
-            'rate': vals.get('rate', {}),
-            'latestActual': latest_actual,
-            'latestRate': latest_rate,
-        })
-
-    # 集計（AI へは件数サマリも渡して「指標があるのに実績が無い」を機械的に判定できるようにする）
-    for pid, d in out.items():
-        inds = d['indicators']
-        by_kind = defaultdict(int)
-        for i in inds:
-            by_kind[i['kind'] or '不明'] += 1
-        d['counts'] = {
-            'total': len(inds),
-            'byKind': dict(by_kind),
-            'withIndicatorName': sum(1 for i in inds if i['indicator'] and i['indicator'] != '--'),
-            'withTarget': sum(1 for i in inds if i['target']),
-            'withActual': sum(1 for i in inds if i['actual']),
-            'withRate': sum(1 for i in inds if i['rate']),
-            'withSource': sum(1 for i in inds if i['source']),
-            'outcomeWithActual': sum(1 for i in inds if i['kind'] == 'アウトカム' and i['actual']),
-        }
-    return out
+def read_csv(path, *required):
+    """採点材料の未取得・列変更を「未登録」として公開しない。"""
+    with path.open(encoding='utf-8-sig', newline='') as f:
+        reader = csv.reader(f, strict=True)
+        header = next(reader, [])
+        missing = {'予算事業ID', '事業年度', *required} - set(header)
+        if missing or len(header) != len(set(header)):
+            raise ValueError(f'{path.name} 列の重複・不足 {sorted(missing)}')
+        pid, year = header.index('予算事業ID'), header.index('事業年度')
+        rows = list(reader)
+        if not rows:
+            raise ValueError(f'{path.name} データ行がありません')
+        for n, r in enumerate(rows, 2):
+            if len(r) != len(header) or not r[pid].strip() or r[year].strip() != str(YEAR):
+                raise ValueError(f'{path.name} レコード{n} 列数・事業ID・事業年度が不正です')
+        return header, rows
 
 
 def build_reviews():
-    header, rows = read_csv(REVIEW_CSV)
-    if header is None:
-        return {}
+    header, rows = read_csv(REVIEW_CSV, '事業所管部局による点検・改善ー点検結果', '外部有識者による点検ー所見', '行政事業レビュー推進チームの所見')
     idx = {name: i for i, name in enumerate(header)}
 
     def col(r, name):
@@ -174,9 +90,7 @@ def build_reviews():
 
     out = {}
     for r in rows:
-        pid = r[C_PID].strip() if len(r) > C_PID else ''
-        if not pid:
-            continue
+        pid = r[idx['予算事業ID']].strip()
         out[pid] = {
             'selfCheck': col(r, '事業所管部局による点検・改善ー点検結果'),
             'improvementDirection': col(r, '事業所管部局による点検・改善ー改善の方向性'),
@@ -196,18 +110,14 @@ def build_reviews():
 
 def build_related():
     """1-5 関連事業。列は 番号 / 関連事業の事業ID / 事業名 / 関連性。空行が多いので中身のある行だけ拾う。"""
-    header, rows = read_csv(RELATED_CSV)
-    if header is None:
-        return {}
+    header, rows = read_csv(RELATED_CSV, '関連事業の事業ID', '関連事業の事業名', '関連性')
     idx = {name: i for i, name in enumerate(header)}
     ci = idx.get('関連事業の事業ID')
     cn = idx.get('関連事業の事業名')
     cr = idx.get('関連性')
     out = defaultdict(list)
     for r in rows:
-        pid = r[C_PID].strip() if len(r) > C_PID else ''
-        if not pid:
-            continue
+        pid = r[idx['予算事業ID']].strip()
         rid = r[ci].strip() if (ci is not None and ci < len(r)) else ''
         rname = r[cn].strip() if (cn is not None and cn < len(r)) else ''
         rel = r[cr].strip() if (cr is not None and cr < len(r)) else ''
@@ -217,12 +127,20 @@ def build_related():
     return out
 
 
-def build_links():
+def build_links(expected_pids):
     """3-2 目標のつながり。派生元→派生先の有向グラフ。成果設計のロジックモデルそのもの。"""
-    header, rows = read_csv(LINKS_CSV)
-    if header is None:
-        return {}
+    header, rows = read_csv(
+        LINKS_CSV, '派生元ー種別（アクティビティ・アウトプット・アウトカム）',
+        '派生先ー種別（アクティビティ・アウトプット・アウトカム）',
+        '派生元ーアクティビティ・アウトプット・アウトカムの番号',
+        '派生先ーアクティビティ・アウトプット・アウトカムの番号',
+        '派生元ーアクティビティの内容/ 活動目標／成果目標', '派生先ー 活動目標／成果目標',
+        '後続アウトカムへのつながり', 'アウトカムを複数段階で設定できない理由',
+    )
     idx = {name: i for i, name in enumerate(header)}
+    seen_pids = {r[idx['予算事業ID']].strip() for r in rows}
+    if seen_pids != expected_pids:
+        raise ValueError(f'3-2 と4-1の事業IDが一致しません（差異 {len(seen_pids ^ expected_pids)}件）')
 
     def col(r, name):
         i = idx.get(name)
@@ -230,9 +148,7 @@ def build_links():
 
     out = defaultdict(lambda: {'links': [], 'noMultiStageReason': ''})
     for r in rows:
-        pid = r[C_PID].strip() if len(r) > C_PID else ''
-        if not pid:
-            continue
+        pid = r[idx['予算事業ID']].strip()
         src_kind = col(r, '派生元ー種別（アクティビティ・アウトプット・アウトカム）')
         dst_kind = col(r, '派生先ー種別（アクティビティ・アウトプット・アウトカム）')
         if not (src_kind or dst_kind):
@@ -266,16 +182,21 @@ def build_links():
 
 def main():
     print(f'年度: {YEAR} / 入力: {SRC}')
-    goals = build_goals(args.recent)
     reviews = build_reviews()
+    # 指標・接続が未記載でも3-1/3-2には事業の共通欄だけの行がある。
+    # ファイル途中で取得が切れた場合に、収録外の事業を未登録として採点しない。
+    goals = read_indicators(GOALS_CSV, YEAR, args.recent, expected_pids=set(reviews))
     related = build_related()
-    links = build_links()
+    links = build_links(set(reviews))
 
+    if not links:
+        raise ValueError('3-2 目標のつながりが全件空です')
     pids = set(goals) | set(reviews) | set(related) | set(links)
     result = {}
-    for pid in pids:
+    for pid in sorted(pids, key=int):
         g = goals.get(pid, {'indicators': [], 'counts': {}})
         result[pid] = {
+            'outcomeSchema': OUTCOME_SCHEMA,
             'indicators': g['indicators'],
             'indicatorCounts': g['counts'],
             'review': reviews.get(pid),
@@ -284,17 +205,18 @@ def main():
         }
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    with io.open(OUT, 'w', encoding='utf-8') as f:
-        json.dump(result, f, ensure_ascii=False)
 
     # UI 用の軽量版。指標が 1 つも無い事業は載せない（API は 404 を返し、画面は節を出さない）
     slim = {}
     for pid, v in result.items():
         if not v['indicators']:
             continue
-        slim[pid] = {'indicators': [{k: i[k] for k in SLIM_KEYS} for i in v['indicators']]}
-    with io.open(OUT_SLIM, 'w', encoding='utf-8') as f:
-        json.dump(slim, f, ensure_ascii=False, separators=(',', ':'))
+        slim[pid] = {'indicators': [{k: i[k] for k in SLIM_KEYS if k in i} for i in v['indicators']]}
+    for path, data in ((OUT, result), (OUT_SLIM, slim)):
+        raw = json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
+        path.write_bytes(raw)
+        if args.gzip:
+            path.with_suffix('.json.gz').write_bytes(gzip.compress(raw, compresslevel=6, mtime=0))
 
     n_ind = sum(len(v['indicators']) for v in result.values())
     n_actual = sum(v['indicatorCounts'].get('withActual', 0) for v in result.values())

@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Check, ExternalLink, History, LoaderCircle, RotateCcw, Send, Settings2, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isImeKey } from '@/client/lib/ime';
 import { cn } from '@/lib/utils';
 import { MAX_CHAT_MESSAGES, type SankeyChatContext, type SankeyChatMessage, type SankeyChatResponse, type SankeyChatResult } from '@/types/sankey-ai-chat';
 import type { GraphData } from '@/types/sankey-svg';
@@ -91,9 +92,15 @@ export function AiAssistant({ open, onClose, sheetYear, page }: {
   useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeKey(event)) return;
+      // 背後の図の選択を残し、同じ項目について質問を続けられるようにする。
+      event.preventDefault();
+      onClose();
+    };
+    // 検索候補・モーダル内で処理済みのキーは受け取らず、図の window ハンドラより先に処理する。
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
   useEffect(() => {
@@ -147,7 +154,7 @@ export function AiAssistant({ open, onClose, sheetYear, page }: {
   };
 
   const mode: 'byok' | 'server' | null = settings ? 'byok' : serverEnabled ? 'server' : null;
-  // AI が条件を考えるのに使う支出データの年度。支出データの無い年度（予算年度2025以降）は最も近い年度で代用し、
+  // AI が条件を考えるのに使う支出データの年度。支出データの無い年度は最も近い年度で代用し、
   // できた条件（府省・事業名・金額・スコアなど）を表示中の年度の図に当てる
   const ownData = AI_YEARS.has(String(sheetYear));
   const yearKey = (ownData ? String(sheetYear) : (sheetYear > Number(NEWEST_AI_YEAR) ? NEWEST_AI_YEAR : OLDEST_AI_YEAR)) as SupportedYear;
@@ -192,9 +199,8 @@ export function AiAssistant({ open, onClose, sheetYear, page }: {
     const context: SankeyChatContext = { year: yearKey, page, ...(pageState ? { pageState } : {}) };
     try {
       let reply: { message: string; result?: SankeyChatResult; suggestions?: string[]; navigate?: SankeyChatResponse['navigate'] };
-      // 例文 3 つはサーバーに 24 時間の応答キャッシュがあるので、BYOK でもサイト提供 AI が使える環境ならそちらを引く
-      // （例文は固定の文言なので、会話をサーバーに送らない BYOK の約束は破らない）。それ以外の BYOK はブラウザ直のまま
-      const useServerCache = serverEnabled === true && messages.length === 0 && EXAMPLES.includes(trimmed);
+      // BYOK でサイトの例文キャッシュを使うのは固定文だけのとき。画面の要約がある場合は直接接続する。
+      const useServerCache = !pageState && serverEnabled === true && messages.length === 0 && EXAMPLES.includes(trimmed);
       if (mode === 'byok' && settings && !useServerCache) {
         reply = await runByokChat({ messages: history, context, settings, getGraph, signal: aborter.signal,
           onProgress: ev => setProgress(ev.kind === 'retry' ? `混雑のため ${Math.ceil((ev as { waitMs: number }).waitMs / 1000)} 秒待って再試行しています` : ev.kind === 'tool' ? '公開データを検索しています' : null) });
@@ -366,8 +372,11 @@ export function AiAssistant({ open, onClose, sheetYear, page }: {
 
     {/* 入力 */}
     <div className="flex flex-col gap-2 border-t border-mirai-border bg-card px-4 py-3">
+      {page === 'サンキー図' && pageState && (
+        <p className="m-0 text-xs text-mirai-text-secondary">選択中の項目の年度・金額や関連項目の要約を質問と一緒に送信します。</p>
+      )}
       <textarea ref={inputRef} value={input} onChange={e => setInput(e.target.value)} rows={2} disabled={!mode || sending}
-        onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(input); } }}
+        onKeyDown={e => { if (e.key === 'Enter' && !isImeKey(e.nativeEvent) && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(input); } }}
         placeholder={mode ? '例: 再エネ関連で予算100億円以上（Ctrl+Enter で送信）' : 'APIキーを設定すると利用できます'} className={cn(INPUT_CLASS, 'resize-y')} />
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 text-[11px] leading-relaxed text-mirai-text-muted">

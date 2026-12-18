@@ -30,9 +30,13 @@ export interface PolicySummaryEntry {
   t: number | null;
   /** 費用対内容 */
   x: number | null;
+  /** 費用対内容の原票照合で所見を保留し、点数は総合点に残っている場合のみ。 */
+  held?: true;
+  /** 取り込み修正前の成果指標に基づく所見の保留 */
+  outcomeReview?: PolicyEvaluation['outcomeReview'];
   /** 必要性 */
   n: number | null;
-  /** 継続年数（対象年度 − 開始年度 + 1）。開始年度が無い事業は null。項別の集計（quality-sections）には無い */
+  /** 継続年数。開始前や年数不明は null。項別の集計（quality-sections）には無い */
   y?: number | null;
   /** 成果指標: アウトカム指標の数（oi）と、うち実績値のある数（oa）。指標が無い事業は省略（= 0） */
   oi?: number;
@@ -101,6 +105,8 @@ function build(year: QualityYear): PolicySummaryResponse {
       e: row.evidenceScore,
       t: row.executionTransparency,
       x: row.proportionalityScore,
+      ...(row.scoredFindingWithheld ? { held: true } : {}),
+      ...(row.outcomeReview ? { outcomeReview: row.outcomeReview } : {}),
       n: row.necessityScore,
       r: row.recommendation ? (RECOMMENDATION_ORDER[row.recommendation] ?? 0) : 0,
       a: row.improvementAction ? (IMPROVEMENT_ACTION_ORDER[row.improvementAction] ?? 0) : 0,

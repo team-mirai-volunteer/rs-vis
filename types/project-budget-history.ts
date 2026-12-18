@@ -19,9 +19,14 @@ export interface ProjectBudgetHistoryData extends ProjectBudgetHistorySource {
   projects: Record<string, ProjectBudgetHistoryPoint[]>;
 }
 
-export interface ProjectBudgetHistoryResponse extends ProjectBudgetHistorySource {
+export interface ProjectBudgetEdition extends ProjectBudgetHistorySource {
   projectId: number;
   points: ProjectBudgetHistoryPoint[];
+}
+
+export interface ProjectBudgetHistoryResponse extends ProjectBudgetEdition {
+  /** 最新版に事業自体がないときだけ返す。年度をまたいでつぎはぎしない。 */
+  previousEdition?: ProjectBudgetEdition;
 }
 
 export interface ProjectBudgetHistoryApiResponse extends ProjectBudgetHistoryResponse {

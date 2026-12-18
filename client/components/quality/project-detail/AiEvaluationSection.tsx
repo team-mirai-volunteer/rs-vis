@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
-import type { PolicyEvaluation } from '@/app/lib/policy-evaluation';
+import { laterStartNote } from '@/app/lib/project-period';
+import { OUTCOME_REVIEW_NOTE, type PolicyEvaluation } from '@/app/lib/policy-evaluation';
 import { Button } from '@/components/ui/button';
 import { PromptText } from '@/client/components/unified-budget/UnifiedHelp';
-import { formatAmount, pct, scoreColor } from '@/client/components/quality/score-format';
+import { formatAmount, formatOverallRank, transparencyNote, spendingComparisonNote, formatScoreExecution, pct, scoreColor } from '@/client/components/quality/score-format';
 import {
   AXIS_META, COL_DESC, RecommendationBadge, ActionBadge, fmtRaw, AI_EVALUATION_BADGE, AI_EVALUATION_NATURE,
   type PolicyMetric,
@@ -16,7 +17,7 @@ import { DetailSection } from './DetailSection';
 type AxisKey = Exclude<PolicyMetric, 'overallScore'>;
 
 /** 軸ごとの AI の生値（0-10）と所見。執行透明性は支出先データからの機械集計なので生値・所見の代わりに内訳を出す */
-function axisDetail(key: AxisKey, p: PolicyEvaluation): { raw: string | null; finding: string } {
+function axisDetail(key: AxisKey, p: PolicyEvaluation, item: QualityScoreItem): { raw: string | null; finding: string } {
   switch (key) {
     case 'designClarityScore': return { raw: `${fmtRaw(p.designClarity)}/10`, finding: p.findings.design };
     case 'evidenceScore': return { raw: p.evidenceReadiness != null ? `${fmtRaw(p.evidenceReadiness)}/10` : '未評価', finding: p.findings.evidence };
@@ -24,9 +25,8 @@ function axisDetail(key: AxisKey, p: PolicyEvaluation): { raw: string | null; fi
     case 'necessityScore': return { raw: p.necessity != null ? `${fmtRaw(p.necessity)}/10` : '未評価', finding: p.findings.necessity };
     case 'executionTransparency': return {
       raw: null,
-      finding: p.executionTransparency == null
-        ? '支出先データが1行も無いため未評価（0点扱いにはしません）'
-        : `支出先の明確さ ${p.identifiability ?? '—'}・使途の説明 ${p.purposeExplainability ?? '—'}（支出先データから算出）`,
+      finding: transparencyNote(item, p)
+        ?? `支出先の明確さ ${p.identifiability ?? '—'}・使途の説明 ${p.purposeExplainability ?? '—'}（支出先データから算出）`,
     };
     default: return { raw: null, finding: '' };
   }
@@ -49,10 +49,12 @@ export function AiEvaluationSection({ id, item, policy, policyError, policyExpec
   const [showBasis, setShowBasis] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
   const isAi = !!item.aiSource && item.aiSource !== 'heuristic';
+  const comparisonNote = spendingComparisonNote(item);
+  const startNote = laterStartNote(item, sourceYear);
 
   return (
     <DetailSection id={id} title="AI 評価（参考）" className="bg-mirai-surface-teal/30"
-      lead={<span className="text-[11px] lg:text-xs text-mirai-text-muted" title={AI_EVALUATION_NATURE}>{AI_EVALUATION_BADGE}。政府の公式評価ではありません。</span>}>
+      lead={<span className="text-[11px] lg:text-xs text-mirai-text-muted" title={AI_EVALUATION_NATURE}>{sourceYear}年版に基づく{AI_EVALUATION_BADGE}。政府の公式評価ではありません。</span>}>
       {!policy && policyError && <p className="text-xs lg:text-sm text-destructive">政策評価を読み込めませんでした（{policyError}）</p>}
       {!policy && !policyError && policyExpected && (
         <p className="flex items-center gap-2 text-xs lg:text-sm text-mirai-text-muted"><Loader2 className="size-3 animate-spin" aria-hidden="true" />読み込み中...</p>
@@ -60,6 +62,13 @@ export function AiEvaluationSection({ id, item, policy, policyError, policyExpec
       {!policy && !policyError && !policyExpected && <p className="text-xs lg:text-sm text-mirai-text-muted">この年度の AI 評価はありません。</p>}
 
       {policy && <>
+        {startNote && <p className="mb-2 text-xs font-medium leading-relaxed text-mirai-text-secondary lg:text-sm">{startNote}</p>}
+        {policy.outcomeReview && <p className="mb-2 text-xs font-medium leading-relaxed text-status-warn lg:text-sm">
+          {policy.recommendationReason ?? OUTCOME_REVIEW_NOTE}
+        </p>}
+        {item.amountRevision && <p className="mb-2 text-xs leading-relaxed text-mirai-text-secondary">
+          評価時の{sourceYear}年版と{item.amountRevision.comparison.sheetYear}年版で金額の記載が異なります。「予算・執行の推移」で両方の値を確認できます。
+        </p>}
         {/* 点数と推奨。総合点と 5 軸は同じ大きさで並べる（総合点だけ大きいと見出しに見えて読みにくかった） */}
         {/* 6 つを同じ幅の列に割り付け、半分の幅でも 1 行に収める（狭い画面は 3 列 2 段）。総合点は右の区切り線で分ける */}
         <div className="space-y-3">
@@ -83,8 +92,8 @@ ${a.desc}`}>
             {policy.policyCategoryLabel && (
               <span className="text-[11px] lg:text-xs px-1.5 py-0.5 rounded-md bg-mirai-surface-light text-mirai-text-subtle">{policy.policyCategoryLabel}</span>
             )}
-            {policy.overallPercentile != null && (
-              <span className="text-[11px] lg:text-xs text-mirai-text-muted">母集団内 上位{(100 - policy.overallPercentile).toFixed(0)}%</span>
+            {policy.overallRank && (
+              <span className="text-xs tabular-nums text-mirai-text-secondary">{formatOverallRank(policy.overallRank)}</span>
             )}
             {item.aiSource && (
               <span className={`inline-block px-1.5 py-0.5 rounded-md text-[11px] font-bold ${isAi ? 'bg-mirai-surface-teal text-primary-accent' : 'bg-mirai-surface-light text-mirai-text-muted'}`} title={item.aiSource}>
@@ -94,7 +103,7 @@ ${a.desc}`}>
           </div>
         </div>
 
-        {policy.recommendationReason && (
+        {!policy.outcomeReview && policy.recommendationReason && (
           <p className="mt-3 text-sm lg:text-base text-mirai-text leading-relaxed">
             <span className="font-bold">推奨理由: </span>{policy.recommendationReason}
           </p>
@@ -103,7 +112,7 @@ ${a.desc}`}>
         {/* 軸ごとの点数と所見。総合点だけでは「なぜ低いのか」が追えないため */}
         <dl className="m-0 mt-3 divide-y divide-mirai-border rounded-xl border border-mirai-border bg-card">
           {AXIS_META.map(a => {
-            const { raw, finding } = axisDetail(a.key as AxisKey, policy);
+            const { raw, finding } = axisDetail(a.key as AxisKey, policy, item);
             return (
               <div key={a.key} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] lg:px-5">
                 <dt className="flex items-baseline gap-2">
@@ -112,6 +121,8 @@ ${a.desc}`}>
                   {raw && <span className="text-[11px] lg:text-xs tabular-nums text-mirai-text-muted">{raw}</span>}
                 </dt>
                 <dd className="m-0 text-xs lg:text-sm text-mirai-text-subtle leading-relaxed">
+                  {a.key === 'proportionalityScore' && item.amountRevision && finding &&
+                    <span className="mr-1 font-medium text-mirai-text-secondary">{sourceYear}年版の所見</span>}
                   {finding || <span className="text-mirai-text-muted">所見なし</span>}
                   {/* 検証可能性の根拠はシートの成果指標そのもの。「成果目標・実績」節へ飛べるようにする */}
                   {a.key === 'evidenceScore' && (
@@ -134,7 +145,7 @@ ${a.desc}`}>
 
         {showBasis && (
           <div id={`${id}-basis`} className="mt-2 rounded-xl border border-mirai-border bg-card divide-y divide-border text-xs lg:text-[13px] text-mirai-text-muted [&>div]:px-5 [&>div]:py-2.5 lg:[&>div]:px-6 lg:[&>div]:py-3">
-            <div className="bg-mirai-surface-teal/60 text-[11px] lg:text-xs">欠測した項目は重みごと除外して再正規化します（0点扱いにはしません）。</div>
+            <div className="bg-mirai-surface-teal/60 text-[11px] lg:text-xs">未評価の指標を除き、残りの指標の重みで平均を計算します。0点の指標は含めます。</div>
 
             <div className="space-y-2">
               <div className="font-bold text-mirai-text-secondary">
@@ -167,11 +178,13 @@ ${a.desc}`}>
                 {item.purposeLevelAvg != null && <span>平均Lv {item.purposeLevelAvg.toFixed(2)}/3</span>}
                 <span>= {item.axisPurpose != null ? item.axisPurpose.toFixed(0) : '—'}点</span>
               </div>
-              <div className="tabular-nums">
-                収支の一致（機械計算・執行透明性には不算入）: 執行 {formatAmount(item.execAmount ?? 0)} vs 再委託を除く支出 {formatAmount(item.spendNetTotal)}
-                ／乖離 {pct(item.gapRatio)}（10%まで満点）= {item.axisBudget != null ? item.axisBudget.toFixed(0) : '—'}点
-                {item.axisBudget != null && item.axisBudget < 60 && <span className="ml-2 text-status-bad">収支不一致</span>}
-              </div>
+              {comparisonNote ? <div>収支の一致は判定保留（執行透明性には不算入）　{comparisonNote}</div> : (
+                <div className="tabular-nums">
+                  収支の一致（機械計算・執行透明性には不算入）　執行 {formatScoreExecution(item)} ／ 再委託を除く支出 {formatAmount(item.spendNetTotal)}
+                  ／乖離 {pct(item.gapRatio)}（10%まで満点）= {item.axisBudget != null ? item.axisBudget.toFixed(0) : '—'}点
+                  {item.axisBudget != null && item.axisBudget < 60 && <span className="ml-2 text-status-bad">収支不一致</span>}
+                </div>
+              )}
             </div>
 
             <div className="bg-mirai-surface-gray">
@@ -186,7 +199,7 @@ ${a.desc}`}>
                   );
                 })}
                 {' '}= <span className={`font-bold ${scoreColor(policy.overallScore)}`}>{policy.overallScore ?? '—'}</span>点
-                {policy.overallPercentile != null && <span className="ml-2">／母集団内 上位{(100 - policy.overallPercentile).toFixed(0)}%（推奨はこの順位帯で判定）</span>}
+                {policy.overallRank && <span className="ml-2">／{formatOverallRank(policy.overallRank)}（絞り込み前の同じ年版で、総合点がある事業が対象）</span>}
               </div>
               <p className="m-0 mt-1 text-[11px] lg:text-xs leading-5">
                 費用対内容と代替困難性を厚くしているのは、この2軸が事業概要の記述だけでなく、支出先・金額・再委託の記録

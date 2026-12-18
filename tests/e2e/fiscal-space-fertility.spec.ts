@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('medium reference appears only for fertility and updates with policies', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   const fertility = page.locator('[data-metric="合計特殊出生率"]');
   await expect(fertility).toContainText('出生低位');
   await expect(fertility.getByTestId('medium-reference')).toContainText('出生中位 1.322');

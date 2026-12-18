@@ -13,8 +13,11 @@ import { searchRecipients } from '@/app/lib/search/recipient-search';
 import { searchSpending } from '@/app/lib/search/spending-search';
 import { loadSankeyGraph } from '@/app/lib/api/sankey-graph-loader';
 import { loadQualityScores, getQualityScore, toQualityScoreProjection } from '@/app/lib/api/quality-scores-loader';
+import { reportedAmount, reportedScoreAmounts } from '@/app/lib/quality-amounts';
+import { periodForTool } from '@/app/lib/project-period';
 import { loadRecipientIndex, resolveRecipient } from '@/app/lib/api/recipient-index-loader';
 import { getProjectDetail, loadProjectDetails } from '@/app/lib/api/project-details-loader';
+import { getProjectIndicators } from '@/app/lib/api/project-indicators-loader';
 import { loadSubcontracts } from '@/app/lib/api/subcontracts-loader';
 import { loadRecipientRows, loadSpendingSearchRows } from '@/app/lib/api/quality-recipients-loader';
 import { loadHighlights } from '@/app/lib/api/highlights-loader';
@@ -42,6 +45,7 @@ import {
   DETAIL_TOP_LIMIT,
   clampText,
   clampPayload,
+  shapeProjectIndicators,
   validateQualityScorePids,
   validateHighlightMetric,
   ministryNamesFromGraph,
@@ -73,8 +77,8 @@ export const serverToolExecutor: ChatToolExecutor = {
         pid: i.pid,
         name: i.name,
         ministry: i.ministry,
-        budgetAmount: i.budgetAmount,
-        spendTotal: i.spendTotal,
+        budgetAmount: reportedAmount(i, 'budgetAmount'),
+        spendTotal: reportedAmount(i, 'spendTotal'),
         matchedIn,
       })),
     };
@@ -125,6 +129,10 @@ export const serverToolExecutor: ChatToolExecutor = {
     return clampPayload(payload, ['items']);
   },
 
+  getProjectIndicators(year, pid, offset) {
+    return shapeProjectIndicators(year, pid, getProjectIndicators(year, pid), offset);
+  },
+
   getProjectDetail(year, pid) {
     const score = getQualityScore(year, pid);
     const detail = getProjectDetail(year, pid);
@@ -136,13 +144,11 @@ export const serverToolExecutor: ChatToolExecutor = {
       name: score?.name ?? detail?.projectName ?? null,
       ministry: score?.ministry ?? detail?.ministry ?? null,
       bureau: score?.bureau ?? detail?.bureau ?? null,
-      budgetAmount: score?.budgetAmount ?? null,
-      execAmount: score?.execAmount ?? null,
-      spendTotal: score?.spendTotal ?? null,
+      ...(score ? reportedScoreAmounts(score) : { budgetAmount: null, execAmount: null, spendTotal: null, spendNetTotal: null }),
       totalScore: score?.totalScore ?? null,
+      spendingCheck: score?.spendingCheck,
       category: detail?.category ?? null,
-      startYear: detail?.startYear ?? null,
-      endYear: detail?.endYear ?? null,
+      ...periodForTool(detail),
       majorExpense: detail?.majorExpense ?? null,
       implementationMethods: detail?.implementationMethods ?? null,
       purpose: clampText(detail?.purpose),
@@ -157,7 +163,7 @@ export const serverToolExecutor: ChatToolExecutor = {
     if ('error' in validated) return validated;
     const items = validated.pids.map(pid => {
       const score = getQualityScore(year, pid);
-      return score ? toQualityScoreProjection(score) : { pid, error: '見つかりません' };
+      return score ? { ...toQualityScoreProjection(score), ...reportedScoreAmounts(score) } : { pid, error: '見つかりません' };
     });
     const payload: { items: unknown[]; notice?: string } = { items };
     if (validated.notice) payload.notice = validated.notice;

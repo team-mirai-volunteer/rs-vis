@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-test('2024年度の支出から委託構造・評価・共有先まで年度とブロック数が一致する', async ({ page, context, browser }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('2024年度の支出から委託構造・評価・共有先まで年度とブロック数が一致する', async ({ page, browserName, context, browser }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
   await page.goto('/budget-sankey?year=2024&sel=project-spending-1503');
   const panel = page.getByTestId('unified-side-panel');
   await panel.getByRole('tab', { name: /^ブロック/ }).click();

@@ -13,6 +13,7 @@ import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 import { ACTION_TOOL_NAMES, TOOLS } from '@/app/lib/ai/chat-core';
 import { ATTRIBUTION_TEXT } from '@/app/lib/product';
 import { STATS_BY } from '@/app/lib/stats';
+import { LATEST_ACTUAL_FISCAL_YEAR, LATEST_SHEET_YEAR, RS_COVERAGE_NOTE } from '@/app/lib/rs-fiscal-year';
 
 /** MCP クライアントへ送る 1 ツールの定義（JSON Schema はそのまま inputSchema として渡す） */
 export interface McpToolSpec {
@@ -23,7 +24,7 @@ export interface McpToolSpec {
 
 const YEAR_DESCRIPTION =
   `RS（行政事業レビュー）のシート年度。${SUPPORTED_YEARS.map(y => `"${y}"`).join('・')}。` +
-  `シート年度 N には N-1 年度の執行・支出先が載る（例: "2025" = 2024年度の実績）。省略時は "${SANKEY_QUERY_DEFAULTS.year}"`;
+  `シート年度 N には N-1 年度の執行・支出先が載る。最新の${LATEST_ACTUAL_FISCAL_YEAR}年度実績は "${LATEST_SHEET_YEAR}" を指定。省略時は "${SANKEY_QUERY_DEFAULTS.year}"`;
 
 /** MCP サーバーの instructions（クライアントの LLM に最初に渡す使い方とデータの約束事） */
 export const MCP_INSTRUCTIONS = [
@@ -31,6 +32,9 @@ export const MCP_INSTRUCTIONS = [
   '金額はすべて 1 円単位（千円単位ではありません）。',
   '支出先名「その他」は公開データ側の記載で、「その他の支出先」は上位 N 件以外の集計です。別物として扱ってください。',
   'year は RS のシート年度で、N 年版のシートには N-1 年度の執行・支出先が載ります。',
+  `最新の実績には year="${LATEST_SHEET_YEAR}" を明示してください。省略時は "${SANKEY_QUERY_DEFAULTS.year}" です。get_stats の by=fiscal_year は常に最新年版の推移を使います。`,
+  RS_COVERAGE_NOTE,
+  '成果目標と実績は get_project_indicators で確認してください。各指標の単位と年度別の値を使い、未記載とゼロを区別してください。',
   'AI 評価（get_quality_scores）は公開資料に基づく独自基準の試行であり、政府の公式評価ではありません。結論ではなく参考情報として示してください。',
   `回答で数字を示すときは「${ATTRIBUTION_TEXT}」と出典を明記してください。`,
   '進め方: search_projects / search_recipients で候補を探し、get_project_detail・get_subcontract_chain・get_quality_scores で深掘りし、条件が固まったら run_sankey_query で件数・金額を確かめます。',
@@ -57,7 +61,7 @@ const STATS_TOOL: McpToolSpec = {
     '（政府予算ビュー独自の政策類型32分類で、政府の公式分類ではない）で、各行に budgetAmount（歳出予算現額）・execAmount（執行額）・projectCount と、' +
     '全行の合計 total を返す。by=fiscal_year は予算の年度ごとの推移で、各行に initialBudget（当初予算）・totalBudget（補正・繰越を含む使える予算）・' +
     'executedAmount（執行額）・projectCount を返す（最新のシートに推移のある事業だけの合計なので、古い年度ほど小さく出る。year は使わない）。' +
-    '金額は1円単位。対象は行政事業レビュー対象事業（国の予算の約27%）。割合・順位・増減率は返した行から計算すること。',
+    `金額は1円単位。${RS_COVERAGE_NOTE}割合・順位・増減率は返した行から計算すること。`,
   inputSchema: withYear({
     type: 'object',
     properties: {

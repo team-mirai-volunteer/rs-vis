@@ -20,6 +20,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { YearSelect } from '@/components/navigation/YearSelect';
+import { useMofTableYear } from '@/client/components/mof-budget/useMofBudgetData';
 import { usePersistedState } from '@/client/hooks/usePersistedState';
 import { mofArchiveUrl } from '@/app/lib/mof-archive-url';
 import {
@@ -106,8 +107,7 @@ function boundsOf(values: number[]): [number, number] {
 export default function MOFKouMokuPage() {
   const [data, setData] = useState<MOFKouMokuData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** 選択中の会計年度。null は「収録済みの最新年度」をAPIに任せる */
-  const [year, setYear] = useState<number | null>(null);
+  const [year, setYear] = useMofTableYear();
 
   const [filters, setFilters] = useState<FilterSidebarState>(INITIAL_FILTERS);
   const [showFilters, setShowFilters] = useState(true);
@@ -137,7 +137,7 @@ export default function MOFKouMokuPage() {
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    fetch(year === null ? '/api/mof-kou-moku' : `/api/mof-kou-moku?year=${year}`)
+    fetch(`/api/mof-kou-moku?year=${year}`)
       .then(res => {
         if (!res.ok) throw new Error(`API error: ${res.status}`);
         return res.json();
@@ -497,7 +497,7 @@ export default function MOFKouMokuPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <AppHeader current="/mof-kou-moku">
+      <AppHeader fiscalYear={data.metadata.fiscalYear} current="/mof-kou-moku">
         <YearSelect
           value={String(data.metadata.fiscalYear)}
           onChange={y => changeYear(Number(y))}

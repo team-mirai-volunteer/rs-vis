@@ -5,6 +5,8 @@ import { X } from 'lucide-react';
 import Link from 'next/link';
 import type { ProjectMapPoint } from '@/types/project-map';
 import { unifiedProjectUrl } from '@/app/lib/unified-budget/links';
+import { fiscalYear } from '@/app/lib/rs-fiscal-year';
+import { BudgetHistoryButton } from '@/client/components/unified-budget/BudgetHistoryButton';
 import { Button } from '@/components/ui/button';
 import { BudgetExecutionSection } from '@/client/components/BudgetExecutionSection';
 import { UnifiedProjectSections } from '@/client/components/unified-budget/UnifiedProjectSections';
@@ -43,7 +45,10 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
       <div className="min-w-0">
         <div className="text-[11px] text-mirai-text-muted">{point.ministry} · PID {point.pid}</div>
         <h2 className="mt-1 text-sm font-bold text-mirai-text">{point.name}</h2>
-        <div className="mt-1 text-lg font-bold text-mirai-text">{formatBudgetFromYen(point.budget)}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2">
+          <span className="text-lg font-bold text-mirai-text">{point.budget === null ? '記載なし' : formatBudgetFromYen(point.budget)}</span>
+          <BudgetHistoryButton key={point.pid} pid={Number(point.pid)} name={point.name} year={fiscalYear(year)} />
+        </div>
         <div className="text-[11px] text-mirai-text-muted">歳出予算現額</div>
         <Link className="mt-1 inline-block text-[11px] text-primary hover:underline" href={unifiedProjectUrl(point.pid, year)}>サンキー図で見る</Link>
       </div>
@@ -60,7 +65,7 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
     </div>
     <div role="tabpanel" className="max-h-80 overflow-y-auto p-4 pt-1">
       {tab === '事業(支出)' ? <div className="flex justify-between gap-3 border-b border-border py-2 text-xs">
-        <span>{point.name}</span><span className="shrink-0 tabular-nums">{formatBudgetFromYen(point.exec)}</span>
+        <span>{point.name}</span><span className="shrink-0 tabular-nums">{point.exec === null ? '記載なし' : formatBudgetFromYen(point.exec)}</span>
       </div> : graph === undefined ? <p role="status" className="py-2 text-xs text-mirai-text-muted">内訳を読み込み中…</p>
         : graph === null ? <p className="py-2 text-xs text-mirai-text-muted">この年度の内訳を取得できませんでした。</p>
         : tab === '予算' ? (graph.budgetSummary || graph.budgetBreakdown?.length ? <BudgetExecutionSection budgetSummary={graph.budgetSummary} budgetBreakdown={graph.budgetBreakdown ?? []} scaleFont={px => px} presentation="tab" /> : <p className="py-2 text-xs text-mirai-text-muted">予算内訳の記載はありません。</p>)

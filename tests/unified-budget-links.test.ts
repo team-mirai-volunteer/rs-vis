@@ -62,10 +62,13 @@ test('旧 /sankey-svg のクエリを統合ビューへ写す', () => {
   assert.equal(q.get('q'), null);
 });
 
-test('選択が無ければピンから補う。年度未指定はシート 2025（2024年度）', () => {
+test('選択が無ければピンから補う。年度未指定はシート 2026（2025年度）', () => {
   const q = new URLSearchParams(sankeySvgSearchToUnified('pp=project-spending-3'));
   assert.equal(q.get('sel'), 'project-budget-3');
-  assert.equal(q.get('year'), '2024');
+  assert.equal(q.get('year'), '2025');
+  assert.equal(new URLSearchParams(sankeySvgSearchToUnified('yr=2026')).get('year'), '2025');
+  assert.equal(new URLSearchParams(sankeySvgSearchToUnified('yr=2025')).get('year'), '2024');
+  assert.equal(new URLSearchParams(sankeySvgSearchToUnified('fiscalYear=2023')).get('year'), '2023');
   assert.equal(new URLSearchParams(sankeySvgSearchToUnified('pm=総務省')).get('sel'), 'min-rs-総務省');
   assert.equal(new URLSearchParams(sankeySvgSearchToUnified('sel=total')).get('sel'), 'total-rs');
 });

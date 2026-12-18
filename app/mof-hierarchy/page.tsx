@@ -122,9 +122,9 @@ function MOFHierarchyContent() {
   }));
 
   const buildUrl = useCallback(
-    (target: number | null) => {
+    (target: number) => {
       const params = new URLSearchParams();
-      if (target) params.set('year', String(target));
+      params.set('year', String(target));
       if (budgetType) params.set('budgetType', budgetType);
       for (const { column, apiKey, offsetApiKey } of TOP_N_KEYS) {
         const value = topN[column];
@@ -154,7 +154,7 @@ function MOFHierarchyContent() {
     [budgetType, topN, offset, filter]
   );
 
-  const { data, year, loading, error, fetchData } = useMofBudgetData<MOFHierarchyData>(
+  const { data, year, loading, error, changeYear } = useMofBudgetData<MOFHierarchyData>(
     buildUrl,
     rawYear ? Number(rawYear) : null
   );
@@ -281,10 +281,10 @@ function MOFHierarchyContent() {
 
   return (
     <>
-    <AppHeader position="fixed" current="/mof-hierarchy">
+    <AppHeader fiscalYear={metadata.fiscalYear} position="fixed" current="/mof-hierarchy">
       <YearSelect
-        value={String(year ?? metadata.fiscalYear)}
-        onChange={y => fetchData(Number(y))}
+        value={String(year)}
+        onChange={y => changeYear(Number(y))}
         years={metadata.availableYears}
       />
     </AppHeader>

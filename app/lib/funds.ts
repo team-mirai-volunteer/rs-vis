@@ -24,12 +24,12 @@ export const FUND_SIGNAL_LABELS: Record<FundSignal, string> = {
 export const FUND_SIGNAL_DESCRIPTIONS: Record<FundSignal, string> = {
   investment: '出資状況表。国・民間からの出資累計は詳細に表示します。通常の基金の残高・支出とは別の指標で、これだけで投資の損益は判断できません。',
   inspectionUnreported: '低執行の点検に未記載の項目があります。対象外かどうかも元シートの確認が必要で、非該当とは区別しています。',
-  newApplicationClosed: '新しい申請の受付を終えた時点（基金シートの新規受付終了日）を過ぎているのに、年度初めの残高がある基金。',
-  pastEnd: '基金シートの終了予定日を過ぎているのに、年度初めの残高がある基金。',
-  tenYears: '年度初めの残高が、前年度の支出の10年分以上ある基金。造成したばかりで支出が立ち上がっていない基金も含まれる。',
-  noSpending: '年度初めの残高があるのに、前年度の支出がゼロと記載された基金。',
-  noSpendingRecord: '年度初めの残高があるのに、前年度の支出額が基金シートに記載されていない（または読み取れない値の）基金。支出がゼロだったとは限らない。',
-  returned: '前年度に国庫へ返納した額がある基金（使わない分を国に返したもの）。',
+  newApplicationClosed: '新しい申請の受付を終了し、表示年度の翌年度初めに残高がある基金。',
+  pastEnd: '終了予定日を過ぎていて、表示年度の翌年度初めに残高がある基金。',
+  tenYears: '年度末の残高が、その年度の支出の10年分以上ある基金。造成したばかりで支出が立ち上がっていない基金も含まれる。',
+  noSpending: '年度末の残高があり、その年度の支出がゼロと記載された基金。',
+  noSpendingRecord: '年度末の残高があり、その年度の支出額を基金シートで確認できない基金。支出がゼロだったとは限らない。',
+  returned: '表示年度に国庫へ返納した額がある基金（使わない分を国に返したもの）。',
   ownershipOverOne: '保有割合（基金残高 ÷ 今後の事業に必要な額）が100%を超える基金。必要額より多く持っている。',
   inspection: '基金シートの「低執行の基金の点検」で、実績が無い・事業を終えた・目的を失った・保有割合が1を大きく超える・使われる見込みが無い、のいずれかに該当すると府省が記載した基金。',
 };
@@ -38,6 +38,16 @@ export const FUND_SIGNALS = Object.keys(FUND_SIGNAL_LABELS) as FundSignal[];
 
 /** 最新のシート年度の値 */
 export const latestYear = (f: Fund): FundYear => f.years[f.years.length - 1];
+
+/** 指定した年版の記載分だけを集計する。出資状況表と他年度の残高を混ぜない。 */
+export function fundTotalsForYear(funds: readonly Fund[], sheetYear: number) {
+  const years = funds.flatMap(f => f.years.filter(y => y.sheetYear === sheetYear && y.sheetType !== 'investment'));
+  const sum = (field: 'balance' | 'expense' | 'returned') => years.reduce<number | null>((total, y) => {
+    const value = y[field];
+    return value === null ? total : (total ?? 0) + value;
+  }, null);
+  return { sheetYear, count: years.length, balance: sum('balance'), expense: sum('expense'), returned: sum('returned') };
+}
 
 /** シート年度 sheetYear 時点の値。その年度のシートが無ければ、それより前で最後に載った年度。まだ載っていなければ null */
 export function fundYearAt(f: Fund, sheetYear: number): FundYear | null {

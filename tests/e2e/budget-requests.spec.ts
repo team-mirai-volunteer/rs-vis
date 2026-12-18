@@ -1,7 +1,28 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PRODUCT_NAME } from '../../app/lib/product';
 import { budgetRequestResponse, parseBudgetRequestFilters } from '../../app/lib/budget-requests';
-import { requestDataset } from '../fixtures/budget-requests-ui';
+import { requestDataset, requestRecord } from '../fixtures/budget-requests-ui';
+
+test('見出しだけが一致した場合も内訳を開いて原表を確認できる', async ({ page }) => {
+  const data = requestDataset();
+  const row = requestRecord();
+  const heading = requestRecord({
+    id: 'heading', projectName: 'ガバメントAI', aggregationFlag: 'subtotal', documentType: 'accounting_table',
+    provenance: { ...row.provenance, extractionMethod: 'pdfjs-coordinate-standard-request-table-v1' },
+    itemCodes: ['010', '020', '01-95', '006', '122'],
+    amounts: { ...row.amounts, request: { status: 'blank', valueYen: null, raw: '' } },
+  });
+  data.records = [heading, { ...row, parentId: heading.id, itemCodes: [...heading.itemCodes, '01'], projectName: '情報処理業務庁費' }];
+  await page.route(/\/api\/budget-requests\?/, route => route.fulfill({
+    json: budgetRequestResponse(data, parseBudgetRequestFilters(new URL(route.request().url()).searchParams)),
+  }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/budget-requests?view=records&q=ガバメントＡＩ');
+  await page.locator('summary').filter({ hasText: 'ガバメントAI' }).click();
+  await expect(page.getByTestId('request-record')).toContainText('情報処理業務庁費');
+  await expect(page.getByText(/条件に一致する行はありません/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /原資料の見出し/ })).toHaveAttribute('href', /#page=3$/);
+});
 
 async function mockDataset(page: Page, retained = false) {
   const dataset = requestDataset();

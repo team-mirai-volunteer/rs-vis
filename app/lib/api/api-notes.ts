@@ -4,10 +4,11 @@
  */
 import { NextResponse } from 'next/server';
 
-import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
+import { DEFAULT_API_SHEET_YEAR, SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
+import { RS_COVERAGE_NOTE } from '@/app/lib/rs-fiscal-year';
 export { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 
-export const DEFAULT_YEAR: SupportedYear = '2024';
+export const DEFAULT_YEAR: SupportedYear = DEFAULT_API_SHEET_YEAR;
 
 /** 対象外の year への 400 応答の文言 */
 export const YEAR_ERROR = `対応していない年度です（${SUPPORTED_YEARS.join(' | ')}）`;
@@ -25,7 +26,7 @@ export const COMMON_NOTES: readonly string[] = [
   '全金額は1円単位です（千円単位ではありません）',
   'year は行政事業レビューのシートの年で、year=YEAR のデータは YEAR-1年度の予算と執行を表します（例: year=2025 は2024年度の予算・執行。metadata.fiscalYear が予算の年度）',
   'null は未確定・未報告です。0 として数えたりグラフに描いたりしないでください',
-  '対象は行政事業レビュー対象事業のみで、国の全予算の約27%です（国債費・地方交付税等は含みません）',
+  RS_COVERAGE_NOTE,
   '「その他」(支出先名がそのまま報告されたもの)と「その他の支出先」(表示件数制限からの集計ノード)は別物です',
 ];
 
@@ -37,6 +38,10 @@ export const RECIPIENT_NOTES: readonly string[] = [
 
 /** 品質スコア系APIに追加する留意事項 */
 export const QUALITY_SCORE_NOTES: readonly string[] = [
+  '金額が0でも、実績はbudgetAmountStatus・execAmountStatusがreported、要求額はrequestAmountMissingがfalseの場合だけ原票に0円の記載があります',
+  '支出先合計と再委託を除く支出は spendTotalStatus・spendNetTotalStatus が reported のときに金額を確認できます。blank は未記載、no-route は直接の経路を確認できない場合です',
+  'spendingCheck がある場合は執行額との比較を保留します。no-direct-route は直接の経路不明、no-direct-amount は直接支出額未記載で、spendNetTotal の0は実支出0円を示しません。matches-next-level は次の段階の合計と執行額が一致しています',
+  'axisBudget と totalScore は機械計算を含む内部の品質指標です。評価一覧の総合点 overallScore には収支の一致を算入していません',
   '品質スコアは報告の形式品質（支出先の特定可能性・使途の説明性・成果設計の明確さ）を測るものであり、資金経路の透明性や事業の実効性そのものを保証しません',
   '例: 支出先が執行団体1件のみの事業はスコアが高く出ますが、その先の資金の流れはレビューデータに現れません',
   'axisStructure（構造の整合性）は参考表示であり総合スコアには算入されません',

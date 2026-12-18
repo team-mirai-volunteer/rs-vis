@@ -4,6 +4,7 @@
  */
 import { readDataJson } from '@/app/lib/api/data-file';
 import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
+import { reportedAmount } from '@/app/lib/quality-amounts';
 import { loadPolicyEvaluations } from '@/app/lib/api/policy-evaluations-loader';
 import { buildPolicyTree, policyPath, type RsPolicyProjectMetric, type RsPolicyTreeRow } from '@/app/lib/rs-policy';
 import { qualitySourceYear, type QualityYear } from '@/app/lib/api/quality-year';
@@ -37,7 +38,10 @@ export function loadRsPolicyMetrics(year: QualityYear): Map<string, RsPolicyProj
   const evaluations = loadPolicyEvaluations(year);
   const metrics = new Map<string, RsPolicyProjectMetric>();
   for (const item of loadQualityScores(year).items) {
-    metrics.set(item.pid, { budget: item.budgetAmount ?? null, execution: item.execAmount ?? null, score: evaluations.get(item.pid)?.overallScore ?? null });
+    metrics.set(item.pid, {
+      budget: reportedAmount(item, 'budgetAmount'), execution: reportedAmount(item, 'execAmount'),
+      score: evaluations.get(item.pid)?.overallScore ?? null,
+    });
   }
   metricsCache.set(year, metrics);
   return metrics;

@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isImeKey } from '@/client/lib/ime';
 import { cn } from '@/lib/utils';
 import type { InterviewTurn, PostProjectCommentResponse } from '@/types/project-comments';
 import {
@@ -146,7 +147,7 @@ export function InterviewDialog({ context: initialContext, onClose, onSubmitted 
   // 背面にも window の Escape ハンドラがあるため、先に受けてこの画面だけ閉じる。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing) return;
+      if (e.key !== 'Escape' || isImeKey(e)) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();

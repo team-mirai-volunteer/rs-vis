@@ -57,10 +57,10 @@ export interface ProjectMapPoint {
   y: number;
   /** クラスタid */
   c: number;
-  /** 歳出予算現額（円） */
-  budget: number;
-  /** 執行額（円） */
-  exec: number;
+  /** 歳出予算現額（円）。記載なしは null */
+  budget: number | null;
+  /** 執行額（円）。記載なしは null */
+  exec: number | null;
   /** 政策評価の総合点 0-100。未評価は null */
   score: number | null;
   /** 費用対内容 0-100。未評価は null */

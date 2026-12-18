@@ -119,23 +119,28 @@ function shapeVendorYear(y: VendorYear) {
   return {
     sheetYear: y.sheetYear, amount: y.amount, count: y.count, contractAmount: y.contractAmount, contractCount: y.contractCount,
     nonContractAmount: y.nonContractAmount, projects: y.projects, ministries: y.ministries,
+    directGrantAmount: y.directGrantCount ? y.directGrantAmount : null, directGrantCount: y.directGrantCount,
     competitiveCount: y.competitiveCount, singleBidCount: y.singleCount, singleBidAmount: y.singleAmount,
     /** 競争入札のうち応札者数が分かる件数と、その平均 1者応札率（0〜1） */
     singleBidRate: y.singleBidRateN > 0 ? Number((y.singleBidRateSum / y.singleBidRateN).toFixed(3)) : null,
   };
 }
 
+const VENDOR_SCOPE_NOTE = 'directGrantAmount は国から直接の補助金等・運営費交付金で、記載なしは null。契約額は経由分も含む。両者を合算しない。amount と nonContractAmount には経由分やその他も含まれる。';
+
 /** 事業者の検索結果（VendorRow = 公開 API の一覧形） */
 export function shapeVendorSearch(rows: readonly VendorRow[], q: string) {
   const hits = rows.filter(v => matchVendor(v, q));
   return {
     totalHits: hits.length,
-    notes: ['合計は全年度。詳細（年度別・主な府省・複数年度で1者応札の事業）は get_vendor(key)'],
+    notes: [VENDOR_SCOPE_NOTE, '合計は全年度。詳細（年度別・主な府省・複数年度で1者応札の事業）は get_vendor(key)'],
     items: hits.slice(0, VENDOR_SEARCH_LIMIT).map(v => {
       const total = unpackVendorYear(v.t);
       return {
         key: v.key, name: v.name, corporateNumber: v.corporateNumber, ministry: v.ministry ?? null,
         amount: total.amount, contractAmount: total.contractAmount, projects: total.projects,
+        contractCount: total.contractCount, directGrantAmount: total.directGrantCount ? total.directGrantAmount : null,
+        grantMinistry: v.grantMinistry ?? null,
         singleBidCount: total.singleCount, repeatSingleCount: v.repeatSingleCount, repeatSoleCount: v.repeatSoleCount,
       };
     }),
@@ -151,11 +156,12 @@ export function shapeVendor(v: Vendor) {
     total: shapeVendorYear(v.total),
     years: v.years.map(shapeVendorYear),
     ministries: v.ministries,
+    grantMinistries: v.grantMinistries ?? [],
     /** 2 年度以上 1 者応札が続く事業（金額の大きい順・上位）と総数 */
     repeatSingle: v.repeatSingle.slice(0, VENDOR_REPEAT_LIMIT),
     repeatSingleCount: v.repeatSingleCount,
     repeatSoleCount: v.repeatSoleCount,
-    notes: ['金額は 1 円単位。契約（入札・随意契約）と契約以外（補助金・運営費交付金）を分けて述べる'],
+    notes: ['金額は円単位。contractCount が0なら該当契約なし。', VENDOR_SCOPE_NOTE],
   };
 }
 

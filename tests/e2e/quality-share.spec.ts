@@ -6,8 +6,9 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
-test('opening, copying, reloading and navigating history preserve the selected detail', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('opening, copying, reloading and navigating history preserve the selected detail', async ({ page, context, browserName }) => {
+  // WebKit はクリック時に書き込めるが clipboard-write の権限指定は受け付けない。
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
   await page.goto('/quality?year=2025&pid=1503#list');
   const search = page.getByPlaceholder('事業名・PID・組織名で検索...');
   await expect(search).toHaveValue('1503');
@@ -54,6 +55,27 @@ for (const [year, pid] of [['2024', '2826'], ['2025', '1503'], ['2026', '1503'],
   });
 }
 
+test('実績と要求の共有リンクで、再採点していない費用対内容の所見保留と点数算入が伝わる', async ({ page }) => {
+  const label = '所見保留・点数算入';
+  // 836には対面・オンラインの研修実績がある。成果2軸の再採点後も旧所見を復活させない。
+  for (const [fiscalYear, width] of [[2025, 1366], [2027, 390]]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/quality?fiscalYear=${fiscalYear}&q=836&detail=836`);
+    const detail = page.getByRole('dialog');
+    await expect(detail.getByText('PID 836', { exact: true })).toBeVisible();
+    await expect(detail).toContainText('2026年版に基づく');
+    await expect(detail.getByText(label, { exact: true })).toBeVisible();
+    await expect(detail).toContainText('原票の活動実績と評価時の説明が一致しないため、所見を保留しています。');
+    await expect(detail).not.toContainText('研修人数・コース数の実績なし');
+    await page.keyboard.press('Escape');
+    await expect(detail).toHaveCount(0);
+    const badge = page.getByText(label, { exact: true }).filter({ visible: true });
+    await expect(badge).toHaveAttribute('title', /点数は総合点に含まれています/);
+    await badge.scrollIntoViewIfNeeded();
+    await expect(badge).toBeInViewport();
+  }
+});
+
 test('clipboard failure leaves a selectable share URL and unknown detail can return to the list', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('unavailable'); } } });
@@ -84,10 +106,18 @@ test('history across years restores the detail from the correct dataset', async 
   await expect(page.getByRole('dialog')).toContainText('PID 2826');
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  const search = page.getByPlaceholder('事業名・PID・組織名で検索...');
+  await expect(search).toHaveValue('2826');
+  await expect(page).toHaveURL(url => url.searchParams.get('q') === '2826');
   await page.goBack();
   await expect(page.getByLabel('年度', { exact: true })).toHaveValue('r2026');
   await page.goBack();
   await expect(page.getByRole('dialog')).toContainText('PID 1503');
   await expect(page.getByRole('dialog')).toContainText('2026年度は予算要求の表示です');
-  await expect(page.getByPlaceholder('事業名・PID・組織名で検索...')).toHaveValue('2826');
+  // 別の履歴で入力した検索語が当初の要求年度に漏れない。進むと入力時の状態に戻る。
+  await expect(search).toHaveValue('');
+  await page.goForward();
+  await page.goForward();
+  await expect(search).toHaveValue('2826');
+  await expect(page.getByLabel('年度', { exact: true })).toHaveValue('2024');
 });

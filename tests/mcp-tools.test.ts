@@ -5,6 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MCP_TOOLS, MCP_INSTRUCTIONS, STATS_TOOL_NAME, resolveToolYear } from '../app/lib/ai/mcp-tools';
+import { shapeProjectIndicators } from '../app/lib/ai/tool-shaping';
+import type { ProjectIndicator } from '../types/project-indicators';
 import { DATA_TOOL_NAMES, TOOLS, executeToolCall, type ChatToolExecutor } from '../app/lib/ai/chat-core';
 
 function stubExecutor(): { executor: ChatToolExecutor; calls: string[] } {
@@ -20,6 +22,7 @@ function stubExecutor(): { executor: ChatToolExecutor; calls: string[] } {
     searchRecipients: record('searchRecipients'),
     searchSpending: record('searchSpending'),
     getProjectDetail: record('getProjectDetail'),
+    getProjectIndicators: record('getProjectIndicators'),
     getQualityScores: record('getQualityScores'),
     getRecipientDetail: record('getRecipientDetail'),
     getSubcontractChain: record('getSubcontractChain'),
@@ -53,6 +56,79 @@ test('MCP のカタログはチャットのツールから submit_result を除�
   // 元の定義を書き換えていない（チャット側には year が増えない）
   const original = TOOLS.find(t => t.function.name === 'search_projects')!;
   assert.ok(!('year' in (original.function.parameters.properties as Record<string, unknown>)));
+});
+
+test('単独で4,000字を超える指標の文章だけを短縮し、次の指標と年度別の値を保つ', () => {
+  const text = '"\\\n𠮷'.repeat(1500);
+  const item: ProjectIndicator = {
+    no: '301', kind: 'アウトカム', period: '1.短期', goalType: '定量的', goal: text, indicator: '指標', unit: '件',
+    direction: '', source: text, qualitativeResult: text, target: { 2024: '1' }, actual: { 2024: '0' }, rate: {},
+  };
+  const next = { ...item, no: '302', source: '', goal: '', qualitativeResult: '' };
+  const data = { indicators: [item, next] };
+  const first = shapeProjectIndicators('2026', '11', data, 0);
+  assert.ok(JSON.stringify(first).length <= 4000);
+  assert.ok('indicators' in first);
+  assert.equal(first.nextOffset, 1);
+  const short = first.indicators[0];
+  assert.ok(short?.truncated);
+  for (const value of [short.goal, short.source, short.qualitativeResult]) {
+    assert.ok(value.endsWith('…') && text.startsWith(value.slice(0, -1)));
+    assert.doesNotMatch(value, /[\uD800-\uDFFF]/u);
+  }
+  assert.equal(short.indicator, '指標');
+  assert.deepEqual(short.actual, item.actual);
+  assert.deepEqual(short.rate, {});
+  assert.equal(item.goal, text);
+  const second = shapeProjectIndicators('2026', '11', data, 1);
+  assert.ok('indicators' in second);
+  assert.deepEqual(second.indicators, [next]);
+  const excess = shapeProjectIndicators('2026', '11', { indicators: [{ ...item, actual: { 2024: text } }, next] }, 0);
+  assert.ok(JSON.stringify(excess).length <= 4000);
+  assert.ok('nextOffset' in excess);
+  assert.equal(excess.code, 'INDICATOR_TOO_LARGE');
+  assert.equal(excess.nextOffset, 1);
+});
+
+test('国民負担の保険会計へ移動する期間の例は、年度込みで指定可能な値を使う', () => {
+  const navigate = TOOLS.find(t => t.function.name === 'navigate_page')!;
+  const props = navigate.function.parameters.properties as {
+    params: { properties: { period: { enum: string[]; description: string } } };
+  };
+  const period = props.params.properties.period;
+  for (const value of ['2024-settlement', '2026-initial']) {
+    assert.ok(period.enum.includes(value) && period.description.includes(value));
+  }
+});
+
+test('成果指標をシート年度・事業IDで取得し、不正なIDと開始位置を拒否する', async () => {
+  const name = 'get_project_indicators';
+  assert.deepEqual(MCP_TOOLS.find(t => t.name === name)?.inputSchema.required, ['pid']);
+  const { executor, calls } = stubExecutor();
+  await executeToolCall(name, { pid: ' 1503 ' }, executor, '2025');
+  await executeToolCall(name, { pid: '7', offset: 4 }, executor, '2026');
+  for (const args of [{}, { pid: 'abc' }, { pid: '123456789' }, { pid: '7', offset: -1 }, { pid: '7', offset: 1.5 }]) {
+    const { payload } = await executeToolCall(name, args, executor, '2025');
+    assert.ok(payload && typeof payload === 'object' && 'error' in payload);
+  }
+  assert.deepEqual(calls, ['getProjectIndicators:["2025","1503",0]', 'getProjectIndicators:["2026","7",4]']);
+});
+
+test('成果指標はアウトカムを先に返し、年度別のゼロや欠測を保って全件たどれる', () => {
+  const item: ProjectIndicator = {
+    no: '101', kind: 'アクティビティ', period: '', goalType: '', goal: '', indicator: '', unit: '件',
+    direction: '', source: '', qualitativeResult: 'あ'.repeat(2100), target: { 2024: '1' }, actual: { 2024: '0' }, rate: {},
+  };
+  const outcome = { ...item, kind: 'アウトカム', no: '301', period: '1.短期' };
+  const data = { indicators: [item, outcome] };
+  const first = shapeProjectIndicators('2025', '7', data, 0);
+  assert.deepEqual(first, { pid: '7', sheetYear: 2025, offset: 0, total: 2, nextOffset: 1, indicators: [outcome] });
+  const last = shapeProjectIndicators('2025', '7', data, 1);
+  assert.ok('indicators' in last);
+  assert.deepEqual(last.indicators, [item]);
+  assert.equal(last.nextOffset, null);
+  assert.equal(data.indicators[0], item);
+  assert.equal(shapeProjectIndicators('2025', '7', undefined, 0).code, 'DATA_NOT_AVAILABLE');
 });
 
 test('instructions にデータの約束事（1円単位・その他・シート年度・AI評価・出典）が入っている', () => {

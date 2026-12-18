@@ -26,7 +26,7 @@ export function ProjectFunds({ pid, scaleFont, padding = 'px-3.5 py-2' }: { pid:
         const year = latestYear(fund);
         return <li key={fund.key} className="flex items-baseline gap-x-2">
           <span className="min-w-0 flex-1 truncate" title={`${fundLabel(fund)}（${fund.ministry}／保有法人 ${fund.owner}）`}>
-            <a href={`/funds?fund=${encodeURIComponent(fund.key)}`} className="text-primary underline underline-offset-4 hover:text-primary-accent">{fundLabel(fund)}</a>
+            <a href={`/funds?fund=${encodeURIComponent(fund.key)}&fiscalYear=${year.sheetYear - 1}`} className="text-primary underline underline-offset-4 hover:text-primary-accent">{fundLabel(fund)}</a>
             <span className="ml-1 text-mirai-text-muted">（{fund.owner}）</span>
           </span>
           <span className="shrink-0 tabular-nums text-mirai-text-muted" title={`${year.sheetYear - 1}年度末の残高（基金シートの記載）`}>残高 {year.balance === null ? '—' : formatBudgetFromYen(year.balance)}</span>

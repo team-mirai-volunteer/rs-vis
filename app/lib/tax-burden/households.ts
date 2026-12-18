@@ -51,6 +51,7 @@ export const isReformed = (reform: Reform) => (Object.keys(BASE_REFORM) as (keyo
 
 export function initialTaxState(): TaxState {
   return { view: 'curve', fy: 2025, household: 'one-earner-children', age: 40,
+    insurance: { period: '2024-settlement', account: 'pension' },
     income: 5000000, share: 67, bonus: false, showAll: true,
     consumptionAssumption: 'net-fixed', reform: { ...BASE_REFORM },
     // A quarter of the corporate income tax is assumed to reach wages: the one-year share in 土居 (2017) is about 27%

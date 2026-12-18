@@ -6,6 +6,7 @@
  * 重複定義を置かないこと。
  */
 
+import { DURATION_HELP, laterStartNote } from '@/app/lib/project-period';
 import {
   RECOMMENDATION_ORDER,
   IMPROVEMENT_ACTION_ORDER,
@@ -13,6 +14,8 @@ import {
   type PolicyRecommendationTone,
 } from '@/app/lib/policy-evaluation';
 import type { RecipientRow } from '@/app/lib/api/quality-recipients-loader';
+
+export const TRANSPARENCY_RULE = '支出先の明確さと使途の説明をどちらも採点できない場合、執行額が正なら執行透明性は0点、執行額が0円か未記載なら未評価です。';
 
 // LPを含め、評価主体・判断基準・確認状況の説明を共通にする。
 export { AI_EVALUATION_TITLE, AI_EVALUATION_NATURE, AI_EVALUATION_BADGE } from '@/app/lib/ai-evaluation-disclosure';
@@ -50,7 +53,7 @@ export const AXIS_META: { key: PolicyMetric; label: string; weight: number; shor
 
 「収支の一致」は9割の事業が満点でほぼ定数だったため、この平均には入れず、
 不一致（60点未満）のときだけフラグとして拾っています。
-支出先データが1行も無い事業は未評価（0点扱いにはしません）。`,
+${TRANSPARENCY_RULE}`,
   },
   {
     key: 'proportionalityScore', label: '費用対内容', weight: 35, short: '費用',
@@ -87,7 +90,7 @@ export const COL_DESC: Record<string, string> = {
 
 総合点の絶対値ではなく、母集団内の順位帯で切っています。
 総合点は中央に強く偏るため、絶対値で閾値を置くと下位の帯が構造的に空になるからです。
-「見直し候補」は順位帯の最下位（下位5%）のうち、代替困難性・成果設計も母集団の下位にある事業です。
+「見直し候補」は順位帯の最下位（下位5%）のうち、代替困難性・成果設計も母集団の下位にあり、費用対内容も採点された事業です。
 「縮小」だけは点数ではなく、2年連続の不用額（不用率が上位帯かつ1億円以上）から判定します。
 
 順位帯は相対的な位置なので、下位にあることは廃止が妥当であることを意味しません。
@@ -130,9 +133,9 @@ export const COL_DESC: Record<string, string> = {
   組織: `局・庁までの所管組織。詳細な階層（課・室まで）はモーダルのヘッダに出ます。`,
   支出先列: `クリックすると支出先一覧・事業内容・スコアの計算根拠をモーダルで開きます。`,
 
-  継続年数: `RSシートの年度 − 開始年度 ＋ 1（例: 2024年度実績＝2025年版シートなら 2025 − 開始年度 ＋ 1）。★は終了予定なしの事業。
+  継続年数: `${DURATION_HELP}
 
-20年以上をオレンジで表示しています。開始年度が未登録の事業は — になります。`,
+★は「終了予定なし」のみ、「併記」は終了予定年度と「終了予定なし」の両方に記載があります。20年以上はオレンジ、開始前や年数不明は — で表示します。`,
 };
 
 
@@ -172,24 +175,24 @@ export const UNUSED_TREND_META: Record<PolicyEvaluation['unusedTrend'], { label:
 export const COL_WIDTHS = [
   56,  // PID
   300, // 事業名
+  60,  // 詳細
+  96,  // 予算額・要求額
+  96,  // 執行額
+  108, // 実質支出額
+  70,  // 総合点
+  120, // 推奨
+  122, // 改善アクション
   92,  // 府省庁
   120, // 局・庁
-  56,  // 支出先（詳細ボタン）
-  66,  // 総合点
-  62,  // 成果設計
-  74,  // 検証可能性
-  74,  // 執行透明性
-  74,  // 費用対内容
-  74,  // 代替困難性（5文字。検証可能性などと同じ幅）
-  120, // 推奨（2年連続の不用マーカーを含む）
-  112, // 改善アクション
-  64,  // 継続年数
-  78,  // 予算額
-  78,  // 執行額
-  90,  // 支出先合計
-  90,  // 実質支出額
-  72,  // 再委託階層
-  70,  // 支出先数
+  74,  // 成果設計
+  88,  // 検証可能性
+  88,  // 執行透明性
+  88,  // 費用対内容
+  88,  // 代替困難性
+  76,  // 継続年数
+  112, // 支出先合計（延べ）
+  90,  // 再委託階層
+  82,  // 支出先数
 ];
 
 /**
@@ -206,14 +209,27 @@ export const WEIGHT_BY_KEY = Object.fromEntries(AXIS_META.map(a => [a.key, a.wei
 export const RECOMMENDATION_LABELS = Object.keys(RECOMMENDATION_ORDER);
 export const IMPROVEMENT_ACTION_LABELS = Object.keys(IMPROVEMENT_ACTION_ORDER);
 
-export function RecommendationBadge({ policy }: { policy: PolicyEvaluation }) {
+export function RecommendationBadge({ policy, startYear, sourceYear }: {
+  policy: PolicyEvaluation;
+  startYear?: number | null;
+  sourceYear?: string | number;
+}) {
   if (!policy.recommendation || !policy.recommendationTone) {
     return <span className="text-mirai-text-placeholder">—</span>;
   }
+  const startNote = sourceYear == null ? null : laterStartNote({ startYear }, sourceYear);
   return (
-    <span className={`inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${TONE_CLS[policy.recommendationTone]}`}>
-      {policy.recommendation}
-    </span>
+    <>
+      <span className={`inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${TONE_CLS[policy.recommendationTone]}`}>
+        {policy.recommendation}
+      </span>
+      {startNote && <span className="block text-[11px] font-medium text-mirai-text-secondary" title={startNote}>
+        <span aria-hidden="true">{startYear}年度開始</span><span className="sr-only">{startNote}</span>
+      </span>}
+      {policy.scoredFindingWithheld && (
+        <span className="block text-[11px] font-medium text-status-warn" title="費用対内容の所見を保留中です。点数は総合点に含まれています。">所見保留・点数算入</span>
+      )}
+    </>
   );
 }
 

@@ -9,9 +9,10 @@
  *
  * URL: ?view=kou|records|documents、?kou=<項の id>（項で見る）、q・ministry・status・kind・page（行・資料）
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink, SlidersHorizontal, X } from 'lucide-react';
 import { AppHeader } from '@/components/navigation/AppHeader';
+import { HeaderHelp } from '@/client/components/HeaderHelp';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
@@ -88,14 +89,13 @@ export default function BudgetRequestsView() {
   const generalRate = list ? requestChangeRate(list.generalAccount) : null;
 
   return (
-    <div className={cn('flex flex-col bg-background text-mirai-text', view === 'kou' ? 'h-screen' : 'min-h-screen')}>
-      <AppHeader current="/budget-requests" />
+    <div className={cn('flex flex-col bg-background text-mirai-text', view === 'kou' ? 'h-dvh' : 'min-h-dvh')}>
+      <AppHeader current="/budget-requests"><BudgetRequestsHelp /></AppHeader>
       <header className="shrink-0 px-3 pt-3 sm:px-4">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-primary-accent">令和9年度（2027年度）・概算要求段階</p>
-            <h1 className="text-lg font-bold leading-tight">概算要求</h1>
-            <p className="mt-0.5 text-[11px] text-mirai-text-muted">各府省が8月末に財務省へ出した要求の明細表から。成立予算・執行額ではありません。</p>
+            <h1 className="text-lg font-bold leading-tight">2027年度（令和9年度）概算要求</h1>
+            <p className="mt-1 text-xs text-mirai-text-secondary">各府省の要求額です。成立予算・執行額とは異なります。</p>
           </div>
           {list && (
             <dl className="flex flex-wrap gap-2 text-xs">
@@ -129,6 +129,26 @@ export default function BudgetRequestsView() {
         : <SearchView view={view} params={params} updateUrl={updateUrl} />}
     </div>
   );
+}
+
+function BudgetRequestsHelp() {
+  return <HeaderHelp id="budget-requests-help" label="概算要求の説明">
+    <h2 className="mb-2 text-[13px] font-bold">データの読み方</h2>
+    <ul className="list-disc space-y-1 pl-4 text-mirai-text-secondary">
+      {BUDGET_REQUEST_NOTES.map(note => <li key={note}>{note}</li>)}
+      <li>「明細行を検索」では、金額が空欄でも直下に金額のある見出しを別に表示します。開くと同じ資料の小計や明細を確認できます。</li>
+    </ul>
+    <h2 className="mb-2 mt-4 text-[13px] font-bold">項の金額と推移</h2>
+    <ul className="list-disc space-y-1 pl-4 text-mirai-text-secondary">
+      <li>各府省の「歳出概算要求書」の明細表から、項（予算の基本単位）ごとに前年度予算額と要求額を並べています。単位は原資料の千円を円に換算。</li>
+      <li>同じ項が複数府省の資料に同じ額で載るとき（共管の特別会計など）は1行にまとめています。額が違えば府省ごとの持ち分として別の行です。</li>
+      <li>特別会計には他の会計からの繰入が含まれ、会計をまたいで足すと二重計上になります。合計は会計を1つに絞ったときだけ出します。</li>
+      <li>経済産業省・公正取引委員会は公開元が当方の自動取得を拒否するため、igomuni/nihon-no-yosan の抽出結果（MIT）から取り込んでいます。</li>
+      <li>推移（2023〜2026年度）は igomuni/nihon-no-yosan が抽出した過年度の明細表から作り、会計・組織・項名で年度をつないでいます。名称変更・移管は額の近さから推定しています。当初予算は各年度の要求書に載る前年度予算額で、補正予算を含みません。</li>
+    </ul>
+    <h2 className="mb-2 mt-4 text-[13px] font-bold">資料と取得状況</h2>
+    <p>取得成功歴には過去の成功を、抽出行のある資料には一部抽出を含みます。取得日時は原本を保存した時点です。内容・状態が変わらない再確認では更新日時を変更しません。</p>
+  </HeaderHelp>;
 }
 
 /* ───────────── 項で見る ───────────── */
@@ -218,7 +238,7 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
             : filtered.length > 0 && <span title="一般会計と特別会計をまたぐと会計間の繰入が重なるため、会計を1つに絞ると合計を表示します。">（合計は会計を1つに絞ると表示）</span>}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 gap-3 px-3 pb-3 sm:px-4">
+      <div className="flex min-h-56 flex-1 gap-3 px-3 pb-3 sm:px-4">
         {showFilters && <aside aria-label="絞り込み" className="hidden w-60 shrink-0 overflow-y-auto rounded-xl border border-mirai-border bg-card p-3 lg:block">{filterPanel}</aside>}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-mirai-border bg-card">
           <div className="min-h-0 flex-1 overflow-auto">
@@ -240,17 +260,6 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
           </div>
         </div>
       )}
-      <details className="shrink-0 px-4 pb-3 text-[11px] text-mirai-text-muted">
-        <summary className="cursor-pointer">データの読み方</summary>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5">
-          <li>各府省の「歳出概算要求書」の明細表から、項（予算の基本単位）ごとに前年度予算額と要求額を並べています。単位は原資料の千円を円に換算。</li>
-          <li>同じ項が複数府省の資料に同じ額で載るとき（共管の特別会計など）は1行にまとめています。額が違えば府省ごとの持ち分として別の行です。</li>
-          <li>特別会計には他の会計からの繰入が含まれ、会計をまたいで足すと二重計上になります。合計は会計を1つに絞ったときだけ出します。</li>
-          <li>経済産業省・公正取引委員会は公開元が当方の自動取得を拒否するため、igomuni/nihon-no-yosan の抽出結果（MIT）から取り込んでいます。</li>
-          <li>推移（2023〜2026年度）は igomuni/nihon-no-yosan が抽出した過年度の明細表から作り、会計・組織・項名で年度をつないでいます。名称変更・移管は額の近さから推定しています。当初予算は各年度の要求書に載る前年度予算額で、補正予算を含みません。</li>
-          {BUDGET_REQUEST_NOTES.map(note => <li key={note}>{note}</li>)}
-        </ul>
-      </details>
     </>
   );
 }
@@ -259,6 +268,7 @@ function KouView({ list, error, onRetry, params, updateUrl }: {
 
 function SearchView({ view, params, updateUrl }: { view: 'records' | 'documents'; params: URLSearchParams; updateUrl: (mutate: (next: URLSearchParams) => void) => void }) {
   const [query, setQuery] = useState(params.get('q') ?? '');
+  const composing = useRef(false);
   const [data, setData] = useState<BudgetRequestResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -285,7 +295,8 @@ function SearchView({ view, params, updateUrl }: { view: 'records' | 'documents'
   const documentMap = new Map(data?.recordDocuments.map(document => [document.id, document]) ?? []);
   const count = data ? (view === 'records' ? data.pagination.matchingRecords : data.pagination.matchingDocuments) : 0;
   const page = data?.pagination.page ?? 1;
-  const pages = data ? Math.max(1, Math.ceil(count / data.pagination.pageSize)) : 1;
+  const headingCount = view === 'records' ? data?.matchingHeadings ?? 0 : 0;
+  const pages = data ? Math.max(1, Math.ceil(Math.max(count, headingCount) / data.pagination.pageSize)) : 1;
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-3 px-3 py-3 sm:px-4">
@@ -295,14 +306,25 @@ function SearchView({ view, params, updateUrl }: { view: 'records' | 'documents'
             <div key={label} className="rounded-lg border border-mirai-border bg-card px-3 py-2"><p className="text-[10px] text-mirai-text-muted">{label}</p><p className="text-base font-bold tabular-nums">{Number(value).toLocaleString()}</p></div>
           ))}
           <p className="col-span-full text-[11px] leading-relaxed text-mirai-text-muted">
-            取得失敗 {data.statusCounts.fetch_failed + data.statusCounts.extraction_failed}件・対象外/未対応 {data.statusCounts.unsupported}件・一部抽出 {data.statusCounts.partial}件。取得成功歴には過去の成功を、抽出行のある資料には一部抽出を含みます。全資料の網羅や原表の合計との一致は保証しません。内容・状態の更新: {date(data.generatedAt)}（内容・状態が変わらない再確認では更新日時を変更しません。取得日時は保存した原本の取得時点）。
+            取得失敗 {data.statusCounts.fetch_failed + data.statusCounts.extraction_failed}件・対象外/未対応 {data.statusCounts.unsupported}件・一部抽出 {data.statusCounts.partial}件。未収録の資料や抽出漏れがあります。内容・状態の更新 {date(data.generatedAt)}。
             {' '}<SourceLink url={data.indexUrl}>財務省の掲載一覧</SourceLink>
           </p>
         </section>
       )}
       <section aria-label="検索条件" className="flex flex-wrap items-end gap-2 rounded-xl border border-mirai-border bg-card p-3">
-        <form className="flex min-w-[240px] flex-1 gap-2" onSubmit={event => { event.preventDefault(); change('q', query.trim()); }}>
-          <label className="min-w-0 flex-1"><span className="sr-only">名前で検索</span><input className={fieldClass} type="search" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} placeholder={view === 'records' ? '事項・目の名前、要求番号で検索' : '資料名で検索'} /></label>
+        <form className="flex min-w-[240px] flex-1 gap-2" onSubmit={event => {
+          event.preventDefault();
+          if (!composing.current) change('q', query.trim());
+        }}>
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">名前で検索</span>
+            <input className={fieldClass} type="search" value={query} maxLength={200}
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={() => { composing.current = false; }}
+              onBlur={() => { composing.current = false; }}
+              onChange={event => setQuery(event.target.value)}
+              placeholder={view === 'records' ? '事項・目の名前、要求番号で検索' : '資料名で検索'} />
+          </label>
           <Button type="submit" size="sm">検索</Button>
         </form>
         <Select label="府省・機関等" value={params.get('ministry') ?? ''} onChange={value => change('ministry', value)} options={Object.fromEntries((data?.ministries ?? []).map(m => [m, m]))} all="全府省・機関等" />
@@ -313,15 +335,37 @@ function SearchView({ view, params, updateUrl }: { view: 'records' | 'documents'
         : error ? <div role="alert" className="rounded-xl border border-mirai-border bg-card p-5 text-sm"><p>{error}</p><Button className="mt-3" variant="outline" onClick={() => setRetry(value => value + 1)}>再読み込み</Button></div>
         : data && (
           <>
-            <p className="text-[11px] text-mirai-text-muted">{count.toLocaleString()}件 ／ {page} / {pages}ページ</p>
-            {count === 0 ? <p className="rounded-xl border border-mirai-border bg-card p-5 text-sm">条件に一致する{view === 'records' ? '行' : '資料'}はありません。</p>
-              : <ul className="divide-y divide-border overflow-hidden rounded-xl border border-mirai-border bg-card">
+            {headingCount > 0 && data.headings.length > 0 && (
+              <section aria-label="内訳に金額がある見出し" className="rounded-xl border border-mirai-border bg-card">
+                <h2 className="px-3 pt-3 text-sm font-bold">内訳に金額がある見出し（{headingCount.toLocaleString()}件）</h2>
+                <p className="px-3 py-1 text-xs text-mirai-text-subtle">見出しの要求額欄は空欄です。開くと直下の小計や明細と原資料を確認できます。</p>
+                {data.headings.map(({ heading, children }) => (
+                  <details key={heading.id} className="border-t border-mirai-border text-sm">
+                    <summary className="cursor-pointer break-words px-3 py-2 font-medium">
+                      {heading.projectName} <span className="text-xs text-mirai-text-muted">{heading.ministry} ／ {heading.account}</span>
+                      {['fetch_failed', 'extraction_failed'].includes(documentMap.get(heading.documentId)?.status ?? '') && '（過去の取得）'}
+                    </summary>
+                    <div className="px-3 pb-2 text-xs">
+                      <SourceLink url={heading.provenance.url} page={heading.provenance.page}>原資料の見出し{heading.provenance.page != null && `（PDF ${heading.provenance.page}ページ）`}</SourceLink>
+                    </div>
+                    <ul className="divide-y divide-border">{children.map(child =>
+                      <RecordRow key={child.id} record={child} document={documentMap.get(child.documentId)} />
+                    )}</ul>
+                  </details>
+                ))}
+              </section>
+            )}
+            <p className="text-[11px] text-mirai-text-muted">{headingCount > 0 && '明細名などに直接一致する行 '}{count.toLocaleString()}件 ／ {page} / {pages}ページ</p>
+            {count === 0 && headingCount === 0 && <p className="rounded-xl border border-mirai-border bg-card p-5 text-sm">条件に一致する{view === 'records' ? '行' : '資料'}はありません。</p>}
+            {(view === 'records' ? data.records : data.documents).length > 0 && (
+              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-mirai-border bg-card">
                 {view === 'records' ? data.records.map(record => <RecordRow key={record.id} record={record} document={documentMap.get(record.documentId)} />) : data.documents.map(document => <DocumentRow key={document.id} document={document} />)}
-              </ul>}
-            <div className="flex items-center justify-between gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => change('page', String(page - 1))}>前のページ</Button>
-              <span className="text-xs tabular-nums">{page} / {pages}</span>
-              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => change('page', String(page + 1))}>次のページ</Button>
+              </ul>
+            )}
+            <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:justify-between">
+              <Button variant="outline" size="sm" className="max-sm:px-1" disabled={page <= 1} onClick={() => change('page', String(page - 1))}>前のページ</Button>
+              <span className="text-center text-xs tabular-nums max-sm:order-first max-sm:col-span-2">{page} / {pages}</span>
+              <Button variant="outline" size="sm" className="max-sm:px-1" disabled={page >= pages} onClick={() => change('page', String(page + 1))}>次のページ</Button>
             </div>
           </>
         )}

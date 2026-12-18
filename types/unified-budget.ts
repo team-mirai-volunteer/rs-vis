@@ -266,7 +266,12 @@ export const unifiedGraphFileName = (budgetYear: number, basis: UnifiedBasis) =>
 /** 府省庁基準で使う列（予算総計 → RS府省庁 → 事業 → 事業(支出) → 支出先 → 落札。総計は会計列に置く） */
 export const UNIFIED_RS_MINISTRY_COLUMNS: readonly UnifiedColumn[] = ['account', 'ministry', 'program', 'program-spending', 'recipient', 'award'];
 /** 府省庁基準の列見出し（会計列は予算総計、所管列は府省庁） */
-export const UNIFIED_RS_MINISTRY_COLUMN_LABELS: Partial<Record<UnifiedColumn, string>> = { account: '予算総計', ministry: '府省庁' };
+export const UNIFIED_RS_MINISTRY_COLUMN_LABELS: Record<UnifiedColumn, string> = {
+  ...UNIFIED_COLUMN_LABELS, account: '予算総計', ministry: '府省庁',
+};
+/** 図・詳細・AIで同じ列名を使う。 */
+export const unifiedColumnLabels = (basis?: UnifiedBasis) =>
+  basis === 'ministry' ? UNIFIED_RS_MINISTRY_COLUMN_LABELS : UNIFIED_COLUMN_LABELS;
 /** 府省庁基準の事業の値（旧 /sankey-svg と同じ歳出予算現額） */
 export const UNIFIED_RS_MINISTRY_MEASURE = '歳出予算現額';
 /** 府省庁基準の RS府省庁ノード ID の接頭辞（MOF 所管 `min-` と衝突させない） */

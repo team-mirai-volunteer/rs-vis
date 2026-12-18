@@ -18,9 +18,12 @@ export function loadPolicyEvaluations(year: QualityYear): Map<string, PolicyEval
   const cached = evalCache.get(year);
   if (cached) return cached;
 
-  const { priorExecutionRates: rates, priorUnusedRatios } = priorBudgetHistory(year);
+  const { priorExecutionRates: rates, priorUnusedRatios, priorAmountRevisions } = priorBudgetHistory(year);
   const rows = buildPolicyEvaluations(
-    loadQualityScores(year).items.map(i => ({ ...i, execAmount: i.execAmount ?? 0, priorExecutionRate: rates[i.pid] ?? null, priorUnusedRatio: priorUnusedRatios[i.pid] ?? null }))
+    loadQualityScores(year).items.map(i => ({
+      ...i, execAmount: i.execAmount ?? 0, priorExecutionRate: rates[i.pid] ?? null,
+      priorUnusedRatio: priorUnusedRatios[i.pid] ?? null, priorAmountRevision: priorAmountRevisions[i.pid],
+    }))
   );
   const index = new Map(rows.map(row => [row.pid, row]));
   evalCache.set(year, index);

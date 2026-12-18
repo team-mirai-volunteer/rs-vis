@@ -6,7 +6,7 @@ test('shared values open the optimization panel with the saved conditions', asyn
       writeText: async () => { throw new Error('Clipboard unavailable'); },
     } });
   });
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await page.getByRole('button', { name: '価値の重み・自動最適化', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '価値の重み・自動最適化', exact: true });
   await panel.getByLabel('評価する時点', { exact: true }).selectOption('15:terminal');
@@ -43,7 +43,7 @@ test('shared values open the optimization panel with the saved conditions', asyn
 });
 
 test('weighted search previews, invalidates, applies and shares preferences', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await expect(page.getByTestId('annual-total')).toHaveText('0.0兆円');
   await page.getByRole('button', { name: '価値の重み・自動最適化', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '価値の重み・自動最適化', exact: true });
@@ -89,7 +89,7 @@ test('weighted search previews, invalidates, applies and shares preferences', as
 });
 
 test('search can be stopped and invalid budgets cannot change the allocation', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   await page.getByRole('button', { name: '価値の重み・自動最適化', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '価値の重み・自動最適化', exact: true });
   await panel.getByRole('button', { name: 'この価値観で自動探索', exact: true }).click();
@@ -104,7 +104,7 @@ test('search can be stopped and invalid budgets cannot change the allocation', a
 
 test('optimization opens beside the example without opening mobile policy controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   const actions = page.getByRole('region', { name: '条件の共有と配分例', exact: true });
   const trigger = actions.getByRole('button', { name: '価値の重み・自動最適化', exact: true });
   await expect(trigger).toBeVisible();

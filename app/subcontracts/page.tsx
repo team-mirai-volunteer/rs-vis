@@ -2,7 +2,7 @@
 
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { SubcontractsHelp } from '@/client/components/subcontract/SubcontractsHelp';
-import { fiscalYear, fiscalYearLabel, LATEST_SHEET_YEAR, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 import { useAiListFilter } from '@/client/lib/ai/use-ai-list-filter';
 import { matchesAiListFilter } from '@/client/lib/ai/list-filter';
 import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
@@ -11,7 +11,7 @@ import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
  * /subcontracts（一覧） URL=状態パラメータ一覧。
  * 既定値のときは省略する（クリーンなURL維持）。すべて history.replaceState で同期（debounce後）。
  *
- *   year : 年度（既存、2024|2025。既定2025）
+ *   fiscalYear : 実績年度（既定は最新の実績）。旧 year はシート年度。
  *   q    : フリーテキスト検索語
  *   sort : ソートキー（SortKey のいずれか。既定 'projectId' は省略）
  *   dir  : ソート方向（'asc'|'desc'。sortKey既定時の既定dirは'asc'、それ以外は'desc'。一致時は省略）
@@ -27,13 +27,14 @@ import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
  *   dmin/dmax : 直接支出合計 Min/Max
  *   tmin/tmax : 支出額合計 Min/Max
  */
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Suspense, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Suspense, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { rememberSubcontractsListUrl } from '@/client/lib/subcontracts-list-url';
-import { onwardShare } from '@/app/lib/subcontract-onward-share';
+import { buildSubcontractList, type SubcontractListItem } from '@/app/lib/subcontracts/list';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isImeKey } from '@/client/lib/ime';
 import { cn } from '@/lib/utils';
 import { FilterRow } from '@/components/filters/FilterRow';
 import { FilterTextInput } from '@/components/filters/FilterTextInput';
@@ -44,7 +45,6 @@ import { YearSelect } from '@/components/navigation/YearSelect';
 import { ProjectReferenceLinks } from '@/components/subcontracts/ProjectReferenceLinks';
 import { formatYen, parseAmountToYen } from '@/app/lib/format/yen';
 import { accountCategoryLabel, bureauLeaf } from '@/app/lib/subcontracts/labels';
-import type { SubcontractGraph } from '@/types/subcontract';
 
 type SortKey =
   | 'projectId'
@@ -113,18 +113,13 @@ const BASE_VISIBLE_KEYS = defaultVisibleFor(0);
 const VISIBLE_COLUMNS_STORAGE_KEY = 'subcontracts-visible-columns-v2';
 
 /** 検索バー横のクイック絞り込み（AND で重ねる）。件数は年度の全事業に対して出す */
-const QUICK_FILTERS: ReadonlyArray<{ key: string; label: string; title: string; test: (g: SubcontractGraph) => boolean }> = [
+const QUICK_FILTERS: ReadonlyArray<{ key: string; label: string; title: string; test: (g: SubcontractListItem) => boolean }> = [
   { key: 'sub', label: '再委託あり', title: '再委託（階層 2 以上）がある事業', test: g => g.maxDepth >= 2 },
   { key: 'deep', label: '再々委託以上', title: '再々委託（階層 3 以上）まである事業', test: g => g.maxDepth >= 3 },
   { key: 'single', label: '支出先1社', title: '記載された支出先が 1 者だけの事業', test: g => g.totalRecipientCount === 1 },
   { key: 'origin', label: '別財源あり', title: '事業からのつながりを確認できない起点ブロック（別財源）がある事業', test: g => g.separateOriginCount > 0 },
-  { key: 'indirect', label: '間接経費あり', title: '国自らが支出する間接経費の記載がある事業', test: g => g.indirectCosts.length > 0 },
+  { key: 'indirect', label: '間接経費あり', title: '国自らが支出する間接経費の記載がある事業', test: g => g.indirectCostCount > 0 },
 ];
-
-/** 直接支出のうち、その先のブロックへ流れた額の割合（0〜1）。直接支出が 0 なら null（app/lib/subcontract-onward-share.ts） */
-function subcontractShare(g: SubcontractGraph): number | null {
-  return onwardShare(g).share;
-}
 
 /** 利用者が列メニューで変えた保存値。無ければ null（画面幅の既定を使う） */
 function loadVisibleColumns(): SortKey[] | null {
@@ -241,9 +236,9 @@ function loadColumnWidths(): number[] {
 function SubcontractsPageInner() {
   const searchParams = useSearchParams();
   const [year, setYear] = useState(() => {
-    return Number(sheetYearFromParams(searchParams, 'year', false, LATEST_SHEET_YEAR));
+    return Number(sheetYearFromParams(searchParams));
   });
-  const [graphs, setGraphs] = useState<SubcontractGraph[]>([]);
+  const [graphs, setGraphs] = useState<SubcontractListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
@@ -341,17 +336,24 @@ function SubcontractsPageInner() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    fetch(`/data/subcontracts-${year}.json`, { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-      .then((data: Record<string, SubcontractGraph>) => {
-        setGraphs(Object.values(data));
+    const loadList = async (): Promise<SubcontractListItem[]> => {
+      const options = { signal: controller.signal };
+      const response = await fetch(`/data/subcontracts-list-${year}.json`, options);
+      if (response.ok) return response.json();
+      // 展開だけを済ませた開発環境や、旧版の静的ファイルでも検索を保つ。
+      if (response.status !== 404) throw new Error(`HTTP ${response.status}`);
+      const full = await fetch(`/data/subcontracts-${year}.json`, options);
+      if (!full.ok) throw new Error(`HTTP ${full.status}`);
+      return buildSubcontractList(await full.json());
+    };
+    loadList()
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setGraphs(data);
         setLoading(false);
       })
       .catch((e: Error) => {
-        if (e.name === 'AbortError') return;
+        if (controller.signal.aborted || e.name === 'AbortError') return;
         setError(e.message);
         setLoading(false);
       });
@@ -410,8 +412,23 @@ function SubcontractsPageInner() {
   // URL=状態同期（検索・ソート・フィルタ・ページ・年度）。history.replaceState、打鍵はdebounce後に反映
   const listUrlMountedRef = useRef(false);
   useEffect(() => {
-    if (!listUrlMountedRef.current) { listUrlMountedRef.current = true; return; }
-    const timer = window.setTimeout(() => {
+    if (!listUrlMountedRef.current) {
+      listUrlMountedRef.current = true;
+      rememberSubcontractsListUrl(window.location.pathname + window.location.search);
+      return;
+    }
+    // 詳細への遷移中に遅れて replaceState が走ると、Next の遷移が取り消される。
+    // リンクを開くときは、リンク先を読み始める前に一覧の検索条件を確定する。
+    function flushBeforeLink(event: MouseEvent) {
+      if (event.target instanceof Element && event.target.closest('a[href]')) saveListUrl();
+    }
+    function cleanup() {
+      window.clearTimeout(timer);
+      window.removeEventListener('click', flushBeforeLink, true);
+    }
+    function saveListUrl() {
+      cleanup();
+      if (window.location.pathname !== '/subcontracts') return;
       const p = new URLSearchParams();
       p.set('fiscalYear', String(fiscalYear(year)));
       if (query) p.set('q', query);
@@ -437,8 +454,10 @@ function SubcontractsPageInner() {
       const qs = p.toString();
       window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
       rememberSubcontractsListUrl(`/subcontracts${qs ? `?${qs}` : ''}`);
-    }, 200);
-    return () => window.clearTimeout(timer);
+    }
+    const timer = window.setTimeout(saveListUrl, 200);
+    window.addEventListener('click', flushBeforeLink, true);
+    return cleanup;
   }, [
     year, query, sortKey, sortDir, page, showFilterPanel,
     selectedMinistries, selectedAccountCategories, selectedStructures,
@@ -504,11 +523,7 @@ function SubcontractsPageInner() {
         String(g.projectId).includes(q) ||
         g.projectName.toLocaleLowerCase().includes(q) ||
         g.ministry.toLocaleLowerCase().includes(q) ||
-        g.blocks.some(
-          (b) =>
-            b.blockName.toLocaleLowerCase().includes(q) ||
-            b.recipients.some((r) => r.name.toLocaleLowerCase().includes(q))
-        )
+        g.searchNames.some(name => name.toLocaleLowerCase().includes(q))
       );
     });
   }, [
@@ -518,7 +533,7 @@ function SubcontractsPageInner() {
     directMinYen, directMaxYen, totalExpenseMinYen, totalExpenseMaxYen,
   ]);
 
-  function subcontractBlockCount(g: SubcontractGraph): number {
+  function subcontractBlockCount(g: SubcontractListItem): number {
     return g.totalBlockCount - g.directBlockCount - g.separateOriginCount;
   }
 
@@ -552,14 +567,14 @@ function SubcontractsPageInner() {
       else if (sortKey === 'totalBlockCount') { va = a.totalBlockCount; vb = b.totalBlockCount; }
       else if (sortKey === 'directBlockCount') { va = a.directBlockCount; vb = b.directBlockCount; }
       else if (sortKey === 'subcontractBlockCount') { va = subcontractBlockCount(a); vb = subcontractBlockCount(b); }
-      else if (sortKey === 'indirectCostCount') { va = a.indirectCosts.length; vb = b.indirectCosts.length; }
+      else if (sortKey === 'indirectCostCount') { va = a.indirectCostCount; vb = b.indirectCostCount; }
       else if (sortKey === 'separateOriginCount') { va = a.separateOriginCount; vb = b.separateOriginCount; }
       else if (sortKey === 'branchingBlockCount') { va = a.branchingBlockCount; vb = b.branchingBlockCount; }
       else if (sortKey === 'maxBranchWidth') { va = a.maxBranchWidth; vb = b.maxBranchWidth; }
       else if (sortKey === 'mergeTargetCount') { va = a.mergeTargetCount; vb = b.mergeTargetCount; }
       else if (sortKey === 'maxMergeWidth') { va = a.maxMergeWidth; vb = b.maxMergeWidth; }
       else if (sortKey === 'institutional') { va = a.isInstitutionalFlowOnly ? 1 : 0; vb = b.isInstitutionalFlowOnly ? 1 : 0; }
-      else if (sortKey === 'subcontractShare') { va = subcontractShare(a) ?? -1; vb = subcontractShare(b) ?? -1; }
+      else if (sortKey === 'subcontractShare') { va = a.onward.share ?? -1; vb = b.onward.share ?? -1; }
       else { va = a.totalRecipientCount; vb = b.totalRecipientCount; }
       return (va - vb) * dir;
     });
@@ -623,7 +638,8 @@ function SubcontractsPageInner() {
     return (
       <th
         style={{ ...thStyle, textAlign: align }}
-        className="sticky top-0 z-[2] overflow-hidden border-b border-border bg-mirai-surface py-2 pl-2 pr-3 text-xs font-bold text-mirai-text-subtle"
+        className={cn("sticky top-0 z-[2] overflow-hidden border-b border-border bg-mirai-surface py-2 pl-2 pr-3 text-xs font-bold text-mirai-text-subtle",
+          sort === 'projectName' && 'max-sm:left-0 max-sm:z-[3]')}
         title={title ?? (typeof children === 'string' ? children : undefined)}
         scope="col"
         aria-sort={sortAria(sort)}
@@ -665,7 +681,8 @@ function SubcontractsPageInner() {
               return next;
             });
           }}
-          className="absolute right-0 top-0 h-full w-2.5 cursor-col-resize rounded-none p-0 hover:bg-primary/10"
+          className={cn("absolute right-0 top-0 h-full w-2.5 cursor-col-resize rounded-none p-0 hover:bg-primary/10",
+            sort === 'projectName' && 'max-sm:hidden')}
         />
       </th>
     );
@@ -694,7 +711,12 @@ function SubcontractsPageInner() {
 
   // 旧保存値や手動リサイズでも見出し・省庁名が欠けない幅を確保する。
   const ministryWidth = Math.max(MIN_COL_WIDTHS[2], ...graphs.map(g => [...g.ministry].length * 12 + 20));
-  const displayColumnWidths = columnWidths.map((width, i) => Math.max(width, MIN_COL_WIDTHS[i], i === 2 ? ministryWidth : 0));
+  // スマホでは事業名を固定しても、隣の金額列を読める幅を残す。保存した列幅は変えない。
+  const compact = containerWidth > 0 && window.matchMedia('(max-width: 639px)').matches;
+  const displayColumnWidths = columnWidths.map((width, i) =>
+    compact && COLUMN_DEFS[i].key === 'projectName'
+      ? Math.min(260, Math.floor(containerWidth * 0.55))
+      : Math.max(width, MIN_COL_WIDTHS[i], i === 2 ? ministryWidth : 0));
   // 表示する列の添字（定義順）。幅・リサイズは元の添字で管理する
   const visibleIndexes = COLUMN_DEFS.map((c, i) => (visibleKeys.includes(c.key) ? i : -1)).filter(i => i >= 0);
   const columnsWidth = visibleIndexes.reduce((sum, i) => sum + displayColumnWidths[i], 0);
@@ -704,15 +726,23 @@ function SubcontractsPageInner() {
   const colWidth = (i: number) => displayColumnWidths[i] + (COLUMN_DEFS[i].key === 'projectName' ? nameExtra : 0);
 
   /** 1 セルの中身。列の定義（COLUMN_DEFS）の key ごとに描く */
-  function renderCell(key: SortKey, g: SubcontractGraph): ReactNode {
+  function renderCell(key: SortKey, g: SubcontractListItem): ReactNode {
     switch (key) {
       case 'projectId': return <span className="text-mirai-text-muted">{g.projectId}</span>;
       case 'projectName': return (
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1 max-sm:flex-col max-sm:items-start max-sm:whitespace-normal">
           <Link href={rsViewUrl(`/subcontracts/${g.projectId}`, year)} title={g.projectName}
-            className="block min-w-0 flex-1 truncate font-medium text-primary underline-offset-4 hover:text-primary-accent hover:underline">
+            className="block min-w-0 font-medium text-primary underline-offset-4 hover:text-primary-accent hover:underline max-sm:break-all sm:flex-1 sm:truncate">
             {g.projectName}
           </Link>
+          {compact && <dl className="grid w-full grid-cols-[auto_1fr] gap-x-1 text-[11px] tabular-nums sm:hidden">
+            {(['budget', 'execution', 'directExpenseTotal'] as const).map(k => visibleKeys.includes(k) && (
+              <Fragment key={k}>
+                <dt className="text-mirai-text-muted">{k === 'budget' ? '予算額' : k === 'execution' ? '執行額' : '直接支出'}</dt>
+                <dd className="text-right">{renderCell(k, g)}</dd>
+              </Fragment>
+            ))}
+          </dl>}
           <ProjectReferenceLinks projectId={g.projectId} projectName={g.projectName} year={year} compact />
         </div>
       );
@@ -724,11 +754,11 @@ function SubcontractsPageInner() {
       case 'directExpenseTotal': return g.directExpenseTotal > 0 ? formatYen(g.directExpenseTotal) : '—';
       case 'totalExpense': return g.totalExpense > 0 ? formatYen(g.totalExpense) : '—';
       case 'subcontractShare': {
-        const share = subcontractShare(g);
+        const share = g.onward.share;
         if (share === null) return dash;
         const pct = Math.round(share * 100);
         return (
-          <div className="flex items-center gap-1.5" title={`直接支出 ${formatYen(g.directExpenseTotal)} のうち、次の支出先へ ${formatYen(onwardShare(g).amount)}`}>
+          <div className="flex items-center gap-1.5" title={`直接支出 ${formatYen(g.directExpenseTotal)} のうち、次の支出先へ ${formatYen(g.onward.amount)}`}>
             <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-mirai-surface-light">
               <div className={cn('h-full rounded-full', pct >= 50 ? 'bg-status-warn' : 'bg-primary')} style={{ width: `${pct}%` }} />
             </div>
@@ -749,7 +779,7 @@ function SubcontractsPageInner() {
       case 'totalBlockCount': return g.totalBlockCount;
       case 'directBlockCount': return g.directBlockCount > 0 ? g.directBlockCount : dash;
       case 'subcontractBlockCount': return subcontractBlockCount(g) > 0 ? subcontractBlockCount(g) : dash;
-      case 'indirectCostCount': return g.indirectCosts.length > 0 ? g.indirectCosts.length.toLocaleString() : dash;
+      case 'indirectCostCount': return g.indirectCostCount > 0 ? g.indirectCostCount.toLocaleString() : dash;
       case 'separateOriginCount': return g.separateOriginCount > 0 ? g.separateOriginCount : dash;
       case 'totalRecipientCount': return g.totalRecipientCount.toLocaleString();
       case 'maxDepth': return (
@@ -766,7 +796,7 @@ function SubcontractsPageInner() {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div data-search-panel className="flex h-[var(--visible-bottom,100dvh)] flex-col overflow-hidden bg-background max-sm:overflow-y-auto">
       <AppHeader fiscalYear={fiscalYear(year)} current="/subcontracts">
         <SubcontractsHelp />
         <YearSelect labelForYear={fiscalYearLabel} value={String(year)} onChange={y => setYear(Number(y))} years={RS_SHEET_YEARS} />
@@ -782,10 +812,15 @@ function SubcontractsPageInner() {
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-mirai-text-muted" />
             <input
               type="text"
+              aria-label="PID・事業名・省庁・ブロック・支出先で検索"
               placeholder="PID・事業名・省庁・ブロック・支出先で検索..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="h-9 w-full rounded-full border border-mirai-border bg-card pl-9 pr-8 text-[13px] text-mirai-text shadow-xs transition-colors placeholder:text-mirai-text-placeholder focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40"
+              enterKeyHint="search"
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !isImeKey(e.nativeEvent)) e.currentTarget.blur();
+              }}
+              className="h-9 w-full rounded-full border border-mirai-border bg-card pl-9 pr-8 text-base sm:text-[13px] text-mirai-text shadow-xs transition-colors placeholder:text-mirai-text-placeholder focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40"
             />
             {query && (
               <Button
@@ -886,7 +921,7 @@ function SubcontractsPageInner() {
         {showFilterPanel && (
           <div
             className="mb-3 grid gap-x-4 gap-y-2 rounded-xl border border-mirai-border bg-card px-3 py-2.5 shadow-xs"
-            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))' }}
           >
             {/* 会計区分 */}
             <FilterRow label="会計">
@@ -946,7 +981,7 @@ function SubcontractsPageInner() {
       </div>
 
       {/* ── 中部: スクロールテーブル ── */}
-      <div className="flex min-h-0 w-full flex-1 flex-col px-3">
+      <div className="flex min-h-0 w-full flex-1 flex-col px-3 max-sm:min-h-48">
         {loading && <LoadingSpinner />}
         {error && <p className="text-sm text-destructive">エラー: {error}</p>}
         {!loading && !error && (
@@ -977,7 +1012,9 @@ function SubcontractsPageInner() {
                     {visibleIndexes.map(i => {
                       const c = COLUMN_DEFS[i];
                       const style = c.align === 'right' ? tdNumStyle : c.align === 'center' ? { ...tdTextStyle, textAlign: 'center' as const } : tdTextStyle;
-                      return <td key={c.key} style={style} className={TD_CLASS}>{renderCell(c.key, g)}</td>;
+                      return <td key={c.key} style={style} className={cn(TD_CLASS,
+                        c.key === 'projectName' && 'max-sm:sticky max-sm:left-0 max-sm:z-[1] max-sm:bg-inherit max-sm:border-r max-sm:border-border'
+                      )}>{renderCell(c.key, g)}</td>;
                     })}
                   </tr>
                 ))}

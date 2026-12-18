@@ -7,10 +7,14 @@
  *     URL では fiscalYear=2026 のように実績年度と同じ数字で表す（実績の無い年度なので取り違えない）
  */
 
-/** 公開済みで最新のレビューシート年度 */
-export const LATEST_SHEET_YEAR = 2026;
 /** 実データのあるレビューシート年度（新しい順） */
 export const RS_SHEET_YEARS = [2026, 2025, 2024] as const;
+export const LATEST_SHEET_YEAR = RS_SHEET_YEARS[0];
+export const LATEST_ACTUAL_FISCAL_YEAR = LATEST_SHEET_YEAR - 1;
+
+/** 事業を集計する API、MCP、チャットと外部 AI の案内で共有する。 */
+export const RS_COVERAGE_NOTE =
+  '集計対象は行政事業レビューシートに掲載された事業です。掲載例に基礎年金給付があります。掲載事業の合計は国の予算総額とは異なります。';
 /**
  * 要求年度（予算年度、新しい順）。最新シートには前年度の行と当年度の行があり、
  * それぞれの「翌年度要求額」が当年度・翌年度の要求額になる。
@@ -30,7 +34,7 @@ export function fiscalYear(sheetYear: string | number): number {
  * allowRequest のときは要求年度（fiscalYear=2026 / 2027。実績のある年度とは重ならない）も受ける。
  */
 export function sheetYearFromParams(
-  params: Pick<URLSearchParams, 'get'>, legacyKey = 'year', allowRequest = false, defaultSheetYear: number = 2025,
+  params: Pick<URLSearchParams, 'get'>, legacyKey = 'year', allowRequest = false,
 ): string {
   const sheets = RS_SHEET_YEARS as readonly number[];
   const fiscal = Number(params.get('fiscalYear'));
@@ -40,7 +44,7 @@ export function sheetYearFromParams(
   if (allowRequest && legacy === '2026') return 'r2026';
   if (sheets.map(String).includes(legacy)) return legacy;
   if (allowRequest && isRequestYearKey(legacy) && (REQUEST_FISCAL_YEARS as readonly number[]).includes(fiscalYear(legacy))) return legacy;
-  return String(defaultSheetYear);
+  return String(LATEST_SHEET_YEAR);
 }
 
 /** 画面の主表示（docs/年度表記ルール.md）。実績は「YYYY年度実績」、要求年度は翌年度要求額なので「YYYY年度要求」 */
@@ -57,16 +61,24 @@ export function rsViewUrl(path: string, sheetYear: string | number): string {
   return `${path}${path.includes('?') ? '&' : '?'}fiscalYear=${fiscalYear(sheetYear)}`;
 }
 
+/** 事業者一覧の事業欄は数字を事業IDの完全一致として扱う。年度は支出の実績年度。 */
+export function projectVendorsUrl(pid: string | number, sheetYear: string | number) {
+  return rsViewUrl('/vendors', sheetYear) + '&project=' + encodeURIComponent(pid);
+}
+
 /** 実績年度（要求年度を含む）ごとに、その年度を持つ RS ビュー */
 const VIEW_FISCAL_YEARS: Record<string, readonly number[]> = {
   '/quality': [...REQUEST_FISCAL_YEARS, ...RS_SHEET_YEARS.map(y => y - 1)],
+  '/funds': RS_SHEET_YEARS.map(y => y - 1),
+  '/vendors': RS_SHEET_YEARS.map(y => y - 1),
   '/subcontracts': RS_SHEET_YEARS.map(y => y - 1),
   '/project-bubble': RS_SHEET_YEARS.map(y => y - 1),
 };
 
-/** 対応年度があるビューへ移るときは、選択中の実績年度を保つ。 */
-export function fiscalNavigationUrl(path: string, year?: number): string {
+/** 同じ年度があるビューへの移動時は選択を保持。null は全期間、undefined は指定なし。 */
+export function fiscalNavigationUrl(path: string, year?: number | null): string {
   if (year === undefined) return path;
+  if (year === null) return path === '/funds' || path === '/vendors' ? `${path}?fiscalYear=all` : path;
   if (path === '/budget-sankey') return `${path}?year=${year}`;
   if (VIEW_FISCAL_YEARS[path]?.includes(year)) return `${path}?fiscalYear=${year}`;
   return path;

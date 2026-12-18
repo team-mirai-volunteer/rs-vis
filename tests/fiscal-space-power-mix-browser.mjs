@@ -8,8 +8,8 @@ try {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   const openPower = () => page.getByRole('button', { name: '電源構成・稼働時期を設定', exact: true }).click();
   const closePower = () => page.getByRole('button', { name: '設定を閉じて結果を見る', exact: true }).click();
-  await page.goto(`${process.env.FISCAL_SPACE_BASE_URL ?? 'http://localhost:3107'}/fiscal-space`);
-  await page.waitForFunction(() => [...document.querySelectorAll('main input')].every(el => Object.keys(el).some(k => k.startsWith('__reactProps$'))));
+  await page.goto(`${process.env.FISCAL_SPACE_BASE_URL ?? 'http://localhost:3107'}/fiscal-space?mode=detail`);
+  await expect(page.getByRole('button', { name: '詳しく', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '例：社会保険料の軽減だけで15兆円' }).click();
   const commonFirst = page.locator('[data-electricity-year="1"] [data-electricity="common"]');
   await expect(commonFirst).toHaveText('0.045兆円');
@@ -81,8 +81,10 @@ try {
   await expect(page.locator('[data-investment="generation"]')).toContainText('未推計');
   await page.getByLabel('原子力（新設）・輸入費', { exact: true }).fill('0.95');
   await closePower();
+  await page.getByRole('button', { name: '政策別の供給力・長期条件', exact: true }).click();
   await page.getByText(/系統増強による燃料節約：純追加性/).click();
   await page.getByLabel('系統増強による燃料節約・効果までの年数', { exact: true }).fill('2');
+  await page.keyboard.press('Escape');
   const grid = page.locator('[data-policy="grid"] [data-metric="domesticSubstitution"] [data-year="3"]');
   await expect(grid).not.toContainText('0.000');
   await expect(grid).not.toContainText('未推計');

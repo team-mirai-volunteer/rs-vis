@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyFilter, unifiedFilterIssues } from '../app/lib/unified-budget/transform';
 import { UNIFIED_FILTER_DEFAULT, type UnifiedViewFilter, type UnifiedViewGraph, type UnifiedViewNode } from '../types/unified-budget-view';
+import { parseFilter, serializeFilter } from '../app/lib/unified-budget/filter-url';
 
 const node = (id: string, column: UnifiedViewNode['details']['column'], value: number, details: Partial<UnifiedViewNode['details']> = {}): UnifiedViewNode => ({
   id,
@@ -67,6 +68,68 @@ test('名前で絞り込み: 共通の所管や支出先を経由して無関係
 test('名前で絞り込み: 支出先からその上流だけを残す', () => {
   const out = applyFilter(sample(), f({ nameQuery: '株式会社X' }));
   assert.deepEqual(ids(out), ['ministry-A', 'section-A', 'koumoku-A', 'project-budget-1', 'project-spending-1', 'r-X'].sort());
+});
+
+test('落札者と件名の組み合わせや法人番号で絞ると、同じ支出先の別事業を含めず照合先だけ残す', () => {
+  const graph = sample();
+  graph.nodes.push({ ...node('aw-1', 'award', 30, {
+    award: {
+      vendor: '一般財団法人Ｙ', corporateNumber: '1234567890123', yen: 27, date: '2025-05-01',
+      ministry: 'A', method: '一般競争', caseNo: '01', tier: 'estimated',
+      contracts: [{ projectId: 1, recipientName: '一般財団法人Y', amount: 30, overview: '調査', tier: 'estimated', rule: 'name-partial' }],
+    },
+  }), name: '海底の調査' });
+  graph.links.push(link('r-Y', 'aw-1', 30));
+  for (const nameQuery of ['法人y 調査', '1234567890123', '海底の調査']) {
+    const out = applyFilter(graph, f({ nameQuery }));
+    assert.deepEqual(ids(out), ['ministry-A', 'section-A', 'koumoku-A', 'project-budget-1', 'project-spending-1', 'r-Y', 'aw-1'].sort());
+    assert.equal(valueOf(out, 'r-Y'), 30);
+  }
+  const excluded = applyFilter(graph, f({ nameQuery: '法人y 調査', budgetMin: '200' }));
+  assert.ok(!excluded.nodes.some(n => n.details.award || n.details.projectId !== undefined));
+});
+
+test('落札のみは同名の支出先から別の事業に広がらず、一致のみは推定と混在を除外する', () => {
+  const graph = sample();
+  const contract = (projectId: number, exact: boolean) => ({
+    projectId, recipientName: '一般財団法人Y', amount: 10, overview: '調査',
+    tier: exact ? 'exact' as const : 'estimated' as const, rule: exact ? 'pretax' as const : 'name-partial' as const,
+  });
+  for (const tier of ['exact', 'estimated', 'mixed'] as const) {
+    const contracts = tier === 'mixed' ? [contract(1, true), contract(2, false)] : [contract(1, tier === 'exact')];
+    const id = 'aw-' + tier;
+    const amount = 10 * contracts.length;
+    graph.nodes.push(node(id, 'award', amount, { award: {
+      vendor: '一般財団法人Y', corporateNumber: '1234567890123', yen: amount, date: '2024-12-31',
+      ministry: 'A', method: '一般競争', caseNo: id, tier, contracts,
+    } }));
+    graph.links.push(link('r-Y', id, amount));
+  }
+  const query = { nameQuery: '一般財団法人Y' };
+  const all = applyFilter(graph, f(query));
+  assert.ok(ids(all).includes('project-budget-2'));
+  const exact = applyFilter(graph, f({ ...query, awardScope: 'exact' }));
+  assert.deepEqual(ids(exact), ['ministry-A', 'section-A', 'koumoku-A', 'project-budget-1', 'project-spending-1', 'r-Y', 'aw-exact'].sort());
+  assert.equal(valueOf(exact, 'r-Y'), 30);
+  const related = applyFilter(graph, f({ ...query, awardScope: 'awards', budgetMax: '150' }));
+  assert.deepEqual(ids(related).filter(id => id.startsWith('aw-')), ['aw-estimated', 'aw-exact', 'aw-mixed']);
+  assert.equal(valueOf(related, 'aw-mixed'), 10);
+  assert.ok(!ids(related).includes('project-budget-2'));
+  assert.deepEqual(ids(applyFilter(graph, f({ awardScope: 'exact' }))), ids(exact));
+  assert.deepEqual(ids(applyFilter(graph, f({ ...query, awardScope: 'exact', budgetMin: '200' }))), []);
+  assert.deepEqual(ids(applyFilter(graph, f({ awardScope: 'awards', nameQuery: '道路整備' }))), []);
+  assert.equal(graph.nodes.at(-1)?.details.award?.contracts.length, 2);
+});
+
+test('落札の検索範囲をURLに保存し、指定のないリンクや未知の値はすべての名前を検索する', () => {
+  for (const awardScope of ['all', 'awards', 'exact'] as const) {
+    const params = new URLSearchParams();
+    const filter = f({ nameQuery: '富士通 e-Gov', awardScope });
+    serializeFilter(params, filter);
+    assert.equal(params.get('faw'), awardScope === 'all' ? null : awardScope);
+    assert.deepEqual(parseFilter(params), filter);
+  }
+  assert.equal(parseFilter(new URLSearchParams('faw=bogus')).awardScope, 'all');
 });
 
 test('名前で絞り込み: 複数の一致・条件の併用・一致なし', () => {

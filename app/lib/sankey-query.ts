@@ -19,13 +19,13 @@ import type {
 } from '@/types/sankey-query';
 import { OUTCOME_INDICATOR_CONDITIONS, SANKEY_SCORE_KEYS, type OutcomeIndicatorCondition, type SankeyScoreKey, type SankeyScoreRange } from '@/types/sankey-query';
 import { parseAmountToYen } from '@/app/lib/format/yen';
-import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
+import { DEFAULT_API_SHEET_YEAR, SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 
 const isSupportedYear = (v: unknown): v is SupportedYear => (SUPPORTED_YEARS as readonly unknown[]).includes(v);
 
 // /sankey-svg の初期状態と一致させる（page.tsx の useState 初期値・URLクランプと同値）
 export const SANKEY_QUERY_DEFAULTS = {
-  year: '2024' as const, // API既定年度（api-notes の DEFAULT_YEAR と一致）
+  year: DEFAULT_API_SHEET_YEAR,
   topMinistry: 37,
   topProject: 50,
   topRecipient: 50,

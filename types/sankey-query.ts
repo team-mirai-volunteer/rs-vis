@@ -66,7 +66,7 @@ export interface SankeyQueryFilter {
    * 費用対内容 proportionality・代替困難性 necessity。範囲を指定した項目で評価が無い事業は落ちる（/budget-sankey の絞り込みと同じ）
    */
   scores?: Partial<Record<SankeyScoreKey, { min?: number | null; max?: number | null }>>;
-  /** 継続年数（対象年度 − 開始年度 + 1）の範囲。「10 年以上続く事業」など。範囲を指定すると開始年度が無い事業は落ちる */
+  /** 継続年数の範囲。期間は app/lib/project-period に従い、開始前・年数不明は対象外 */
   yearsRunning?: { min?: number | null; max?: number | null };
   /**
    * 成果指標（RS シート 3-1 のアウトカム指標）の有無。none = アウトカム指標が 1 つも無い事業、

@@ -72,11 +72,14 @@ function IndicatorCard({ indicator, scaleFont, sheetYear }: { indicator: Project
       {indicator.period && <span className="rounded-md bg-mirai-surface-light px-1.5 py-0.5 font-bold text-mirai-text-subtle" style={{ fontSize: scaleFont(10) }}>{periodLabel(indicator.period)}</span>}
       {indicator.goalType === '定性的' && <span className="rounded-md bg-mirai-surface-light px-1.5 py-0.5 text-mirai-text-muted" style={{ fontSize: scaleFont(10) }}>定性的</span>}
       <span className="font-bold text-mirai-text" style={{ fontSize: scaleFont(12) }}>
-        {name ?? <span className="font-normal text-mirai-text-muted">指標名の記載なし</span>}
+        {name ?? (indicator.kind !== 'アクティビティ' && <span className="font-normal text-mirai-text-muted">指標名の記載なし</span>)}
         {name && indicator.unit && <span className="ml-1 font-normal text-mirai-text-muted">（{indicator.unit}）</span>}
       </span>
       {indicator.direction && <span className="text-mirai-text-muted" style={{ fontSize: scaleFont(10) }}>{indicator.direction}</span>}
     </div>
+    {indicator.variant && <p className="text-mirai-text-muted" style={{ fontSize: scaleFont(11) }}>
+      原票に同じ指標で異なる年度別の値があります（{indicator.variant}件目）。
+    </p>}
     {indicator.goal && <p className="mt-0.5 leading-relaxed text-mirai-text-subtle" style={{ fontSize: scaleFont(11) }}>{indicator.goal}</p>}
     {hasNumbers && <div className="mt-1.5 overflow-x-auto">
       <table className="w-auto border-collapse tabular-nums" style={{ fontSize: scaleFont(11) }}>
@@ -153,9 +156,11 @@ export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3
   const metaPx = scaleFont(10);
   return <section id={id} aria-label={title} className={padding} style={{ fontSize: scaleFont(11) }}>
     <Button variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen(v => !v)} title={`${open ? '成果目標・実績を閉じる' : '成果目標・実績を開く'}。${explanation}`}
-      className="h-auto justify-start gap-[5px] rounded-md p-0 font-normal hover:bg-transparent hover:text-mirai-text has-[>svg]:px-0">
-      <span className="font-bold text-mirai-text-subtle" style={{ fontSize: headingPx ?? scaleFont(11) }}>{title}</span>
-      <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>{summary}</span>
+      className="h-auto max-w-full justify-start gap-[5px] whitespace-normal rounded-md p-0 text-left font-normal hover:bg-transparent hover:text-mirai-text has-[>svg]:px-0">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-[5px]">
+        <span className="font-bold text-mirai-text-subtle" style={{ fontSize: headingPx ?? scaleFont(11) }}>{title}</span>
+        <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>{summary}</span>
+      </span>
       {open
         ? <ChevronDown aria-hidden="true" className="shrink-0 text-mirai-text-muted" style={{ width: metaPx, height: metaPx }} />
         : <ChevronRight aria-hidden="true" className="shrink-0 text-mirai-text-muted" style={{ width: metaPx, height: metaPx }} />}
@@ -169,7 +174,8 @@ export function ProjectOutcomeIndicators({ pid, year, scaleFont, padding = 'px-3
             <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>{list.length}件{meta.note && `・${meta.note}`}</span>
           </div>
           <ul className="space-y-1.5">
-            {list.map(i => <IndicatorCard key={i.no} indicator={i} scaleFont={scaleFont} sheetYear={data.sheetYear} />)}
+            {/* 原票の番号は同じ段階でも重複する。表示中に並び替えない原票順を併用する。 */}
+            {list.map((i, index) => <IndicatorCard key={`${i.no}-${index}`} indicator={i} scaleFont={scaleFont} sheetYear={data.sheetYear} />)}
           </ul>
         </div>;
       })}

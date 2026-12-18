@@ -55,7 +55,7 @@ export interface ProjectDetail {
   /** 開始年度不明フラグ（列20） */
   startYearUnknown: boolean;
 
-  /** 事業終了(予定)年度（列21） - 終了予定なしの場合はnull */
+  /** 事業終了（予定）年度（列21）。「終了予定なし」と併記の場合も原票の年度を保持する */
   endYear: number | null;
 
   /** 終了予定なしフラグ（列22） */

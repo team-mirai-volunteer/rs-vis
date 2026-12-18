@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
 import { loadProjectDetails } from '@/app/lib/api/project-details-loader';
-import { searchProjects, PROJECT_SEARCH_SCOPES, type ProjectSearchScope } from '@/app/lib/search/project-search';
+import { matchProjects, searchProjects, PROJECT_SEARCH_SCOPES, type ProjectSearchScope } from '@/app/lib/search/project-search';
 import { parseYear, buildMetadata, API_CACHE_CONTROL, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { absoluteUrl, aiGuideMeta, projectLinks, requestOrigin, sankeyProjectViewLink } from '@/app/lib/api/links';
 
@@ -37,11 +37,21 @@ export async function GET(req: Request) {
     const projectDetails = scope === 'details' ? loadProjectDetails(year) : undefined;
     // only=details: 事業名に一致した事業を除き、内容だけに一致した事業を返す（サンキー図の検索が名前の一致を自前で引くため）
     const detailsOnly = scope === 'details' && url.searchParams.get('only') === 'details';
+    // 既に事業一覧を持つ画面用。説明文を一括配信せず、100件を超える一致もIDで照合できる。
+    if (url.searchParams.get('format') === 'ids') {
+      const pids = matchProjects(allItems, q, { scope, projectDetails, detailsOnly }).map(hit => hit.item.pid);
+      return NextResponse.json({
+        metadata: buildMetadata(year, { query: q, scope, totalHits: pids.length, ...aiGuideMeta(origin) }),
+        pids,
+      }, { headers: { 'Cache-Control': API_CACHE_CONTROL } });
+    }
     const { totalHits, items } = searchProjects(allItems, q, { limit, offset, sortBy, scope, projectDetails, detailsOnly });
 
     const nextOffset = offset + limit < totalHits ? offset + limit : null;
     const body = {
-      metadata: buildMetadata(year, { query: q, scope, totalHits, limit, offset, sortBy, ...aiGuideMeta(origin) }),
+      metadata: buildMetadata(year, { query: q, scope, totalHits, limit, offset, sortBy, ...aiGuideMeta(origin) }, [
+        'budgetAmount・execAmount・spendTotal は、対応する Status が reported の場合にだけ原票の金額を確認できます',
+      ]),
       items: items.map(({ item: i, matchedIn, excerpt }) => ({
         pid: i.pid,
         name: i.name,
@@ -49,7 +59,10 @@ export async function GET(req: Request) {
         bureau: i.bureau,
         budgetAmount: i.budgetAmount,
         execAmount: i.execAmount,
+        budgetAmountStatus: i.budgetAmountStatus,
+        execAmountStatus: i.execAmountStatus,
         spendTotal: i.spendTotal,
+        spendTotalStatus: i.spendTotalStatus,
         hasRedelegation: i.hasRedelegation,
         redelegationDepth: i.redelegationDepth,
         matchedIn,

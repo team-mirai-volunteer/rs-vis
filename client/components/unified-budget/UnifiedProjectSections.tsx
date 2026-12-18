@@ -12,6 +12,7 @@
 
 import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import { rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { laterStartNote } from '@/app/lib/project-period';
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { QualityScoreItem } from '@/app/api/quality-scores/route';
@@ -73,6 +74,7 @@ export function UnifiedProjectSections({
 
   const policy = usePolicySummary(year);
   const detail = useProjectDetail(pid, rsSheetYear);
+  const startNote = detail && laterStartNote(detail, rsSheetYear);
 
   const openScoreDialog = useCallback(() => {
     setScoreLoading(true);
@@ -91,6 +93,7 @@ export function UnifiedProjectSections({
     <div className={cn('-mx-4', flush ? '-mt-4' : seamless ? '' : 'mt-3 border-t border-border')}>
       {/* 順番: みんなの意見 → 政策評価 → 事業概要（意見は見てもらいやすいよう最上段） */}
       <ProjectComments context={{ pid: String(pid), year, projectName, detail: detail ?? undefined }} scaleFont={scaleFont} />
+      {startNote && <p className="mx-4 mt-3 text-xs leading-relaxed text-mirai-text-secondary">{startNote}</p>}
       <PolicyEvaluationBlock
         pid={pid}
         year={year}

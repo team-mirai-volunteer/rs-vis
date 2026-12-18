@@ -149,6 +149,9 @@ public/data/subcontracts-{YEAR}.json.gz（Git管理）
 |---------|-----------|---------|
 | `npm run generate-subcontracts` | `scripts/generate-subcontracts.ts 2024` | 1-1, 2-1, 5-1, 5-2, **5-3** |
 | `npm run generate-subcontracts-2025` | `scripts/generate-subcontracts.ts 2025` | 同上（2025年度） |
+| `npm run generate-subcontracts-2026` | `scripts/generate-subcontracts.ts 2026` | 同上（2026年版、2025年度実績） |
+
+委託構造の一覧は `subcontracts-list-{YEAR}.json` を読む。CSVからの生成時と `npm run dev`・`npm run build` の前に生成する。手元で原本を差し替えた場合は `npm run build:browser-data` で一覧だけを更新できる。検索に必要なブロック名と支出先名、再委託の金額・率、間接経費の件数を残し、明細は事業を開いたときに `/api/subcontracts/{projectId}` で取得する。Gitで管理するのは従来どおり原本の `.json.gz`。
 
 **5-3が必要な理由**: 費目・使途（再委託の目的分類）を付与するため
 

@@ -8,12 +8,13 @@
  *   例: tsx scripts/generate-subcontracts.ts 2025
  *   デフォルト: 2024
  *
- * 出力: public/data/subcontracts-{YEAR}.json
+ * 出力: public/data/subcontracts-{YEAR}.json と subcontracts-list-{YEAR}.json
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { readShiftJISCSV, parseAmount } from '@/scripts/csv-reader';
+import { buildSubcontractList } from '@/app/lib/subcontracts/list';
 import type {
   SubcontractGraph,
   SubcontractIndex,
@@ -606,6 +607,7 @@ if (!fs.existsSync(OUTPUT_DIR)) {
 
 const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
 fs.writeFileSync(outputPath, JSON.stringify(index));
+fs.writeFileSync(path.join(OUTPUT_DIR, `subcontracts-list-${YEAR}.json`), JSON.stringify(buildSubcontractList(index)));
 
 const stats = fs.statSync(outputPath);
 const sizeMB = (stats.size / 1024 / 1024).toFixed(1);

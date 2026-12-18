@@ -1,8 +1,13 @@
-import type { ConstraintDefinition, ConstraintResult, ModelParameters, ProjectionStep, Simulation, Thresholds } from '@/types/fiscal-space';
+import type { ConstraintDefinition, ConstraintResult, ModelParameters, ProjectionStep, Sector, Simulation, Thresholds } from '@/types/fiscal-space';
 import { PARAMETERS, SECTOR_LABELS } from './assumptions';
 
 export const unemploymentRate = (s: ProjectionStep) => s.state.labour.unemployment / s.state.labour.labourForce;
 const structural = (s: ProjectionStep) => s.structuralUnemployment ?? PARAMETERS.structuralUnemployment;
+
+function busiestSector(step: ProjectionStep) {
+  const rates = step.state.labour.sectorUtilization;
+  return (Object.keys(rates) as Sector[]).reduce((highest, id) => rates[id] > rates[highest] ? id : highest);
+}
 
 const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
 export const constraintInflation = (s: ProjectionStep) => Math.max(s.state.macro.inflation, s.taxAdjustedInflation ?? s.state.macro.inflation);
@@ -22,8 +27,7 @@ export const CONSTRAINTS: ConstraintDefinition[] = [
   { id: 'labour', label: '労働需給（構造的失業率 ÷ 失業率）', measure: s => structural(s) / Math.max(1e-9, unemploymentRate(s)),
     explain: s => `失業率${pct(unemploymentRate(s))}に対し構造的失業率${pct(structural(s))}を仮定。比が上限を超えると、許容する失業率下限を割り込む判定。構造的失業率は推定値ではなくシナリオ入力。公表モデルの人数反応を使用し、追加感度を設定すると本人の時間・参加、事業主の雇用需要も変化。` },
   { id: 'sector', label: '産業別能力', measure: s => Math.max(...Object.values(s.state.labour.sectorUtilization)),
-    explain: s => {
-      const sector = (Object.keys(s.state.labour.sectorUtilization) as (keyof typeof SECTOR_LABELS)[]).sort((a, b) => s.state.labour.sectorUtilization[b] - s.state.labour.sectorUtilization[a])[0];
+    explain: (s, sector = busiestSector(s)) => {
       const current = s.state.labour.sectorUtilization[sector], extra = s.sectorDemand[sector];
       return `${SECTOR_LABELS[sector]}: 初期設定${pct(current - extra)}、追加負荷${pct(extra)}。${s.estimatedLoads ? '2020年産業連関表・雇用表からの6区分の人員負荷概算を含みます。初期の余力・価格換算は仮定で、設備能力の推計ではありません。' : '追加負荷は政策別の原単位の仮定から計算。'}${s.coverage?.sector === false ? '負荷係数が未設定の政策があり一部未評価。' : ''}`;
     } },
@@ -39,11 +43,12 @@ export function evaluateConstraints(step: ProjectionStep, thresholds: Thresholds
     const threshold = thresholds[d.id];
     if (!Number.isFinite(threshold) || threshold <= 0) throw new RangeError(`Invalid threshold: ${d.id}`);
     const currentValue = d.measure(step), utilization = currentValue / threshold;
-    return { id: d.id, label: d.label, year: step.state.year, currentValue, threshold, utilization,
+    const sector = d.id === 'sector' ? busiestSector(step) : undefined;
+    return { ...(sector && { sector }), id: d.id, label: d.label, year: step.state.year, currentValue, threshold, utilization,
       coverageComplete: !((d.id === 'sector' || d.id === 'energy') && step.coverage?.[d.id] === false),
       status: !Number.isFinite(utilization) || utilization > 1 ? 'violated' :
         ((d.id === 'sector' || d.id === 'energy') && step.coverage?.[d.id] === false) ? 'unevaluated' : 'safe',
-      explanation: d.explain(step) + (d.id === 'energy' && step.coverage?.energy === false ? ' 政策による追加電力負荷は一部または全部が未評価です。' : '') };
+      explanation: d.explain(step, sector) + (d.id === 'energy' && step.coverage?.energy === false ? ' 政策による追加電力負荷は一部または全部が未評価です。' : '') };
   });
 }
 /** Policy years only. Year zero remains available as an observed initial condition. */

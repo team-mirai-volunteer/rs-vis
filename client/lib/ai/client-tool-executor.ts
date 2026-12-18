@@ -16,7 +16,10 @@ import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import type { GraphData } from '@/types/sankey-svg';
 import type { SubcontractGraph } from '@/types/subcontract';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
+import type { ProjectIndicatorsResponse } from '@/types/project-indicators';
 import type { QualityScoreProjection } from '@/app/lib/api/quality-scores-loader';
+import { reportedAmount, reportedScoreAmounts, type QualityAmounts } from '@/app/lib/quality-amounts';
+import { periodForTool, type ProjectPeriod } from '@/app/lib/project-period';
 import type { ChatToolExecutor } from '@/app/lib/ai/chat-core';
 import type { SankeyPolicyScores } from '@/app/lib/sankey-query';
 import {
@@ -24,6 +27,7 @@ import {
   DETAIL_TOP_LIMIT,
   clampText,
   clampPayload,
+  shapeProjectIndicators,
   validateQualityScorePids,
   validateHighlightMetric,
   ministryNamesFromGraph,
@@ -120,7 +124,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       if ('fetchError' in r || r.status !== 200) return apiError(r);
       const json = r.json as {
         metadata?: { totalHits?: number };
-        items?: { pid: string; name: string; ministry: string; budgetAmount: number; spendTotal: number; matchedIn: string }[];
+        items?: (QualityAmounts & { pid: string; name: string; ministry: string; spendTotal: number; matchedIn: string })[];
       };
       return {
         totalHits: json.metadata?.totalHits ?? 0,
@@ -128,8 +132,8 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
           pid: i.pid,
           name: i.name,
           ministry: i.ministry,
-          budgetAmount: i.budgetAmount,
-          spendTotal: i.spendTotal,
+          budgetAmount: reportedAmount(i, 'budgetAmount'),
+          spendTotal: reportedAmount(i, 'spendTotal'),
           matchedIn: i.matchedIn,
         })),
       };
@@ -192,6 +196,14 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       return clampPayload(payload, ['items']);
     },
 
+    async getProjectIndicators(year, pid, offset) {
+      const res = await fetchApi(`/api/project-indicators/${encodeURIComponent(pid)}?year=${year}`);
+      if ('fetchError' in res || res.status !== 200) {
+        return apiError(res, shapeProjectIndicators(year, pid, undefined, offset));
+      }
+      return shapeProjectIndicators(year, pid, res.json as ProjectIndicatorsResponse, offset);
+    },
+
     async getProjectDetail(year, pid) {
       const [scoreRes, detailRes] = await Promise.all([
         fetchApi(`/api/quality-scores/${encodeURIComponent(pid)}?${qualityYearQuery(year)}`),
@@ -201,9 +213,9 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
         ? (scoreRes.json as { score?: QualityScoreProjection }).score ?? null
         : null;
       const detail = !('fetchError' in detailRes) && detailRes.status === 200
-        ? detailRes.json as {
+        ? detailRes.json as ProjectPeriod & {
             projectName?: string; ministry?: string; bureau?: string; category?: string | null;
-            startYear?: number | null; endYear?: number | null; majorExpense?: string | null;
+            majorExpense?: string | null;
             implementationMethods?: string[] | null; purpose?: string; currentIssues?: string; overview?: string;
             rsPolicies?: ProjectRsPolicy[] | null;
           }
@@ -222,13 +234,11 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
         name: score?.name ?? detail?.projectName ?? null,
         ministry: score?.ministry ?? detail?.ministry ?? null,
         bureau: score?.bureau ?? detail?.bureau ?? null,
-        budgetAmount: score?.budgetAmount ?? null,
-        execAmount: score?.execAmount ?? null,
-        spendTotal: score?.spendTotal ?? null,
+        ...(score ? reportedScoreAmounts(score) : { budgetAmount: null, execAmount: null, spendTotal: null, spendNetTotal: null }),
         totalScore: score?.totalScore ?? null,
+        spendingCheck: score?.spendingCheck,
         category: detail?.category ?? null,
-        startYear: detail?.startYear ?? null,
-        endYear: detail?.endYear ?? null,
+        ...periodForTool(detail),
         majorExpense: detail?.majorExpense ?? null,
         implementationMethods: detail?.implementationMethods ?? null,
         purpose: clampText(detail?.purpose),
@@ -248,7 +258,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       // サーバ実装と同じく、見つからない pid は { pid, error } のプレースホルダで順序を保つ
       const items = validated.pids.map(pid => {
         const projection = found.get(pid);
-        return projection ? stripLinks(projection) : { pid, error: '見つかりません' };
+        return projection ? { ...stripLinks(projection), ...reportedScoreAmounts(projection) } : { pid, error: '見つかりません' };
       });
       const payload: { items: unknown[]; notice?: string } = { items };
       if (validated.notice) payload.notice = validated.notice;
