@@ -92,11 +92,15 @@ ministryName あり  → presetType: 'ministry'
 
 ## GET /api/sankey/mof-overview
 
-財務省（MOF）予算全体ビュー用の Sankey データを返す。
+財務省の当初予算に基づき、予算全体図または会計間の繰入のサンキー図を返す。
 
-**クエリパラメータ**: なし
+| パラメータ | 省略時 | 説明 |
+|-----------|--------|------|
+| `year` | 収録済みの最新年度 | 西暦の会計年度。選択可能な年度は `metadata.availableYears` に新しい順で入る |
+| `view` | 予算全体図 | `transfer` を指定すると特別会計の財源内訳を返す |
 
-**データソース**: `public/data/mof-budget-overview-2023.json`（サーバープロセス内にタイムベースキャッシュ、TTL=1時間）
+たとえば `/api/sankey/mof-overview?year=2023&view=transfer` で2023年度の繰入を取得できる。
+年度別の [予算全体データ](data-pipeline-guide.md#2-7-mof-budget-overview財務省予算全体ビュー) をサーバープロセス内でキャッシュする。
 
 ---
 

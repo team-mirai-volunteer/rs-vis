@@ -32,6 +32,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { readUnifiedRevenue } from './unified-budget-revenue';
+import { readMofBudgetOverviewFile } from '@/lib/mof-budget-overview-file';
 import type { MOFBudgetType } from '@/types/mof-jikou';
 import type { MOFKouMokuData, MOFKouMokuItem } from '@/types/mof-kou-moku';
 import type { MofRsKouMokuLinkageData } from '@/types/mof-rs-kou-moku-linkage';
@@ -72,11 +73,12 @@ function argStr(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const BUDGET_YEAR = argNum('--budget-year');
-if (!BUDGET_YEAR) {
+const budgetYearArg = argNum('--budget-year');
+if (!budgetYearArg) {
   console.error('使用法: tsx scripts/generate-unified-budget-graph.ts --budget-year <予算年度> [--sheet <RSシート年度>] [--basis initial|supplementary|settlement]');
   process.exit(1);
 }
+const BUDGET_YEAR: number = budgetYearArg;
 const SHEET_YEAR: number = argNum('--sheet') ?? BUDGET_YEAR + 1;
 const BASIS_KEY = (argStr('--basis') ?? 'initial') as UnifiedBasis;
 if (!UNIFIED_BASES.includes(BASIS_KEY) || BASIS_KEY === 'ministry') {
@@ -194,7 +196,7 @@ function main() {
   const isRequest = linkage.metadata.rsAmountKind === 'request';
   /** 執行年度（シート年度-1）だけ支出先まで繋ぐ。予算のみ・要求の年度は sankey-svg グラフの年度が合わない */
   const svgGraph = BUDGET_YEAR === SHEET_YEAR - 1 ? readJsonMaybeGz<GraphData>(SVG_GRAPH_FILE) : null;
-  const overview = readJsonMaybeGz<{ totals?: { net?: number } }>(OVERVIEW_FILE);
+  const overview = readMofBudgetOverviewFile(OVERVIEW_FILE, BUDGET_YEAR);
   console.log(`  MOF目: ${kouMoku.items.length.toLocaleString()} 件 / 紐づけ: ${linkage.links.length.toLocaleString()} 件 (${linkage.metadata.rsAmountKind}) / sankey-svg: ${svgGraph ? `${svgGraph.nodes.length.toLocaleString()} ノード` : '無し（事業ノードは紐づけ表から作成）'}`);
 
   const inGeneralOrSpecial = (it: MOFKouMokuItem) => it.accountType === 'general' || it.accountType === 'special';
@@ -562,7 +564,7 @@ function main() {
     if (BUDGET_YEAR === SHEET_YEAR) addPriorYearAwards(nodes, addEdge);
   }
 
-  const revenue = BASIS_KEY === 'ministry' ? null : readUnifiedRevenue(BUDGET_YEAR as number, BASIS_KEY);
+  const revenue = BASIS_KEY === 'ministry' ? null : readUnifiedRevenue(BUDGET_YEAR, BASIS_KEY);
   if (revenue) {
     for (const n of revenue.nodes) nodes.set(n.id, n);
     for (const e of revenue.edges) {
@@ -582,7 +584,7 @@ function main() {
   const counts = Object.fromEntries(UNIFIED_COLUMNS.map(c => [c, countCol(c)])) as Record<UnifiedColumn, number>;
   const graph: UnifiedGraph = {
     metadata: {
-      budgetYear: BUDGET_YEAR as number,
+      budgetYear: BUDGET_YEAR,
       rsSheetYear: SHEET_YEAR,
       hasSpending: !!svgGraph,
       rsAmountKind: linkage.metadata.rsAmountKind ?? 'budget',
@@ -604,7 +606,7 @@ function main() {
         scaledDown,
         byKind,
         agency: agencyTotal,
-        overviewNet: overview?.totals?.net ?? null,
+        overviewNet: overview?.totals.net ?? null,
       },
       counts: { ...counts, edges: edgeList.length, scaledEdges },
       collapsedAccounts: nodeList.filter(n => n.collapsedByDefault).map(n => n.id),

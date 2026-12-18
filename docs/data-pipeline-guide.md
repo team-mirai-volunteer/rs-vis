@@ -20,7 +20,7 @@ RS System CSV → 各種JSON → 各ページ表示 までのデータパイプ�
 | `/subcontracts` | `subcontracts-{YEAR}.json.gz` | `normalize` → `generate-subcontracts` → `compress-data` | 1-1, 2-1, 5-1, 5-2, 5-3 |
 | `/quality` | `project-quality-scores-{YEAR}.json`, `project-quality-recipients-{YEAR}.json.gz` | `normalize` → `score-quality` → `compress-data` | 2-1, 5-1, 5-2 ＋ dictionaries/ |
 | `/entities`, `/entities-v2` | `rs{YEAR}-project-details.json.gz`, `entity-labels-csv.json`, `entity-normalization.json`, `houjin-lookup.json` | `normalize` → `generate-project-details`（+ 別途entity生成） | 1-2 |
-| `/mof-budget-overview` | `mof-budget-overview-2023.json`（Git管理済み） | `generate-mof-data`（通常再生成不要） | 財務省CSV（別途DL） |
+| `/mof-budget-overview` と `/mof-budget-overview/transfer-detail` | `mof-budget-overview-{YEAR}.json.gz` | `generate-mof-data`（通常再生成不要） | 財務省予算書ZIP内のCSV |
 
 > **Note**: `/sankey2` は現状 2024年度データのみ対応（スクリプト内ハードコード）。
 
@@ -216,30 +216,22 @@ public/data/rs{YEAR}-project-details.json.gz（Git管理）
 ### 2-7. `/mof-budget-overview`（財務省予算全体ビュー）
 
 ```
-data/download/mof_2023/（財務省CSVを手動ダウンロード・配置）
-  ↓ npm run generate-mof-data
-public/data/mof-budget-overview-2023.json（Git管理、~4KB）
-public/data/mof-funding-2024.json（Git管理、~56KB）
+data/download/mof_{YEAR}/DL{YEAR}{11001,12001,13001}.zip
+  ↓ npm run generate-mof-data -- {YEAR}
+public/data/mof-budget-overview-{YEAR}.json
+  ↓ npm run validate-mof-data -- {YEAR}
+  ↓ npm run compress-data
+public/data/mof-budget-overview-{YEAR}.json.gz
 ```
 
-| コマンド | スクリプト | 入力 |
-|---------|-----------|------|
-| `npm run generate-mof-data` | `scripts/generate-mof-budget-overview-data.ts` | `parse-mof-transfer-data.ts` 経由で `data/download/mof_2023/` を読む |
+2017〜2026年度の当初予算を収録。一般会計（11001）、特別会計（12001）、政府関係機関（13001）の
+予算書ZIPを[財務省の予算書・決算書データベース](https://www.bb.mof.go.jp/archive/)から取得する。
+たとえば2023年度だけを照合するには、3つのZIPを `data/download/mof_2023/` に置き、
+`npm run validate-mof-data -- 2023` を実行する。圧縮済みのデータもそのまま検証できる。
 
-**入力 CSV（`data/download/mof_2023/` に配置）**:
-
-| ファイル名 | 内容 |
-|-----------|------|
-| `DL202311001b.csv` | 一般会計歳出（項・目別） |
-| `DL202312001a.csv` | 特別会計歳入（一般会計からの繰入等） |
-
-取得元: 財務省「財政統計」CSVダウンロードページ（[bb.mof.go.jp/archive](https://www.bb.mof.go.jp/archive/)）  
-ファイル命名規則: `DL{YYYY}{会計区分}{連番}a/b.csv`（`11`=一般会計歳出、`12`=特別会計歳入）
-
-> **注記**: この節の記述は初期実装（2023年度・ハードコード）時点のもので古い。現行の `generate-mof-budget-overview-data.ts` は
-> 2017〜2026年度を予算書ZIP同梱CSVから全自動生成し、ハードコードは無い（詳細はスクリプト先頭コメント）。
-> MOF系の他パイプライン（`generate-mof-jikou` / `generate-mof-kou-moku` / `generate-mof-section-pages` / `generate-mof-budget`）も同様に
-> スクリプト先頭コメントを参照。
+予算全体図・会計間の繰入・原票検証・統合グラフの参考値は同じ規則で読み込む。
+生成直後のJSONを優先し、JSONがない場合や2023年度の旧形式（`specialAccount` が単数で `metadata` がない）が残っている場合は
+`.json.gz` を使う。現行形式で年度や必須項目が不正な場合は検証エラーになる。
 
 ---
 
@@ -338,7 +330,7 @@ marumie-rssystem/
 │   ├── entity-labels-csv.json  # Git管理（手動生成後コミット）
 │   ├── entity-normalization.json  # Git管理
 │   ├── houjin-lookup.json      # Git管理（任意）
-│   ├── mof-budget-overview-2023.json  # Git管理（静的）
+│   ├── mof-budget-overview-{YEAR}.json.gz  # 予算全体図・会計間の繰入
 │   └── dictionaries/*.csv      # Git管理（辞書ファイル）
 └── scripts/                    # データ生成スクリプト
 ```

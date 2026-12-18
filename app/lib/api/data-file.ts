@@ -35,8 +35,8 @@ function decodeData<T>(fileName: string, raw: Buffer): T {
   return release.items as T;
 }
 
-/** raw 優先・.gz フォールバックで読む。どちらの置き場にも無ければ null */
-export function tryReadDataJson<T>(fileName: string): T | null {
+/** 配布元とサーバーバンドルの順に、圧縮前のパスを返す。 */
+export function dataFileCandidates(fileName: string): string[] {
   // パストラバーサル防止（現状の呼び出し元は固定ファイル名だが、ユーティリティとして防御）
   if (path.basename(fileName) !== fileName) {
     throw new Error(`Invalid fileName: directory traversal is not allowed (${fileName})`);
@@ -44,11 +44,15 @@ export function tryReadDataJson<T>(fileName: string): T | null {
   // path.join の引数は文字列リテラルで書くこと（配列スプレッド等で組み立てると
   // ファイルトレーシングがパスを解析できず「プロジェクトルート全体」を依存とみなし、
   // .git や data/ 配下の GB 級ファイルまで関数に同梱される。実測 383MB 超過の事故あり）。
-  const candidates = [
+  return [
     path.join(process.cwd(), 'public', 'data', fileName),
     path.join(process.cwd(), 'data', 'server', fileName),
   ];
-  for (const base of candidates) {
+}
+
+/** raw 優先・.gz フォールバックで読む。どちらの置き場にも無ければ null */
+export function tryReadDataJson<T>(fileName: string): T | null {
+  for (const base of dataFileCandidates(fileName)) {
     if (fs.existsSync(base) && fileName !== 'astra-quality-scores-2026.json') {
       return decodeData<T>(fileName, fs.readFileSync(base));
     }
@@ -64,15 +68,7 @@ export function tryReadDataJson<T>(fileName: string): T | null {
  * 「どの年度のデータが揃っているか」を列挙するのに使う。
  */
 export function dataFileExists(fileName: string): boolean {
-  if (path.basename(fileName) !== fileName) {
-    throw new Error(`Invalid fileName: directory traversal is not allowed (${fileName})`);
-  }
-  // path.join の引数は文字列リテラルで書くこと（tryReadDataJson のコメント参照）
-  const candidates = [
-    path.join(process.cwd(), 'public', 'data', fileName),
-    path.join(process.cwd(), 'data', 'server', fileName),
-  ];
-  return candidates.some(base => fs.existsSync(base) || fs.existsSync(`${base}.gz`));
+  return dataFileCandidates(fileName).some(base => fs.existsSync(base) || fs.existsSync(`${base}.gz`));
 }
 
 /** tryReadDataJson の必須版。見つからなければ再生成手順のヒント付きでエラー */

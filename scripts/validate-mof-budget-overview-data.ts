@@ -8,38 +8,15 @@
  *
  * 使用法:
  *   tsx scripts/validate-mof-budget-overview-data.ts [FISCAL_YEAR...]
- *   デフォルト: public/data にある mof-budget-overview-*.json の全年度
- *
- * 突合の考え方は docs/mof-budget-data-guide.md 6節。
+ *   デフォルト: public/data にある mof-budget-overview-*.json(.gz) の全年度
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as zlib from 'zlib';
-import type { MOFBudgetOverview } from '@/types/mof-budget-overview';
+import { readMofBudgetOverviewFile } from '@/lib/mof-budget-overview-file';
 import { amountColumn, readBudgetTables, yen, type CsvRow } from '@/scripts/mof-budget-csv';
 
 const DATA_DIR = path.join(process.cwd(), 'public', 'data');
-
-/**
- * 生成物を読む。
- *
- * この生成物は `.gz` だけを Git 管理し、`decompress-data.sh` は展開しない
- * （サーバ側ローダが `.gz` をその場で展開して読むため）。検証も同じ前提に合わせ、
- * 生 JSON が無ければ `.gz` から読む。展開の有無で検証件数が変わるのを防ぐ。
- */
-function readOverview(year: number): MOFBudgetOverview | null {
-  const raw = path.join(DATA_DIR, `mof-budget-overview-${year}.json`);
-  if (fs.existsSync(raw)) {
-    return JSON.parse(fs.readFileSync(raw, 'utf-8')) as MOFBudgetOverview;
-  }
-  if (fs.existsSync(`${raw}.gz`)) {
-    return JSON.parse(
-      zlib.gunzipSync(fs.readFileSync(`${raw}.gz`)).toString('utf-8')
-    ) as MOFBudgetOverview;
-  }
-  return null;
-}
 
 const TRANSFER_PURPOSE_CODE = '6';
 
@@ -58,7 +35,7 @@ interface Check {
 }
 
 function validateYear(year: number): { ok: boolean; checked: number } {
-  const data = readOverview(year);
+  const data = readMofBudgetOverviewFile(path.join(DATA_DIR, `mof-budget-overview-${year}.json`), year);
   if (!data) {
     console.error(`  ${year}年度の生成物が見つかりません`);
     return { ok: false, checked: 0 };

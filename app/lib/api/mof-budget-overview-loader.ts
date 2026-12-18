@@ -2,11 +2,12 @@
  * MOF 予算全体ビューの集計データ読み込み。
  *
  * 年度ごとに1ファイル（`mof-budget-overview-{YEAR}.json`）。
- * `mof-jikou-loader.ts` と同じ方式で、収録済みの年度を実ファイルの有無から決める。
+ * 旧形式しか残っていない年度は選択肢に出さない。
  */
 
 import type { MOFBudgetOverview } from '@/types/mof-budget-overview';
-import { dataFileExists, readDataJson } from './data-file';
+import { readMofBudgetOverviewFile } from '@/lib/mof-budget-overview-file';
+import { dataFileCandidates } from './data-file';
 
 /**
  * 収録候補の会計年度（新しい順）。
@@ -19,20 +20,34 @@ const fileName = (year: number) => `mof-budget-overview-${year}.json`;
 const cache = new Map<number, MOFBudgetOverview>();
 let cachedYears: number[] | null = null;
 
-/** 生成済みの年度（新しい順） */
+function findYear(year: number): MOFBudgetOverview | null {
+  const cached = cache.get(year);
+  if (cached) return cached;
+  for (const base of dataFileCandidates(fileName(year))) {
+    const data = readMofBudgetOverviewFile(base, year);
+    if (data) {
+      cache.set(year, data);
+      return data;
+    }
+  }
+  return null;
+}
+
+/** 読み込める年度（新しい順）。1年度の破損で他年度まで開けなくなるのを防ぐ。 */
 export function availableYears(): number[] {
-  if (!cachedYears) cachedYears = CANDIDATE_YEARS.filter(y => dataFileExists(fileName(y)));
-  return cachedYears;
+  return cachedYears ??= CANDIDATE_YEARS.filter(year => {
+    try {
+      return findYear(year) !== null;
+    } catch (error) {
+      console.error(`予算全体データの読み込みに失敗しました（${year}年度）`, error);
+      return false;
+    }
+  });
 }
 
 /** 1年度分を読む（プロセス内キャッシュ） */
 export function loadYear(year: number): MOFBudgetOverview {
-  const cached = cache.get(year);
-  if (cached) return cached;
-  const data = readDataJson<MOFBudgetOverview>(
-    fileName(year),
-    `npm run generate-mof-data を実行してください（対象年度: ${year}）。`
-  );
-  cache.set(year, data);
-  return data;
+  const data = findYear(year);
+  if (data) return data;
+  throw new Error(`${year}年度の予算全体データがありません。npm run generate-mof-data -- ${year} を実行してください。`);
 }

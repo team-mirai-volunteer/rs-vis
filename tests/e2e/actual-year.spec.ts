@@ -29,6 +29,20 @@ test('予算書は最新実績と同じ年度を開き、指定した年度を�
   }
 });
 
+test('予算全体図と会計間の繰入は2023年度に切り替えて再読込できる', async ({ page }) => {
+  for (const path of ['/mof-budget-overview', '/mof-budget-overview/transfer-detail']) {
+    await page.goto(path + '?year=2024');
+    await expect(years(page)).toHaveValue('2024');
+    await years(page).selectOption('2023');
+    await expect(page).toHaveURL(url => url.searchParams.get('year') === '2023');
+    const heading = page.getByRole('heading', { level: 1, name: '2023年度（令和5年度）当初予算' });
+    await expect(heading).toBeVisible();
+    await page.reload();
+    await expect(years(page)).toHaveValue('2023');
+    await expect(heading).toBeVisible();
+  }
+});
+
 for (const path of ['/vendors', '/funds']) {
   test(path + ' の実績年度はヘッダーのAIのすぐ左で、最新の実績から選べる', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 850 });
