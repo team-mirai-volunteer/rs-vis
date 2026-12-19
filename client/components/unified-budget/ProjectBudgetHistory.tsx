@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { budgetYears, comparisonEdition } from '@/app/lib/project-budget-comparison';
 import { BudgetYearComparison } from './BudgetYearComparison';
 import { budgetAdjustments } from './BudgetYearBreakdown';
-import { comparisonYen } from '@/client/lib/formatBudgetChange';
 
 /**
  * 概算要求は「前年度の行にある翌年度要求額（RS の 翌年度要求額(合計)＝この事業の分）」をその年度に置く。
@@ -22,6 +21,8 @@ const series = [
 ] as const;
 const cache = new Map<number, ProjectBudgetHistoryResponse>();
 const tooltipRows = [series[0], ...budgetAdjustments, series[1], series[2], series[3]] as const;
+// グラフは目盛りと同じ桁数で表示し、減額補正でも絶対額から単位を選ぶ。
+const tooltipYen = (amount: number) => (amount < 0 ? '-' : '') + formatBudgetFromYen(Math.abs(amount));
 
 /**
  * グラフは実寸（px）で描く。viewBox で拡大すると幅の広いパネルで文字と高さが膨らみ、
@@ -196,11 +197,11 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default', compari
         const pending = item.key === 'executedAmount' && active.fiscalYear >= data.sheetYear;
         return <div key={item.key} className={`flex justify-between gap-2 ${item.key === 'totalBudget' ? 'border-t border-mirai-border' : ''}`}>
           <span className="text-mirai-text-secondary" style={{ color: 'color' in item ? item.color : undefined }}>{item.label}</span>
-          <span className="tabular-nums text-mirai-text">{amount === null ? (pending ? '未確定' : '未記載') : comparisonYen(amount)}</span>
+          <span className="tabular-nums text-mirai-text">{amount === null ? (pending ? '未確定' : '未記載') : tooltipYen(amount)}</span>
         </div>;
       })}
       {active.carryoverToNext !== null && <div className="flex justify-between gap-2 text-mirai-text-secondary">
-        <span>翌年度への繰越し</span><span className="tabular-nums">{comparisonYen(active.carryoverToNext)}</span>
+        <span>翌年度への繰越し</span><span className="tabular-nums">{tooltipYen(active.carryoverToNext)}</span>
       </div>}
     </div>, document.body)}
     </div>
