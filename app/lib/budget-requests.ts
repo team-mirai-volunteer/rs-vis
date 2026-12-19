@@ -4,8 +4,10 @@
  * 現状は抽出しておらず、項目としては出さない（読み取れた行があれば抽出根拠の中に補足として示す）。
  */
 import type { AcquisitionStatus, BudgetRequestDataset, BudgetRequestDocument, BudgetRequestRecord, RequestAmount, RequestDocumentType } from '@/types/budget-requests';
+import { REQUEST_ATTRIBUTION } from './budget-request-sources';
 
 export const REQUESTED_FY = 2027;
+export const REQUEST_DOWNLOAD_PATH = `/downloads/budget-requests-${REQUESTED_FY}.json.gz`;
 export const DOCUMENT_TYPE_LABELS: Record<RequestDocumentType, string> = {
   overview: '要求概要', accounting_table: '会計別表', demand_list: '要望一覧', investment_list: '特別投資枠一覧', index: '掲載ページ', unknown: '未分類',
 };
@@ -43,7 +45,7 @@ export const BUDGET_REQUEST_NOTES = [
   '概算要求・要望段階の公表資料です。成立予算・執行実績ではありません。',
   '数値は1円単位です。事項要求・空欄・抽出失敗はゼロとは異なります。',
   '概要・内訳・総計など重複しうる資料を含みます。資料横断の金額合計は算出していません。',
-  '自動取得・抽出した記載です。解釈や金額は原資料と照合してください。過年度のAI評価を当年度評価として引き継いでいません。',
+  '各府省・機関の公表資料から抽出した記載です。解釈や金額は原資料と照合してください。過年度のAI評価を当年度評価として引き継いでいません。',
 ] as const;
 
 export interface BudgetRequestFilters {
@@ -130,7 +132,7 @@ export function budgetRequestResponse(data: BudgetRequestDataset, filters: Budge
   const statusCounts = Object.fromEntries(Object.keys(ACQUISITION_STATUS_LABELS).map(status => [status, data.documents.filter(document => document.status === status).length])) as Record<AcquisitionStatus, number>;
   return {
     schemaVersion: data.schemaVersion, requestedFY: data.requestedFY, generatedAt: data.generatedAt, indexUrl: data.indexUrl,
-    metadata: { unit: 'JPY', stage: 'request', notes: BUDGET_REQUEST_NOTES }, coverage: data.coverage,
+    metadata: { unit: 'JPY', stage: 'request', notes: BUDGET_REQUEST_NOTES, attribution: REQUEST_ATTRIBUTION }, coverage: data.coverage,
     ministries: [...new Set(data.documents.map(document => document.ministry))].sort((a, b) => a.localeCompare(b, 'ja')),
     statusCounts,
     pagination: { page: filters.page, pageSize: filters.pageSize, matchingDocuments: filtered.documents.length, matchingRecords: filtered.records.length },

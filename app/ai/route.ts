@@ -6,6 +6,9 @@
  * 例の URL は実際に開ける形で載せる（AI によっては、ページに書かれた URL しか開けないため）。
  */
 import { ATTRIBUTION_TEXT } from '@/app/lib/product';
+import { RS_CSV_INDEX_PATH, RS_CSV_SUMMARIES, RS_CSV_TERMS } from '@/app/lib/rs-csv-sources';
+import { REQUEST_DOWNLOAD_PATH, REQUESTED_FY } from '@/app/lib/budget-requests';
+import { IGOMUNI_URL, REQUEST_INDEX_URL, REQUEST_TERMS_PATH } from '@/app/lib/budget-request-sources';
 import { LATEST_SHEET_YEAR, RS_COVERAGE_NOTE, fiscalYear } from '@/app/lib/rs-fiscal-year';
 import { DEFAULT_API_SHEET_YEAR, SUPPORTED_YEARS } from '@/types/rs-year';
 
@@ -20,11 +23,11 @@ function guide(base: string): string {
 この案内は要約せずに全文を読んでください。お使いの道具がページを要約して返す場合は、curl などで直接取得できるなら、この URL（${base}/ai。${base}/llms.txt も同じ内容）を取得し直してください。
 
 ## 要点（要約するときも、この6つは残してください）
-1. 金額はすべて **1円単位** です（千円単位ではありません）。答えるときは「億円」「兆円」に直してください。
+1. このサイトの API と加工データの金額は **1円単位** です（千円単位ではありません）。原資料は単位を確認し、答えるときは「億円」「兆円」に直してください。
 2. \`year\` はシートの年です。**\`year=${year}\` は${fiscal}年度**、\`year=2025\` は2024年度の実績です（対応は ${SUPPORTED_YEARS.join('・')}）。事業検索や府省別・分野別の集計で省略すると \`year=${DEFAULT_API_SHEET_YEAR}\`（${fiscalYear(DEFAULT_API_SHEET_YEAR)}年度実績）になります。最新の実績には \`year=${year}\` を指定し、答えは「〇〇年度」と書いてください。
 3. 推移・合計・府省別・分野別は、事業を1件ずつ調べずに、まず集計 API を1回呼んでください：${base}/api/stats?year=${year}&by=fiscal_year&q=${q('花粉')} （\`by\` は ministry・category・fiscal_year）
 4. **null は未確定・未報告** です。0 として数えたり、グラフに 0 で描いたりしないでください。
-5. 答えには、数字ごとの出典（どの API のどの値か）と、サイトで確かめるリンク（${base}/subcontracts/{pid}?year=${year}）を付け、**データから分かること** と **分からないこと** を分けて書いてください。出典は「${ATTRIBUTION_TEXT}」と書いてください。
+5. 答えには数字ごとの出典（API の値や原資料の URL・年度・列）と確認先（例 ${base}/subcontracts/{pid}?year=${year}）を付け、**データから分かること** と **分からないこと** を分けてください。サイトの RS 集計を使ったときの例は「${ATTRIBUTION_TEXT}」です。公式 CSV を直接集計した場合は公開元と集計者を明記してください。
 6. API の応答は JSON で、認証は不要です。応答の \`metadata.notes\`（集計 API は \`meta\`、推移 API は \`notes\`）に読み方が、\`links\` にそのまま開ける絶対 URL が入っています。
 
 このページは、利用者に頼まれて「政府予算ビュー」（${base}）のデータで国の予算を調べる AI のための案内です。以下は詳しい使い方です。
@@ -60,7 +63,28 @@ ${base}/api/stats?year=${year}&by={ministry|category|fiscal_year}
 - 例：分野ごとの予算（${fiscal}年度） → ${base}/api/stats?year=${year}&by=category
 - 例：花粉の事業の予算の推移 → ${base}/api/stats?year=${year}&by=fiscal_year&q=${q('花粉')}
 
-府省×分野の組み合わせや支出先ごとの集計など、上で足りない分析は、利用者に「MCP の追加」（接続先：${base}/api/mcp）か「リポジトリ（https://github.com/team-mirai-volunteer/rs-vis）を手元に複製して Claude Code や Codex で分析する」方法を勧めてください。
+## 全事業から条件に合う事業を抽出するとき
+
+行政事業レビュー見える化サイト（内閣官房）の「2-1 予算・執行サマリ」は次の公式 ZIP から直接取得できます。JavaScript は不要です。ダウンロードして中の CSV を UTF-8 で読みます。
+
+${RS_CSV_SUMMARIES.map(file => `- ${file.sheetYear}年版 ${file.url}`).join('\n')}
+
+- 作例 ${base}/examples/supplementary-budget は2025年版の2021〜2025年度分を使っています。年版はファイルの版で、各行の年度は「予算年度」です。
+- 「当初予算（一般会計・特別会計合計）」「補正予算（一般会計・特別会計合計）」などの合計列は会計ごとに繰り返されます。1つの年版内で「予算事業ID」×「予算年度」ごとに値が一致することを確認し、1回だけ数えます。空欄や行のない年度と、明記された0円は区別します。
+- 他の CSV（2-2 予算種別・歳出予算項目など）を含む公式 URL・確認日時・SHA-256 の一覧 ${base}${RS_CSV_INDEX_PATH}
+- 公式の更新により本サイトの集計時と版が異なる場合があります。取得できない場合やハッシュが違う場合は一覧の sourcePage で確認してください。利用条件 ${RS_CSV_TERMS}
+
+## ${REQUESTED_FY}年度の概算要求を調べるとき
+
+- 明細検索の例 ${base}/api/budget-requests?fy=${REQUESTED_FY}&q=${q('ガバメントAI')} （空欄の見出しと直下行は headings）
+- 抽出した全明細の加工データ（gzip を展開すると JSON） ${base}${REQUEST_DOWNLOAD_PATH}
+- records の request が要求額、previousYear が原表の前年度予算額です。valueYen と status を一緒に読みます。成立予算や執行実績と区別し、見出し・小計・総計と内訳を合算しないでください。
+- records の documentId を documents の id に照合し、掲載元・原資料の URL と明細の page を示してください。財務省の年度索引から一般会計・特別会計の掲載先もたどれます。 ${REQUEST_INDEX_URL}
+- RS 事業と要求書の対応例 ${base}/api/budget-request-links/1 は2025年版シートの項・目を照合した結果です。要求額は複数事業で共有する「目」全体の額です。対応なしは要求なしを意味しません。
+- 各府省・機関の明細表をチームみらいが整理・円換算しています。経済産業省と公正取引委員会の抽出元 ${IGOMUNI_URL}
+- 再利用時は原資料の表示と掲載元ごとの条件を確認してください。 ${base}${REQUEST_TERMS_PATH}
+
+上記の方法で足りない分析には、MCP（${base}/api/mcp）やリポジトリ（https://github.com/team-mirai-volunteer/rs-vis）を手元に複製して Claude Code や Codex で分析する方法もあります。
 
 ## そのほかの約束事
 

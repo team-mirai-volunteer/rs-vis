@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatYen } from '@/client/components/mof-jikou/format';
 import { requestSourceUrl } from '@/app/lib/budget-requests';
+import { IGOMUNI_DATASET, IGOMUNI_URL, requestPublisher } from '@/app/lib/budget-request-sources';
 import { requestChangeRate } from '@/app/lib/budget-request-kou-filter';
 import { unifiedProjectUrlForSheet } from '@/app/lib/unified-budget/links';
 import type { RequestJikouRow, RequestKouDetail, RequestKouRow } from '@/types/budget-request-kou';
@@ -83,6 +84,7 @@ export function RequestKouPanel({ row, requestedFY, detail, loading, error, onCl
   onRetry: () => void;
 }) {
   const [tab, setTab] = useState<'trend' | 'jikou' | 'rs'>('trend');
+  const publisher = requestPublisher(row.url);
   const hasTrend = row.trend.filter(value => value !== null).length >= 2;
   const shownTab = tab === 'trend' && !hasTrend ? 'jikou' : tab;
   const diff = row.requestYen === null || row.previousYen === null ? null : row.requestYen - row.previousYen;
@@ -104,7 +106,10 @@ export function RequestKouPanel({ row, requestedFY, detail, loading, error, onCl
           <div className="rounded-lg bg-mirai-surface p-2.5"><dt className="text-[11px] text-mirai-text-muted">{requestedFY - 1}年度 予算</dt><dd className="mt-0.5 text-base font-bold tabular-nums text-mirai-text-subtle">{formatYen(row.previousYen)}</dd></div>
           <div className="rounded-lg bg-mirai-surface p-2.5"><dt className="text-[11px] text-mirai-text-muted">増減</dt><dd className={cn('mt-0.5 text-base font-bold tabular-nums', changeClass(diff))}>{row.pattern === 'new' ? '新規' : rateText(rate)}</dd><dd className={cn('text-[11px] tabular-nums', changeClass(diff))}>{signedYen(diff)}</dd></div>
         </dl>
-        <p className="mt-2 text-[11px] text-mirai-text-muted"><SourceLink url={row.url} page={row.page}>{row.documentTitle || '原資料'}{row.page ? `（${row.page}ページ）` : ''}</SourceLink></p>
+        <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-mirai-text-muted">
+          <SourceLink url={row.url} page={row.page}>{row.documentTitle || '原資料'}{row.page ? `（${row.page}ページ）` : ''}</SourceLink>
+          {publisher && <SourceLink url={publisher.termsUrl} page={null}>{publisher.name}の利用条件</SourceLink>}
+        </p>
         {!!detail?.notes.length && <ul className="mt-2 space-y-1 rounded-lg bg-status-warn-bg p-2 text-[11px] leading-relaxed text-status-warn-fg">{detail.notes.map(note => <li key={note}>{note}</li>)}</ul>}
       </header>
       <div role="tablist" aria-label="詳細の表示" className="flex shrink-0 gap-1 border-b border-border px-3 pt-2">
@@ -124,7 +129,7 @@ export function RequestKouPanel({ row, requestedFY, detail, loading, error, onCl
                 <RequestKouTrendTable history={detail.history} kouName={row.kouName} organization={row.organization} />
                 <p className="text-[11px] leading-relaxed text-mirai-text-muted">
                   各年度の要求書に載る「要求額」と「前年度予算額」（前年度の当初予算）を並べています。補正予算は含みません。年度をまたぐ対応は会計・組織・項名で取り、名称変更や移管は額の近さから推定しています（名前が違う年度は表に橙色で表示）。
-                  {detail.history[0].fy}〜{detail.history.at(-2)!.fy}年度は igomuni/nihon-no-yosan の抽出結果（MIT）から作っています。
+                  {detail.history[0].fy}〜{detail.history.at(-2)!.fy}年度は <SourceLink url={IGOMUNI_URL} page={null}>{IGOMUNI_DATASET}（r2）</SourceLink> の抽出データを利用しています。
                 </p>
               </div>
             ) : <p className="p-3 text-xs text-mirai-text-muted">過年度の要求書でこの項をたどれませんでした（新設の項か、名前・組織が大きく変わった項です）。</p>

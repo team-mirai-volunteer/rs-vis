@@ -16,9 +16,10 @@ import { HeaderHelp } from '@/client/components/HeaderHelp';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
-  ACQUISITION_STATUS_LABELS, BUDGET_REQUEST_NOTES, DOCUMENT_KIND_LABELS, DOCUMENT_TYPE_LABELS, documentKind,
+  ACQUISITION_STATUS_LABELS, BUDGET_REQUEST_NOTES, DOCUMENT_KIND_LABELS, DOCUMENT_TYPE_LABELS, REQUEST_DOWNLOAD_PATH, documentKind,
   formatRequestAmount, recordLocation, requestSourceUrl, type BudgetRequestResponse,
 } from '@/app/lib/budget-requests';
+import { IGOMUNI_DATASET, IGOMUNI_URL, isExternalExtraction, requestPublisher, REQUEST_TERMS_PATH } from '@/app/lib/budget-request-sources';
 import {
   EMPTY_REQUEST_KOU_FILTERS, accountLabel, activeRequestKouFilterCount, filterRequestKouRows, organizationLabel, requestChangeRate, requestKouTotal,
   type RequestKouChange, type RequestKouFilterState,
@@ -143,11 +144,11 @@ function BudgetRequestsHelp() {
       <li>各府省の「歳出概算要求書」の明細表から、項（予算の基本単位）ごとに前年度予算額と要求額を並べています。単位は原資料の千円を円に換算。</li>
       <li>同じ項が複数府省の資料に同じ額で載るとき（共管の特別会計など）は1行にまとめています。額が違えば府省ごとの持ち分として別の行です。</li>
       <li>特別会計には他の会計からの繰入が含まれ、会計をまたいで足すと二重計上になります。合計は会計を1つに絞ったときだけ出します。</li>
-      <li>経済産業省・公正取引委員会は公開元が当方の自動取得を拒否するため、igomuni/nihon-no-yosan の抽出結果（MIT）から取り込んでいます。</li>
-      <li>推移（2023〜2026年度）は igomuni/nihon-no-yosan が抽出した過年度の明細表から作り、会計・組織・項名で年度をつないでいます。名称変更・移管は額の近さから推定しています。当初予算は各年度の要求書に載る前年度予算額で、補正予算を含みません。</li>
+      <li>推移は会計・組織・項名で年度をつなぎ、名称変更・移管は額の近さから推定しています。当初予算は各年度の要求書に載る前年度予算額で、補正予算を含みません。</li>
     </ul>
-    <h2 className="mb-2 mt-4 text-[13px] font-bold">資料と取得状況</h2>
-    <p>取得成功歴には過去の成功を、抽出行のある資料には一部抽出を含みます。取得日時は原本を保存した時点です。内容・状態が変わらない再確認では更新日時を変更しません。</p>
+    <h2 className="mb-2 mt-4 text-[13px] font-bold">出典と取得状況</h2>
+    <p>チームみらいが各府省・機関の明細表を加工しています。経済産業省・公正取引委員会の2027年度分と、2023〜2026年度の推移には <SourceLink url={IGOMUNI_URL}>{IGOMUNI_DATASET}（r2）</SourceLink> の抽出データを使用しています。再利用の際は<a href={REQUEST_TERMS_PATH} className="text-primary-accent underline">掲載元別の利用条件</a>をご確認ください。</p>
+    <p className="mt-2">取得成功歴には過去の成功を、抽出行のある資料には一部抽出を含みます。直接取得した資料には原本の取得日時、外部抽出分にはデータセットの公開日時を表示します。内容・状態が変わらない再確認では更新日時を変更しません。</p>
   </HeaderHelp>;
 }
 
@@ -307,7 +308,11 @@ function SearchView({ view, params, updateUrl }: { view: 'records' | 'documents'
           ))}
           <p className="col-span-full text-[11px] leading-relaxed text-mirai-text-muted">
             取得失敗 {data.statusCounts.fetch_failed + data.statusCounts.extraction_failed}件・対象外/未対応 {data.statusCounts.unsupported}件・一部抽出 {data.statusCounts.partial}件。未収録の資料や抽出漏れがあります。内容・状態の更新 {date(data.generatedAt)}。
-            {' '}<SourceLink url={data.indexUrl}>財務省の掲載一覧</SourceLink>
+            <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+              <SourceLink url={data.indexUrl}>財務省の掲載一覧</SourceLink>
+              <a href={REQUEST_DOWNLOAD_PATH} download className="text-primary-accent underline">抽出した全明細（JSON.gz）</a>
+              <a href={REQUEST_TERMS_PATH} className="text-primary-accent underline">掲載元別の利用条件</a>
+            </span>
           </p>
         </section>
       )}
@@ -380,6 +385,7 @@ function Select({ label, value, onChange, options, all }: { label: string; value
 const LEVEL_LABEL: Record<BudgetRequestRecord['aggregationFlag'], string> = { total: '組織計', subtotal: '小計', detail: '内訳', unknown: '—' };
 
 function RecordRow({ record, document }: { record: BudgetRequestRecord; document?: BudgetRequestDocument }) {
+  const publisher = requestPublisher(record.provenance.url);
   const request = record.amounts.request.status === 'numeric' ? record.amounts.request.valueYen : null;
   const previous = record.previousYear.status === 'numeric' ? record.previousYear.valueYen : null;
   const diff = request === null || previous === null ? null : request - previous;
@@ -398,14 +404,19 @@ function RecordRow({ record, document }: { record: BudgetRequestRecord; document
           <ChevronDown className="hidden size-4 self-center text-mirai-text-muted transition-transform group-open:rotate-180 sm:block" aria-hidden="true" />
         </summary>
         <div className="space-y-2 border-t border-border bg-mirai-surface/50 px-3 py-2 text-[11px] leading-relaxed">
-          <p><SourceLink url={record.provenance.url} page={record.provenance.page}>原資料を開く</SourceLink><span className="ml-2 text-mirai-text-muted">{recordLocation(record)}</span></p>
+          <p className="flex flex-wrap gap-x-2 gap-y-1">
+            <SourceLink url={record.provenance.url} page={record.provenance.page}>原資料を開く</SourceLink>
+            <span className="text-mirai-text-muted">{recordLocation(record)}</span>
+            {publisher && <SourceLink url={publisher.termsUrl}>{publisher.name}の利用条件</SourceLink>}
+            {isExternalExtraction(document) && <SourceLink url={IGOMUNI_URL}>抽出データの配布元</SourceLink>}
+          </p>
           <pre className="whitespace-pre-wrap break-words rounded-lg border border-border bg-card p-2 font-sans">{record.provenance.rawQuote || '原文引用は保存されていません。'}</pre>
           <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             <Detail label="資料名">{document?.title ?? '資料名未特定'}</Detail>
             <Detail label="要求番号・科目コード">{[record.requestNumber, ...record.itemCodes].filter(Boolean).join('・') || '未特定'}</Detail>
             <Detail label="要求額（原文）">{record.amounts.request.raw || '記載なし'}（{record.originalUnit ?? '単位未特定'}）</Detail>
             <Detail label="前年度の記載">{formatRequestAmount(record.previousYear)}（{record.previousYearComparisonBasis ?? '比較基準未特定'}）</Detail>
-            <Detail label="取得日時">{date(record.provenance.retrievedAt)}</Detail>
+            <Detail label={isExternalExtraction(document) ? '抽出データ公開日時' : '取得日時'}>{date(record.provenance.retrievedAt)}</Detail>
             <Detail label="抽出方法">{record.provenance.extractionMethod}</Detail>
           </dl>
           {!!record.provenance.validation.length && <p className="text-status-warn-fg">検証上の注意: {record.provenance.validation.join(' ／ ')}</p>}
@@ -417,6 +428,7 @@ function RecordRow({ record, document }: { record: BudgetRequestRecord; document
 
 function DocumentRow({ document }: { document: BudgetRequestDocument }) {
   const failed = ['fetch_failed', 'extraction_failed'].includes(document.status);
+  const publisher = requestPublisher(document.url);
   return (
     <li data-testid="request-document">
       <details className="group">
@@ -430,11 +442,16 @@ function DocumentRow({ document }: { document: BudgetRequestDocument }) {
           <ChevronDown className="hidden size-4 self-center text-mirai-text-muted transition-transform group-open:rotate-180 sm:block" aria-hidden="true" />
         </summary>
         <div className="space-y-1.5 border-t border-border bg-mirai-surface/50 px-3 py-2 text-[11px] leading-relaxed">
-          <p><SourceLink url={document.url}>原資料を開く</SourceLink>{document.parentUrl && <> ・ <SourceLink url={document.parentUrl}>掲載ページ</SourceLink></>}</p>
+          <p className="flex flex-wrap gap-x-3 gap-y-1">
+            <SourceLink url={document.url}>原資料を開く</SourceLink>
+            {document.parentUrl && <SourceLink url={document.parentUrl}>掲載ページ</SourceLink>}
+            {publisher && <SourceLink url={publisher.termsUrl}>{publisher.name}の利用条件</SourceLink>}
+            {isExternalExtraction(document) && <SourceLink url={IGOMUNI_URL}>抽出データの配布元</SourceLink>}
+          </p>
           {document.error && <p className="text-status-warn-fg">取得・抽出上の問題: {document.error}</p>}
           <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             <Detail label="状況">{ACQUISITION_STATUS_LABELS[document.status]}（リンクの分類: {DOCUMENT_TYPE_LABELS[document.documentType]}）</Detail>
-            <Detail label="取得日時">{date(document.retrievedAt)}</Detail>
+            <Detail label={isExternalExtraction(document) ? '抽出データ公開日時' : '取得日時'}>{date(document.retrievedAt)}</Detail>
             <Detail label="記録時の最終試行">{document.status === 'discovered' && !document.retrievedAt ? '未試行' : date(document.lastAttemptAt)}</Detail>
             <Detail label="改訂番号">{document.revision}</Detail>
             <Detail label="資料ハッシュ（SHA-256）"><span className="break-all font-mono text-[10px]">{document.hash ?? '未取得'}</span></Detail>

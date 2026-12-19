@@ -183,7 +183,7 @@ export default function Home() {
         <div className="mx-auto max-w-6xl">
           <p className="font-bold">チームみらい</p>
           <p className="mt-1 text-white/80">
-            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したもので、国が作成したものではありません。
+            行政事業レビュー見える化サイト（RS）、財務省 予算書・決算書データベース、各府省・機関の概算要求書などをチームみらいが加工したもので、国が作成したものではありません。
             AI による評価はスクリーニングであり、結論ではありません。
           </p>
           <LegalLinks />

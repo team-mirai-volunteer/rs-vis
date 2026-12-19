@@ -13,11 +13,11 @@ import type {
 } from '@/types/budget-request-kou';
 
 import { buildHistory, historyKey, pastHistoryRows, type CurrentKou } from '@/app/lib/budget-request-history';
+import { IGOMUNI_DATASET, IGOMUNI_VERSION, isExternalExtraction } from '@/app/lib/budget-request-sources';
 
 const JIKO_CODE = /^\d{2}-\d{2}$/;
 const KOU_CODE = /^\d{3}$/;
 const MOKU_CODE = /^\d{5}-\d{1,4}-\d{2}-\d{4}$/;
-const EXTERNAL_NOTE = /^外部抽出:/;
 
 export function normalizeRequestName(value: string | null | undefined): string {
   return (value ?? '').normalize('NFKC').replace(/[\s　]/g, '').replace(/[・･]/g, '');
@@ -143,7 +143,7 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
       kouCode: kou.itemCodes.at(-1)!, kouName: kou.projectName.replace(/\s+/g, ''),
       requestYen, previousYen, itemRequest, pattern: patternOf(requestYen, previousYen, itemRequest), transfer,
       jikouCount: jikou.length, mokuCount: moku.size, rsProjectCount: 0, hasWarnings: warnings,
-      external: !!doc?.validation.some(note => EXTERNAL_NOTE.test(note)),
+      external: isExternalExtraction(doc),
       url: kou.provenance.url, page: kou.provenance.page, documentTitle: doc?.title ?? '', trend: [],
     };
     groups.set(key, { row, records: [kou], urls: new Set([kou.provenance.url]) });
@@ -271,7 +271,7 @@ export function requestKouDetail(index: RequestKouIndex, id: string): RequestKou
   if (group.row.ministries.length > 1) notes.push(`${group.row.ministries.join('・')}の資料に同じ額で載る項です（共管）。`);
   if (group.row.transfer) notes.push('他の会計への繰入を含みます。会計をまたいで足すと二重計上になります。');
   if (group.row.itemRequest) notes.push('額を示さない「事項要求」を含みます。要求額は年末の予算編成で決まります。');
-  if (group.row.external) notes.push('この資料は公開元が当方の自動取得を拒否するため、igomuni/nihon-no-yosan の抽出結果から取り込んでいます。');
+  if (group.row.external) notes.push(`この資料は ${IGOMUNI_DATASET}（${IGOMUNI_VERSION}）の抽出データを利用しています。`);
   if (group.row.hasWarnings) notes.push('抽出時の検証で注意（小計の不一致など）があります。金額は原資料で確認してください。');
   const history = index.history.get(id) ?? [];
   if (history.some(point => normalizeRequestName(point.kouName) !== normalizeRequestName(group.row.kouName) || normalizeRequestName(point.organization) !== normalizeRequestName(group.row.organization))) {

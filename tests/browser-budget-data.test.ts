@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { tryReadDataJson } from '../app/lib/api/data-file';
+import { requestDataset } from './fixtures/budget-requests-ui';
+import { REQUEST_DOWNLOAD_PATH } from '../app/lib/budget-requests';
 
 test('開発起動では古いグラフを更新し、新しい手元のJSONとサーバー専用データを保護する', async () => {
   const cwd = process.cwd();
@@ -26,8 +28,16 @@ test('開発起動では古いグラフを更新し、新しい手元のJSONと�
     utimesSync(svg + '.gz', 1, 1);
     writeFileSync(join(directory, 'subcontracts-2025.json.gz'), gzipSync('{}'));
     writeFileSync(join(directory, 'rs2025-project-budget-history.json.gz'), gzipSync('{}'));
+    const requestPath = join(directory, 'budget-requests-2027.json');
+    writeFileSync(requestPath, '{"old":true}');
+    utimesSync(requestPath, 1, 1);
+    writeFileSync(requestPath + '.gz', gzipSync(JSON.stringify(requestDataset())));
     process.chdir(root);
     await import('../tools/build-browser-data');
+    const download = gunzipSync(readFileSync(join(root, 'public', REQUEST_DOWNLOAD_PATH))).toString('utf8');
+    assert.equal(JSON.parse(download).records.length, requestDataset().records.length);
+    assert.doesNotMatch(download, /rawQuote/);
+    assert.equal(readFileSync(requestPath, 'utf8'), '{"old":true}');
     assert.equal(readFileSync(graph, 'utf8'), '{"updated":true}');
     assert.equal(readFileSync(svg, 'utf8'), '{"local":true}');
     assert.equal(readFileSync(join(directory, 'subcontracts-2025.json'), 'utf8'), '{}');

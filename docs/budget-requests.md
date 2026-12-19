@@ -6,6 +6,17 @@
 
 起点は [財務省2027年度索引](https://www.mof.go.jp/policy/budget/budger_workflow/budget/fy2027/index.html) です。概要・一般会計・特別会計の3つのリンク表のURLをHTMLから発見し、そこに実際に掲載された府省のURLをたどります。府省別のファイルURLを連番推測で生成しません。特別会計の行名は所管名と取り違えず、一般会計等の掲載先URLとの一致で所管を対応させます。空セルや読めない公開先から資料URLを捏造しません。
 
+## 分析用の明細と出典
+
+`npm run build:browser-data`（開発起動時・本番ビルド時にも実行）で、明細検索と同じデータから `/downloads/budget-requests-2027.json.gz` を生成します。作成したファイルはGitに含めません。原本PDFは各機関のサイトへリンクします。
+
+- `metadata.attribution` に公開元、加工者、変換内容、利用条件と外部データの取得版があります。原資料の利用条件は各機関の掲載ページと個別表示を確認してください。掲載元を追加するときは `app/lib/budget-request-sources.ts` の利用条件へのリンクも確認します。
+- `records` は通常の要求額と前年度予算額を抽出した行です。金額は円単位です。0円・未記載・事項要求・抽出失敗は `status` で区別します。金額のない見出しも含み、資料内の階層は `parentId` でたどれます。小計・総計を含むため、全行を合算できません。
+- `documentId` で `documents` の `id` を参照し、原資料URL・掲載元・利用条件・取得日時・PDFのSHA-256と行ごとのページを照合できます。外部抽出分の `retrievedAt` は空にし、配布版の公開日時を `externalPublishedAt` に記録します。
+- 一括取得用ファイルには原文抜粋、原表のセルの文字列、内部の検証メモを含めません。科目名の末尾に混入した表の罫線を除きます。従来の検索APIや抽出検証用データには引き続き原文欄があります。
+
+RSシステムの元CSVは行政事業レビュー見える化サイトの公式ZIPを案内します。`public/rs-csv-links.json` にリンク・年版・確認日時とSHA-256を記録しています。`python tools/check-rs-csv-links.py` を実行すると原本を保存せずに確認できます。差し替え時は掲載ページから配布物と列名を確認して一覧を更新します。過年度の年版でも、現在の配布物と取り込み時の版が一致するとは限りません。
+
 ## 実行
 
 ```sh
@@ -97,12 +108,12 @@ HTMLコメント、フッター、サイドバー等を資料リンクとして�
 - 資料の種類（`documentKind`、`app/lib/budget-requests.ts`）: 取得後の中身で「要求書（明細表）／歳入見積（対象外）／要望一覧／投資枠一覧／要求の概要／参考資料／掲載ページ」に分け、資料一覧の絞り込みとバッジに使う。リンク文言から推定した `documentType` は「リンクの分類」として併記
 - 原資料を取得できていない府省は `coverage: 'not-crawled'` で、画面には未取得の注記だけを出す。特定の府省だけ取り直すときは `npx tsx scripts/ingest-budget-request-ministry.ts <府省名>`（データセットにあるその府省の掲載ページから同じ規則でたどり直し、資料と行を差し替える。他の府省には触れない）→ `npm run validate:budget-requests` → `npm run generate-budget-request-links`
 - 厚生労働省: 要求書（`27syokan/dl/05-{1,2,3,4}b-01.pdf`。一般会計・労働保険特会・年金特会・子ども・子育て支援特会）は 2026-11 以降の掲載で文字層が付き、2026-12-09 の再取得で 10,447 行を抽出。一般会計の要求書は表紙が「歳出概算要求書 厚生労働省所管」で本文に「一般会計」と書かれないため、抽出器は表紙（1 ページ目が「歳出概算要求書」「所管」を含み「特別会計」を含まない）から一般会計と判定する
-- 経済産業省・公正取引委員会: 公開元がトップページを含め当方の UA（`rs-vis-budget-requests/1.0`）を HTTP 403 で拒否する。UA の偽装はしない。対象の URL は `scripts/data/budget-request-manual-sources.json`（掲載ページと igomuni/nihon-no-yosan の取得先一覧で確認）
-  - 通常: igomuni の参照データセット（GitHub Release `dataset-reference-v0-r2` の `reference-v0.tar.gz`。MIT、元資料は公共データ利用規約 第1.0版）を展開し、`npx tsx scripts/import-budget-request-igomuni.ts --dir <展開先>` で明細表 CSV を取り込む（`scripts/import-budget-request-igomuni.ts`）。データセットの `manifest.json` の SHA-256 で使う CSV・文字起こしを照合し、一致しなければ止まる。資料の hash は igomuni が記録した原本 PDF の SHA-256、原文（rawQuote）は igomuni の文字起こしの該当行、取得日時はリリースの公開日時。資料には「外部抽出:」の注記が付き、当方に原本が無いので `reprocess-budget-requests.ts` は再抽出せず行を保つ
+- 経済産業省・公正取引委員会は、取り込み時に当方の UA（`rs-vis-budget-requests/1.0`）で HTTP 403 が返ったため、外部の抽出結果を利用した。UA の偽装はしない。対象の URL は `scripts/data/budget-request-manual-sources.json`（掲載ページと igomuni/nihon-no-yosan の取得先一覧で確認）
+  - [igomuni/nihon-no-yosan の参照データセット](https://github.com/igomuni/nihon-no-yosan/releases/tag/dataset-reference-v0-r2) の `reference-v0.tar.gz` を展開し、`npx tsx scripts/import-budget-request-igomuni.ts --dir <展開先>` で明細表 CSV を取り込む。[提供元の説明](https://github.com/igomuni/nihon-no-yosan/blob/dataset-reference-v0-r2/README.md)ではコードにMITを適用し、データは各出典の条件に従う。データセットの `manifest.json` の SHA-256 で使う CSV・文字起こしを照合し、一致しなければ止まる。資料の hash は igomuni が記録した原本 PDF の SHA-256、原文（rawQuote）は igomuni の文字起こしの該当行、取得日時はリリースの公開日時。資料には「外部抽出:」の注記が付き、当方に原本が無いので `reprocess-budget-requests.ts` は再抽出せず行を保つ
   - 階層: CSV に字下げが無いので、組織は表紙の（組織）一覧と総表（3 桁コードの直後にまた 3 桁コードが来る行）、項は総表に出る 3 桁コード行で判定する。明細表でそれ以外の 3 桁・2 桁コード行は事項内の小区分として事項の直下に並べる（入れ子は復元しない。そのため事項・組織の小計確認で不一致の注記が出ることがある。RS との照合は 項・目 の行だけを使うので影響しない）。目細（02-0100 職員俸給 など）は目の内訳なので取り込まない。府省別合計（`aggregationFlag: 'total'`）は一般会計の組織行だけ
   - 2026-12-09 の取り込み: 経済産業省 7 書（一般会計・エネルギー対策特会 4 勘定・復興特会・特許特会）1,493 行、公正取引委員会 193 行。経済産業省の一般会計は組織計 1 兆 237 億円（前年度 8,694 億円）
   - 原本をブラウザで保存できた場合: `data/budget-requests/manual/<URL のファイル名>` に置き、`npm run import:budget-requests-manual` で原本から抽出し直す（`scripts/import-budget-request-manual.ts`。SHA-256 で原本保存、「手動取得」の注記）。当方の抽出がある資料は igomuni の取り込みで上書きしない
-  - 無人更新では 403 のまま失敗するが、最終成功時の抽出結果（igomuni 由来を含む）を保持する。将来 403 が解けて原本を取得できれば、通常の抽出に置き換わる
+  - 無人更新で 403 が返った場合は最終成功時の抽出結果（igomuni 由来を含む）を保持する。原本を取得できれば、通常の抽出に置き換わる
 
 ## 画面（`/budget-requests`）
 

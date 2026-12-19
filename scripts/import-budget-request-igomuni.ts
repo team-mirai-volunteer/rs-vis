@@ -16,7 +16,7 @@
  * 使い方: npx tsx scripts/import-budget-request-igomuni.ts --dir <reference-v0.tar.gz を展開したフォルダ> [--fy 2027]
  * 実行後: npm run validate:budget-requests && npm run generate-budget-request-links
  *
- * igomuni/nihon-no-yosan は MIT License。元資料は各府省（公共データ利用規約 第1.0版）。
+ * MIT は同プロジェクトのコードに適用。データの利用条件は各原資料の掲載元に従う。
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -28,11 +28,10 @@ import { sourceDocument } from './budget-requests-discover';
 import { parseRequestAmount, validateRequestSubtotals } from './budget-requests-extract';
 import { assembleDataset } from './ingest-budget-request-ministry';
 import type { ManualSource } from './import-budget-request-manual';
+import { EXTERNAL_NOTE_PREFIX, IGOMUNI_DATASET, IGOMUNI_NOTE, IGOMUNI_VERSION } from '../app/lib/budget-request-sources';
 
-export const IGOMUNI_RELEASE = 'igomuni/nihon-no-yosan dataset-reference-v0-r2';
-export const IGOMUNI_NOTE_PREFIX = '外部抽出:';
-export const igomuniNote = (pdfSha256: string) =>
-  `${IGOMUNI_NOTE_PREFIX} 公開元が当方の自動取得を拒否するため、${IGOMUNI_RELEASE} の明細表 CSV から変換しました（原本 PDF の SHA-256 は igomuni の記録。当方は原本を保持していないため再抽出の対象外）`;
+export const IGOMUNI_RELEASE = `${IGOMUNI_DATASET} ${IGOMUNI_VERSION}`;
+export const IGOMUNI_NOTE_PREFIX = EXTERNAL_NOTE_PREFIX;
 const METHOD = 'igomuni-reference-v0-detail-table';
 
 export function parseCsv(text: string): string[][] {
@@ -232,7 +231,7 @@ export function importIgomuni(data: BudgetRequestDataset, sources: ManualSource[
     const converted = convertIgomuniDocument(doc, files);
     doc.recordCount = converted.records.length;
     doc.status = converted.validation.some(note => !note.startsWith('小計の不一致')) ? 'partial' : 'extracted';
-    doc.validation = [igomuniNote(entry.pdf.sha256), `取得: igomuni ${entry.pdf.acquisition === 'manual' ? '手動取得' : '自動取得'}（${entry.pdf.pageCount} ページ）・利用条件 ${entry.terms.status}`,
+    doc.validation = [IGOMUNI_NOTE, `取得: igomuni ${entry.pdf.acquisition === 'manual' ? '手動取得' : '自動取得'}（${entry.pdf.pageCount} ページ）・利用条件 ${entry.terms.status}`,
       ...(converted.skipped ? [`目細 ${converted.skipped} 行は目の内訳のため取り込んでいません`] : []), ...converted.validation];
     documents.set(doc.id, doc);
     records.set(doc.id, converted.records);

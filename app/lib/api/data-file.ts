@@ -50,10 +50,11 @@ export function dataFileCandidates(fileName: string): string[] {
   ];
 }
 
-/** 予算推移は旧形式の展開済み JSON が残った開発環境でも、新しい方のデータを使う。 */
+/** 予算推移と概算要求は、古い展開済み JSON が残っていても新しい方を使う。 */
 function shouldReadRawData(base: string, fileName: string): boolean {
   if (fileName === 'astra-quality-scores-2026.json' || !fs.existsSync(base)) return false;
-  if (!fileName.endsWith('-project-budget-history.json') || !fs.existsSync(base + '.gz')) return true;
+  const compareDates = fileName.endsWith('-project-budget-history.json') || /^budget-requests-\d{4}\.json$/.test(fileName);
+  if (!compareDates || !fs.existsSync(base + '.gz')) return true;
   return fs.statSync(base).mtimeMs >= fs.statSync(base + '.gz').mtimeMs;
 }
 

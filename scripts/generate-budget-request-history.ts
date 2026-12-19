@@ -9,7 +9,7 @@
  * 使い方: npx tsx scripts/generate-budget-request-history.ts --dir <reference-v0.tar.gz を展開したフォルダ>
  * 出力: public/data/budget-request-history-2027.json(.gz)
  *
- * igomuni/nihon-no-yosan は MIT License。元資料は各府省（公共データ利用規約 第1.0版）。
+ * MIT は同プロジェクトのコードに適用。データの利用条件は各原資料の掲載元に従う。
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';

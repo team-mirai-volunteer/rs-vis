@@ -1,8 +1,8 @@
 /**
  * RSシステム（rssystem.go.jp）のCSV ZIPを Playwright で取得する。
  *
- * ダウンロードページはJS描画で、ZIPリンクは <a> ではなくクリック要素のため
- * curl/WebFetch では取れない。リポジトリ既存の Playwright（@playwright/test の
+ * ページから配布先を検出するにはJS描画とクリックが必要（確認済みURLは public/rs-csv-links.json から直接取得可能）。
+ * リポジトリ既存の Playwright（@playwright/test の
  * Chromium）でページを開き、ファイル名テキストの行にある「ZIP」をクリックして
  * download イベントで保存する。
  *
