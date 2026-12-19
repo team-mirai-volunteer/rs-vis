@@ -4,13 +4,13 @@ import { money } from './format';
 
 export const BudgetReference = memo(function BudgetReference() {
   const budget = CURRENT_BUDGET;
-  return <section data-testid="general-account-budget" className="min-w-0 space-y-2 border-t border-mirai-border pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-      <h3 className="text-sm">国の一般会計予算 <span className="rounded bg-mirai-surface-warm px-2 py-1 text-xs">公表予算</span></h3>
+  return <section data-testid="general-account-budget" className="min-w-0 space-y-2 border-t border-mirai-border pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
+      <h3 className="text-sm font-medium">国の一般会計予算 <span className="rounded bg-mirai-surface-warm px-2 py-1 text-xs">規模の参考</span></h3>
       <p className="text-xl font-bold tabular-nums">{money(budget.amount)}</p>
       <p className="text-xs">{budget.label}</p>
-      <p className="text-xs text-mirai-text-subtle">追加の財政措置の規模を考えるための参考です。試算の一般政府は地方・社会保障基金も含むため、この金額とは合算しません。</p>
+      <p className="text-xs leading-relaxed text-mirai-text-subtle">試算には地方・社会保障基金も含むため、国の一般会計予算と追加の財政措置は合算しません。</p>
       <details><summary className="cursor-pointer text-sm font-bold">一般会計の歳入・歳出内訳</summary><div className="mt-3 space-y-4">
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 2xl:grid-cols-2">
         {([['歳出の内訳', budget.expenditure], ['歳入の内訳', budget.revenue]] as const).map(([heading, rows]) => <section key={heading} className="min-w-0">
           <h4 className="mb-3 text-sm font-bold">{heading}</h4>
           <dl className="space-y-3">{rows.map(row => <div key={row.label}>

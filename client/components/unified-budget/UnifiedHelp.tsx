@@ -12,28 +12,42 @@ import { AI_EVALUATION_NATURE, AI_EVALUATION_TITLE, AXIS_META } from '@/client/c
 import { fiscalYearLabel, rsSheetLabel } from '@/app/lib/rs-fiscal-year';
 
 /** プロンプトを書き出してあるシート年度。無い年度は最新の版を案内する */
-const PROMPT_YEARS = [2025, 2024];
+const PROMPT_YEARS = [2026, 2025, 2024];
 
 export function PromptText({ sheetYear }: { sheetYear: number }) {
   const year = PROMPT_YEARS.includes(sheetYear) ? sheetYear : PROMPT_YEARS[0];
-  const [text, setText] = useState<string | null | undefined>(undefined);
+  return year === 2026 ? <>
+    <p className="mt-2 text-mirai-text-secondary">
+      2026年版は、成果指標と目標のつながりの取り込みを修正し、全事業の成果設計と検証可能性を再採点しました。
+    </p>
+    <p className="mt-1 text-mirai-text-muted">「原票照合」で始まる所見は、実績欄の空欄と0を区別するため、原票の記載状況を表示しています。点数はAIの判定を使っています。</p>
+    <PromptFile file="outcome-prompt-2026" label="再採点に使った成果設計・検証可能性の基準と点検手順" />
+    <details className="mt-2">
+      <summary className="cursor-pointer text-mirai-text-secondary">初回の採点基準（費用対内容・必要性・政策類型に使用）</summary>
+      <p className="mt-1 text-mirai-text-muted">成果設計と検証可能性には、上の再採点の基準を適用しています。</p>
+      <PromptFile file="prompt-2026" label="初回のシステムプロンプト" />
+    </details>
+  </> : <PromptFile key={year} file={`prompt-${year}`} label={`${rsSheetLabel(year)}（${fiscalYearLabel(year)}）の採点に使ったシステムプロンプト`} />;
+}
+
+function PromptFile({ file, label }: { file: string; label: string }) {
+  const url = `/policy-evaluation/${file}.txt`;
+  const [text, setText] = useState<string | null | undefined>();
   useEffect(() => {
     let cancelled = false;
-    fetch(`/policy-evaluation/prompt-${year}.txt`)
+    fetch(url)
       .then(res => (res.ok ? res.text() : null))
       .then(t => { if (!cancelled) setText(t); })
       .catch(() => { if (!cancelled) setText(null); });
     return () => { cancelled = true; };
-  }, [year]);
+  }, [url]);
   if (text === undefined) return <p role="status" className="mt-2 text-mirai-text-muted">読み込み中…</p>;
-  if (text === null) return <p className="mt-2 text-mirai-text-muted">プロンプトを読み込めませんでした。</p>;
-  // ファイル冒頭の「# 採点モデル: 〜」（scripts/export-evaluation-prompt.mjs が書く）
+  if (text === null) return <p className="mt-2 text-mirai-text-muted">{label}を読み込めませんでした。</p>;
   const model = /^# 採点モデル: (.+)$/m.exec(text)?.[1];
   return <>
-    {model && <p className="mt-2 text-mirai-text-secondary"><span className="font-bold">採点モデル</span>　{model}</p>}
-    <p className="mt-2 text-mirai-text-muted">{rsSheetLabel(year)}（{fiscalYearLabel(year)}）の採点に使った全文です。</p>
-    {/* リンクは文の途中で折り返さないよう、独立した行に置く */}
-    <p className="mt-1"><a href={`/policy-evaluation/prompt-${year}.txt`} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-primary underline underline-offset-4 hover:text-primary-accent">テキストで開く ↗</a></p>
+    <p className="mt-2 text-mirai-text-secondary">{label}</p>
+    {model && <p className="mt-1 text-mirai-text-muted"><span className="font-bold">採点モデル</span>　{model}</p>}
+    <p className="mt-1"><a href={url} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-primary underline underline-offset-4 hover:text-primary-accent">テキストで開く ↗</a></p>
     <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-mirai-surface p-2 text-[11px] leading-relaxed text-mirai-text-secondary">{text}</pre>
   </>;
 }
@@ -49,6 +63,11 @@ export function UnifiedHelp({ sheetYear }: { sheetYear: number }) {
             <dd>各列は金額の大きい順に上位だけを出し、残りは「1,234事業」のような集約ノードにまとめます。上部のバーで表示件数と表示位置を変えられます。</dd></div>
           <div><dt className="font-bold text-mirai-text">「その他」</dt>
             <dd>支出先名が「その他」の行は、行政側が上位以外の支出先をまとめて記載したものです。図の集約ノード（「N支出先」）とは別のものです。</dd></div>
+          <div><dt className="font-bold text-mirai-text">落札の検索</dt>
+          <dd>落札者名・法人番号（13桁）・件名で探せます。「富士通 e-Gov」のように空白で区切ると両方を含む案件に絞れます。
+            「落札」を選んで「絞込」を押すと、案件に結びついた事業だけが図に残ります。「一致のみ」は推定を含む案件を除きます。
+            詳細の「落札」タブでは選択中の事業や支出先に関連する案件を検索できます。案件から「検索結果に戻る」で候補に戻れます。
+            落札年度は落札決定日が属する年度です。事業者別は支出の年度を引き継ぎ、前年度から推定した案件は前年度の実績を開きます。</dd></div>
           <div><dt className="font-bold text-mirai-text">詳細パネル</dt>
             <dd>ノードをクリックすると左に詳細が出ます。事業なら政策評価・事業概要・予算・ブロック（委託構造）・支出先、支出先なら法人の情報・受注額・契約方式などを確認できます。</dd></div>
         </dl>

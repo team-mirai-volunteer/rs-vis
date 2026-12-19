@@ -10,14 +10,14 @@
  */
 import type { PolicyEvaluation } from '@/app/lib/policy-evaluation';
 import type { ProjectMapFile, ProjectMapPoint, ProjectMapResponse } from '@/types/project-map';
+import { reportedAmount, type QualityAmounts } from '@/app/lib/quality-amounts';
 
 /** 品質スコア側から使うフィールド。project-quality-scores-{year}.json の一部 */
-export type MapQualityRow = {
+export type MapQualityRow = QualityAmounts & {
   pid: string;
   name: string;
   ministry: string;
-  budgetAmount: number;
-  execAmount: number;
+  yearsRunning?: number | null;
   policyCategory?: string | null;
 };
 
@@ -26,15 +26,12 @@ export interface JoinInput {
   quality: MapQualityRow[];
   /** pid → 政策評価。/quality・事業詳細と同じもの（全件から閾値を決めた結果） */
   policies: ReadonlyMap<string, PolicyEvaluation>;
-  /** pid → 継続年数。事業詳細の開始年度から算出済みのもの */
-  yearsRunning?: Record<string, number>;
 }
 
 export function joinProjectMap({
   map,
   quality,
   policies,
-  yearsRunning,
 }: JoinInput): ProjectMapResponse {
   const qualityByPid = new Map(quality.map(q => [q.pid, q]));
 
@@ -50,19 +47,18 @@ export function joinProjectMap({
       x: p.x,
       y: p.y,
       c: p.c,
-      budget: q.budgetAmount,
-      exec: q.execAmount,
+      budget: reportedAmount(q, 'budgetAmount'),
+      exec: reportedAmount(q, 'execAmount'),
       score: policy?.overallScore ?? null,
       prop: policy?.proportionalityScore ?? null,
       nec: policy?.necessityScore ?? null,
-      years: yearsRunning?.[p.pid] ?? null,
+      years: q.yearsRunning ?? null,
       cat: policy?.policyCategory ?? q.policyCategory ?? null,
       rec: policy?.recommendation ?? null,
     });
   }
 
-  // 色スロットは事業数の多い順に固定で割り当てる。
-  // 絞り込みで件数が変わっても色が入れ替わらないよう、順序は常に全件から決める
+  // 府省庁の選択肢は全件の事業数順に並べる。配色は project-map-view.ts で固定する。
   const counts = new Map<string, number>();
   for (const p of points) counts.set(p.ministry, (counts.get(p.ministry) ?? 0) + 1);
   const ministries = [...counts.entries()]

@@ -9,7 +9,6 @@ import { BlockBalance } from '@/client/components/subcontract/BlockBalance';
 import { blockBalance } from '@/app/lib/subcontracts/block-balance';
 import { BlockSources } from '@/client/components/subcontract/BlockSources';
 import { rsViewUrl } from '@/app/lib/rs-fiscal-year';
-import type { RsApiDetail } from '@/types/rs-api';
 import { othersTitle } from '@/app/lib/others-count';
 
 type ProjectBlocks = SubcontractGraph & { budgetSummary?: BudgetSummary; budgetBreakdown?: BudgetBreakdownItem[] };
@@ -20,26 +19,16 @@ export function useProjectBlocks(pid: number | undefined, year: number) {
   return useCached(cache, pid === undefined ? null : `${year}-${pid}`, `/api/subcontracts/${pid}?year=${year}`, extract);
 }
 
-const provisionalCache = new Map<string, RsApiDetail | null>();
-const extractProvisional = (data: unknown) => data as RsApiDetail;
-
-/** RS 公開 API の暫定データ（当年度の執行額・概要・支出先ブロック）。pid 未指定なら取得しない */
-export function useProvisionalProject(pid: number | undefined) {
-  return useCached(provisionalCache, pid === undefined ? null : String(pid), `/api/rs-provisional/${pid}`, extractProvisional);
-}
-
 /** 金額表示。RS 公開 API 由来の未確認額（NaN）は 0円と誤読されないよう「未確認」と出す */
 const yen = (amount: number) => (Number.isFinite(amount) ? formatBudgetFromYen(amount) : '未確認');
 
-export function UnifiedProjectBlocks({ graph, year, onSelect, provisional = false }: {
+export function UnifiedProjectBlocks({ graph, year, onSelect }: {
   graph: ProjectBlocks | null | undefined;
   year: number;
   onSelect: (block: BlockNode) => void;
-  /** RS 公開 API の暫定データ。再委託構造ページ（/subcontracts）には無いので「フローを見る」を出さない */
-  provisional?: boolean;
 }) {
   if (graph === undefined) return <p role="status" className="py-2 text-xs text-mirai-text-muted">ブロックを読み込み中…</p>;
-  if (graph === null) return <p className="py-2 text-xs text-mirai-text-muted">{provisional ? '支出先データは未取得です。0円を意味しません。' : 'ブロック情報を取得できませんでした。'}</p>;
+  if (graph === null) return <p className="py-2 text-xs text-mirai-text-muted">ブロック情報を取得できませんでした。</p>;
   if (graph.blocks.length === 0) return <p className="py-2 text-xs text-mirai-text-muted">ブロックの記載はありません。</p>;
   const direct = graph.blocks.filter(block => block.originKind === 'direct').length;
   const subcontract = graph.blocks.filter(block => block.originKind === 'subcontract').length;
@@ -93,9 +82,7 @@ export function UnifiedProjectBlocks({ graph, year, onSelect, provisional = fals
       {subcontract > 0 && <TagChip kind="subcontract">再委託 {subcontract}</TagChip>}
       {separate > 0 && <TagChip kind="separate-origin">別財源 {separate}</TagChip>}
       <span>階層 {graph.maxDepth}</span>
-      {provisional
-        ? <span className="ml-auto">RS公開APIからの暫定取得</span>
-        : <a href={rsViewUrl(`/subcontracts/${graph.projectId}`, year)} className="ml-auto text-primary hover:underline">フローを見る ↗</a>}
+      <a href={rsViewUrl(`/subcontracts/${graph.projectId}`, year)} className="ml-auto text-primary hover:underline">フローを見る ↗</a>
     </div>
     {buildBlockTree(graph).map(renderNode)}
   </>;

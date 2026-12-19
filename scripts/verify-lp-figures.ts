@@ -166,18 +166,21 @@ check('当初予算が4年で3倍以上（2021年度10億円以上）', 34, trip
 
 // ── アウトカム指標 ──
 const noOutcome = items.filter(i => !(outcomes[i.pid]?.indicators ?? []).some(x => x.kind === 'アウトカム'));
-check('アウトカム指標なし: 件数 / % / 予算兆', '954 / 16.5 / 10.06', `${noOutcome.length} / ${r1(pct(noOutcome.length, items.length))} / ${r2(cho(noOutcome.reduce((s, i) => s + i.budgetAmount, 0)))}`);
+check('アウトカム欄が空の事業（見出し）', INSIGHTS.find(i => i.id === 'outcomes')!.figure!, `${noOutcome.length}事業`);
+check('アウトカム指標なし: 件数 / % / 予算兆', '38 / 0.7 / 0.11', `${noOutcome.length} / ${r1(pct(noOutcome.length, items.length))} / ${r2(cho(noOutcome.reduce((s, i) => s + i.budgetAmount, 0)))}`);
 const hasOutcome = items.filter(i => !noOutcome.includes(i));
 const noTarget = hasOutcome.filter(i => !outcomes[i.pid].indicators.some(x => x.kind === 'アウトカム' && Object.keys(x.target).length > 0));
 const noActual = hasOutcome.filter(i => !outcomes[i.pid].indicators.some(x => x.kind === 'アウトカム' && Object.keys(x.actual).length > 0));
-check('アウトカム: 目標値なし / 実績なし（指標はある事業）', '501 / 1,224', `${noTarget.length} / ${noActual.length.toLocaleString('en-US')}`);
+check('数値実績のない事業のうち定性実績欄に記載あり', 340, noActual.filter(i => outcomes[i.pid].indicators.some(x => x.kind === 'アウトカム' && !!x.qualitativeResult)).length);
+check('アウトカム: 数値目標なし / 数値実績なし（アウトカムの行がある事業）', '605 / 1,465', `${noTarget.length} / ${noActual.length.toLocaleString('en-US')}`);
 const minNo = (m: string) => { const xs = items.filter(i => i.ministry === m); return `${Math.round(pct(xs.filter(i => noOutcome.includes(i)).length, xs.length))}%`; };
-check('アウトカムなし率: 外務 / 経産 / 文化庁 / 環境 / 厚労 / 防衛', '49% 47% 43% 41% 0% 0%', ['外務省', '経済産業省', '文化庁', '環境省', '厚生労働省', '防衛省'].map(minNo).join(' '));
-check('アウトカムなし かつ 予算100億円以上', 103, noOutcome.filter(i => i.budgetAmount >= 1e10).length);
+check('アウトカムなし率: 外務 / 経産 / 文化庁 / 環境 / 厚労 / 防衛', '1% 0% 0% 0% 0% 0%', ['外務省', '経済産業省', '文化庁', '環境省', '厚生労働省', '防衛省'].map(minNo).join(' '));
+check('アウトカムなし かつ 予算100億円以上', 3, noOutcome.filter(i => i.budgetAmount >= 1e10).length);
 const rates = Object.values(outcomes).flatMap(o => o.indicators.filter(x => x.kind === 'アウトカム' && x.latestRate?.value != null).map(x => x.latestRate!.value!));
-check('アウトカム達成率: 指標数 / 中央値 / 100%以上', '7,983 / 100 / 4,936', `${rates.length.toLocaleString('en-US')} / ${median(rates)} / ${rates.filter(r => r >= 100).length.toLocaleString('en-US')}`);
+check('アウトカム達成率: 指標数 / 中央値 / 100%以上', '9,884 / 100 / 6,126', `${rates.length.toLocaleString('en-US')} / ${median(rates)} / ${rates.filter(r => r >= 100).length.toLocaleString('en-US')}`);
 const started = Object.values(details).filter(d => d.startYear != null);
 const noEnd = started.filter(d => d.noEndDate);
+check('「終了予定なし」と終了（予定）年度の併記', 502, noEnd.filter(d => d.endYear != null).length);
 check('終了予定なし: 母数 / 件数 / 予算兆', '5,682 / 4,375 / 133.3', `${started.length.toLocaleString('en-US')} / ${noEnd.length.toLocaleString('en-US')} / ${r1(cho(noEnd.reduce((s, d) => s + (byPid.get(String(d.projectId))?.budgetAmount ?? 0), 0)))}`);
 const showa = started.filter(d => d.startYear! < 1989);
 check('1989年より前の開始: 件数 / 予算兆', '819 / 89.8', `${showa.length} / ${r1(cho(showa.reduce((s, d) => s + (byPid.get(String(d.projectId))?.budgetAmount ?? 0), 0)))}`);
@@ -225,7 +228,8 @@ check('子育て: 支出先「その他」比率 %', 59, Math.round(pct(childOpa
 // ── 研究 ──
 check('運営費交付金(1586): 2021 / 2025 当初 億円', '10,790 / 10,784', `${Math.round(oku(initial('1586', 2021)!)).toLocaleString('en-US')} / ${Math.round(oku(initial('1586', 2025)!)).toLocaleString('en-US')}`);
 const kakenhi = items.find(i => i.name.startsWith('科学研究費助成事業'));
-check('科研費: 2021 / 2025 当初 億円 / 2024予算現額 億円 / アウトカム指標', '2,377 / 2,379 / 2,530 / なし', kakenhi ? `${Math.round(oku(initial(kakenhi.pid, 2021)!)).toLocaleString('en-US')} / ${Math.round(oku(initial(kakenhi.pid, 2025)!)).toLocaleString('en-US')} / ${Math.round(oku(kakenhi.budgetAmount)).toLocaleString('en-US')} / ${noOutcome.includes(kakenhi) ? 'なし' : 'あり'}` : '事業が見つからない');
+check('科研費: 2021 / 2025 当初 億円 / 2024予算現額 億円 / アウトカム指標', '2,377 / 2,379 / 2,530 / あり', kakenhi ? `${Math.round(oku(initial(kakenhi.pid, 2021)!)).toLocaleString('en-US')} / ${Math.round(oku(initial(kakenhi.pid, 2025)!)).toLocaleString('en-US')} / ${Math.round(oku(kakenhi.budgetAmount)).toLocaleString('en-US')} / ${noOutcome.includes(kakenhi) ? 'なし' : 'あり'}` : '事業が見つからない');
+check('科研費: 2024年度の数値実績があるアウトカム指標', 4, outcomes['1644'].indicators.filter(i => i.kind === 'アウトカム' && i.actual['2024'] != null).length);
 const rnd = recorded.filter(r => byPid.get(r.pid)?.policyCategory === 'rnd');
 check('研究開発分野 1者応札: 1者 / 母数 / %', '1,361 / 2,027 / 67%', `${rnd.filter(r => r.ap === 1).length.toLocaleString('en-US')} / ${rnd.length.toLocaleString('en-US')} / ${Math.round(pct(rnd.filter(r => r.ap === 1).length, rnd.length))}%`);
 const catRates = new Map<string, { s: number; n: number }>();
@@ -241,7 +245,7 @@ check('エネルギー: 事業数 / 予算兆 / 燃料油兆 / 電気ガス兆 /
 // 同名の事業が複数あるので予算の大きいものを採る
 const execRate = (n: string) => { const i = items.filter(x => x.name.includes(n)).sort((a, b) => b.budgetAmount - a.budgetAmount)[0]; return i && i.execAmount != null ? `${Math.round(pct(i.execAmount, i.budgetAmount))}%` : '?'; };
 check('エネルギー: 執行率 CEV / 省エネ投資 / 給湯器 / 充電', '21% / 28% / 48% / 45%', `${execRate('クリーンエネルギー自動車導入促進')} / ${execRate('省エネルギー投資促進')} / ${execRate('高効率給湯器')} / ${execRate('充電')}`);
-check('エネルギー: アウトカムなし率 / 全体', '60% / 16%', `${Math.round(pct(energy.filter(i => noOutcome.includes(i)).length, energy.length))}% / ${Math.round(pct(noOutcome.length, items.length))}%`);
+check('エネルギー: アウトカムなし率 / 全体', '0% / 1%', `${Math.round(pct(energy.filter(i => noOutcome.includes(i)).length, energy.length))}% / ${Math.round(pct(noOutcome.length, items.length))}%`);
 
 // ── 出力 ──
 const ng = rows.filter(r => !r.ok);

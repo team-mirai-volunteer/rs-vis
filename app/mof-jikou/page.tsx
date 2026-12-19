@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { YearSelect } from '@/components/navigation/YearSelect';
+import { useMofTableYear } from '@/client/components/mof-budget/useMofBudgetData';
 import { usePersistedState } from '@/client/hooks/usePersistedState';
 import { mofArchiveUrl } from '@/app/lib/mof-archive-url';
 import { MAJOR_EXPENSE_ORDER, MINISTRY_ORDER, sortBudgetTypes, sortByCodeOrder } from '@/app/lib/mof-classification-order';
@@ -78,8 +79,7 @@ function boundsOf(values: number[]): [number, number] {
 export default function MOFJikouPage() {
   const [data, setData] = useState<MOFJikouData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** 選択中の会計年度。null は「収録済みの最新年度」をAPIに任せる */
-  const [year, setYear] = useState<number | null>(null);
+  const [year, setYear] = useMofTableYear();
 
   const [filters, setFilters] = useState<FilterSidebarState>(INITIAL_FILTERS);
   const [showFilters, setShowFilters] = useState(true);
@@ -97,13 +97,11 @@ export default function MOFJikouPage() {
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    fetch(year === null ? '/api/mof-jikou' : `/api/mof-jikou?year=${year}`)
+    fetch(`/api/mof-jikou?year=${year}`)
       .then(res => {
         if (!res.ok) throw new Error(`API error: ${res.status}`);
         return res.json();
       })
-      // ここで setYear すると year が null から数値へ変わって effect が再実行され、
-      // 同じ年度をもう一度取りに行ってしまう。選択中の年度は data から読む。
       .then((json: MOFJikouData) => !cancelled && setData(json))
       .catch((e: Error) => !cancelled && setError(e.message));
     return () => {
@@ -346,7 +344,7 @@ export default function MOFJikouPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <AppHeader current="/mof-jikou">
+      <AppHeader fiscalYear={data.metadata.fiscalYear} current="/mof-jikou">
         <YearSelect
           value={String(data.metadata.fiscalYear)}
           onChange={y => changeYear(Number(y))}

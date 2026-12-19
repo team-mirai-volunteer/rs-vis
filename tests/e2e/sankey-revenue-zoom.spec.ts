@@ -80,21 +80,58 @@ test('mobile pinch scales both axes around the two-finger midpoint', async ({ br
     const canvas = page.getByTestId('unified-canvas');
     await expect(canvas).toBeVisible();
     const before = (await canvas.boundingBox())!;
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: 100, y: 400 }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: 100, y: 400 }, { id: 2, x: 220, y: 400 }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: 70, y: 400 }, { id: 2, x: 250, y: 400 }] });
+    const cdp = browser.browserType().name() === 'chromium' ? await context.newCDPSession(page) : null;
+    if (cdp) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: 100, y: 400 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x: 100, y: 400 }, { id: 2, x: 220, y: 400 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: 70, y: 400 }, { id: 2, x: 250, y: 400 }] });
+    } else {
+      // WebKit の Playwright には複数の指を送る API がない。図の実際のハンドラーに同じ座標を渡す。
+      await canvas.evaluate(svg => {
+        const surface = svg.closest<HTMLElement>('[style*="touch-action"]')!;
+        // 合成イベントの指はブラウザに登録されないため、キャプチャだけを代替する。
+        const capture = surface.setPointerCapture;
+        surface.setPointerCapture = () => {};
+        try {
+          const pair = (type: string, left: number, right: number) => {
+            [left, right].forEach((x, i) => svg.dispatchEvent(new PointerEvent(type, {
+              bubbles: true, pointerType: 'touch', pointerId: i + 1, clientX: x, clientY: 400,
+            })));
+          };
+          pair('pointerdown', 100, 220);
+          pair('pointermove', 70, 250);
+          pair('pointerup', 70, 250);
+        } finally {
+          surface.setPointerCapture = capture;
+        }
+      });
+    }
     await expect(page.getByRole('button', { name: '150%', exact: true })).toBeVisible();
     const after = (await canvas.boundingBox())!;
     expect(after.width / before.width).toBeCloseTo(1.5, 3);
     expect(after.height / before.height).toBeCloseTo(1.5, 3);
     expect((160 - before.x) / before.width).toBeCloseTo((160 - after.x) / after.width, 3);
     expect((400 - before.y) / before.height).toBeCloseTo((400 - after.y) / after.height, 3);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp?.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect(errors).toEqual([]);
   } finally {
     await context.close();
   }
+});
+
+test('他会計からの受入と未突合の説明を選択に合わせて切り替える', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = page.getByTestId('unified-side-panel');
+  const query = new URLSearchParams({ year: '2024', b: 'initial', sel: 'revenue-acct-general|internal-transfer|他会計からの受入' });
+  await page.goto(`/budget-sankey?${query}`);
+  await expect(panel.getByText(/支出の構成比で按分/)).toBeInViewport();
+  await expect(panel.getByText(/新たな税収ではなく/)).toHaveCount(1);
+  query.set('sel', 'np-unmatched');
+  await page.goto(`/budget-sankey?${query}`);
+  await expect(panel.getByText(/使途が不明とは判断できません/)).toBeInViewport();
+  await expect(panel.getByText(/支出の構成比で按分/)).toHaveCount(0);
+  await panel.getByText('未突合に含めた範囲').click();
+  await expect(panel.getByText(/RS事業が1件も紐づかず/)).toBeVisible();
 });
 
 test('tax receipts open with provenance and retain their account when columns change', async ({ page }) => {
@@ -115,7 +152,7 @@ test('tax receipts open with provenance and retain their account when columns ch
   await page.getByRole('combobox', { name: '基準', exact: true }).selectOption('settlement');
   await expect(page.locator('[data-testid="unified-node"][data-column="revenue"]').first()).toBeVisible();
   await expect(panel).toContainText('収納済歳入額（全額）');
-  await expect(panel.getByRole('link', { name: '予算書の出典', exact: true })).toHaveAttribute('href', 'https://www.bb.mof.go.jp/server/2024/csv/DL202477001.zip');
+  await expect(panel.getByRole('link', { name: '決算書の出典', exact: true })).toHaveAttribute('href', 'https://www.bb.mof.go.jp/server/2024/csv/DL202477001.zip');
   await page.reload();
   await expect(panel).toContainText('収納済歳入額（全額）');
 });

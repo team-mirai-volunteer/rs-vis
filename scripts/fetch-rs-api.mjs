@@ -2,6 +2,7 @@
  * node scripts/fetch-rs-api.mjs [2026] [--refresh] [--limit N] [--sheet KS|SS]
  * --sheet KS は基金シート。data/rs-api-ks/{年}/ に一覧・支払先に加えて詳細（造成元の事業・保有割合の根拠など）も取る
  * --sheet SS はセグメントシート（独立行政法人の運営費交付金を法人内の事業区分まで示す）。data/rs-api-ss/{年}/ に詳細も取る
+ * --policies は政策体系マスタ（府省 > 政策 > 施策）だけを data/rs-api/policies.json に取って終わる。年度の引数は使わない
  * Failed endpoints remain missing, never represented as empty/zero data.
  */
 import fs from 'node:fs';
@@ -42,6 +43,13 @@ async function get(relative, file) {
       await delay(1000 * 2 ** attempt);
     }
   }
+}
+// 政策体系（府省 > 政策 > 施策）のマスタ。年度の区別が無い1本の配列なので、年度フォルダの外に置く
+if (process.argv.includes('--policies')) {
+  const { data } = await get('policies/', path.resolve('data/rs-api/policies.json'));
+  if (!Array.isArray(data) || data.some(p => !p.id || ![1, 2, 3].includes(p.level))) throw Error('Unexpected policies');
+  console.log(`Policies ${data.length}`);
+  process.exit(0);
 }
 const projects = [];
 let expected = 0;

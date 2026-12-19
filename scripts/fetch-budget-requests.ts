@@ -307,7 +307,7 @@ export async function ingestBudgetRequests(options: IngestionOptions): Promise<B
           if (types.length === 1) result.doc.documentType = types[0];
           // Replace old extraction diagnostics, retaining only revision/redirect provenance.
           Object.assign(result.doc, { status: extracted.status, recordCount: extracted.records.length,
-            validation: unique([...result.doc.validation.filter(note => /^(?:同一URL|取得先リダイレクト)/.test(note)), ...extracted.validation]) });
+            validation: unique([...result.doc.validation.filter(note => /^(?:同一URL|取得先リダイレクト|手動取得)/.test(note)), ...extracted.validation]) });
         } catch (error) {
           records.delete(doc.id);
           Object.assign(result.doc, { status: 'extraction_failed', recordCount: 0, error: error instanceof Error ? error.message : String(error) });

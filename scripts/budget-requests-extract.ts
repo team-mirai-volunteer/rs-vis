@@ -21,7 +21,7 @@ const blank = (): RequestAmount => ({ valueYen: null, status: 'blank', raw: '' }
 function explicitAccount(text: string): string | null {
   const value = compact(text);
   if (value.includes('特別会計')) {
-    const name = value.match(/(交付税及び譲与税配付金|地震再保険|国債整理基金|外国為替資金|財政投融資|エネルギー対策|労働保険|年金|食料安定供給|国有林野事業債務管理|特許|自動車安全|東日本大震災復興)特別会計/);
+    const name = value.match(/(交付税及び譲与税配付金|地震再保険|国債整理基金|外国為替資金|財政投融資|エネルギー対策|労働保険|年金|食料安定供給|国有林野事業債務管理|特許|自動車安全|東日本大震災復興|子ども・子育て支援)特別会計/);
     return name?.[0] ?? '特別会計';
   }
   return value.includes('一般会計') ? '一般会計' : null;
@@ -292,6 +292,9 @@ async function extractPdf(bytes: Uint8Array, doc: BudgetRequestDocument, hash: s
       const lines = linesOf(content.items.flatMap(item => 'str' in item && item.str.trim() ? [{ text: item.str, x: item.transform[4], y: item.transform[5], width: item.width, height: item.height }] : []));
       if (!lines.length) { scanned.push(pageNumber); continue; }
       const text = lines.map(lineText).join('\n');
+      // 一般会計の要求書は表紙が「歳出概算要求書 ○○所管」で、本文にも「一般会計」と書かれない（特別会計は表紙に会計名が出る）。
+      // 掲載ページのリンク文脈が会計を明示しない府省（厚生労働省など）でも一般会計と判定できるよう、表紙から読む。
+      if (pageNumber === 1 && /歳出概算要求書/.test(compact(text)) && /所管/.test(compact(text)) && !/特別会計/.test(compact(text))) account = '一般会計';
       const titleFY = compact(text).match(/令和(元|\d+)年度歳出概算要求/);
       if (titleFY && 2018 + (titleFY[1] === '元' ? 1 : Number(titleFY[1])) !== doc.requestedFY) {
         return { records: [], status: 'extraction_failed', validation: [`要求年度不一致: 原文=${titleFY[0]} / 対象=${doc.requestedFY}`] };

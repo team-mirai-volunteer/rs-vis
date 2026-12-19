@@ -15,10 +15,12 @@ export type IndicatorKind = 'アクティビティ' | 'アウトプット' | '�
 export type YearSeries = Record<string, string>;
 
 export interface ProjectIndicator {
-  /** 指標番号（101, 201, 301 ...。百の位が段階を表す） */
+  /** 原票の番号。同じ事業・同じ段階でも重複するため識別子には使わない。 */
   no: string;
+  /** 同じ記載項目で年度系列が異なる場合のみ付く、原票内の出現順（1から）。 */
+  variant?: number;
   kind: IndicatorKind;
-  /** アウトカムの期間: '1.短期' | '2.中期' | '3.長期' | ''（アウトカム以外は空） */
+  /** アウトカムの期間。年版により「1.短期」「短期」等。 */
   period: string;
   /** '定量的' | '定性的' | '' */
   goalType: string;

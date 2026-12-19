@@ -27,9 +27,9 @@ const methods: Record<string, ContractMethodsByPid> = {
   },
 };
 
-test('年度ラベル: シート2026は2025年度（暫定）', () => {
+test('年度ラベル: シート年度の前年度', () => {
   assert.equal(historyYearLabel('2024'), '2023年度');
-  assert.equal(historyYearLabel('2026'), '2025年度（暫定）');
+  assert.equal(historyYearLabel('2026'), '2025年度');
 });
 
 test('法人番号で年度をまたいで集め、随意契約が2年度以上続く事業を拾う（少額は数えない）', () => {

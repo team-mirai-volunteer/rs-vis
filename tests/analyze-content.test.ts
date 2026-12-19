@@ -84,6 +84,7 @@ test('作例の静的 HTML が置かれている', () => {
 });
 
 test('答えの例の数字は、予算の推移データの合計と一致する', () => {
+  assert.match(readFileSync('app/analyze/page.tsx', 'utf8'), /2025年版の行政事業レビューシート/);
   const gz = 'public/data/rs2025-project-budget-history.json.gz';
   const json = existsSync('public/data/rs2025-project-budget-history.json')
     ? readFileSync('public/data/rs2025-project-budget-history.json', 'utf8')

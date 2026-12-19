@@ -1,19 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { fiscalYear } from '@/app/lib/rs-fiscal-year';
+import { qualityDetailUrl, type DetailSectionId } from '@/app/lib/quality-detail';
 import { Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-export function ProjectDetailShare({ pid, year }: { pid: string; year: string }) {
+export function ProjectDetailShare({ pid, year, section }: { pid: string; year: string; section?: DetailSectionId }) {
   const [fallbackUrl, setFallbackUrl] = useState('');
   const [notice, setNotice] = useState('');
-  useEffect(() => { setFallbackUrl(''); setNotice(''); }, [pid, year]);
+  useEffect(() => { setFallbackUrl(''); setNotice(''); }, [pid, year, section]);
 
   async function copy() {
-    const url = new URL('/quality', window.location.origin);
-    url.searchParams.set('fiscalYear', String(fiscalYear(year)));
-    url.searchParams.set('detail', pid);
+    const url = new URL(qualityDetailUrl(pid, year, section), window.location.origin);
     try {
       await navigator.clipboard.writeText(url.href);
       setFallbackUrl('');

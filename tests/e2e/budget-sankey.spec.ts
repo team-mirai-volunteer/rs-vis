@@ -16,10 +16,11 @@ test('selected project survives year changes, including cached years and years w
   await page.setViewportSize({ width: 1440, height: 1000 });
   const errors = await openPage(page, 'year=2024&b=initial&cols=mi,pr,ps,re&sel=project-spending-20464');
   await expect(page.locator('[data-selected="true"]')).toContainText('芸術家等の尊厳');
-  for (const year of ['2025', '2024', '2025', '2024']) {
+  // 2025 は支出側の事業のまま。支出先の無い 2026 で予算側の事業へ移り、以後はそのまま
+  for (const [year, kind] of [['2025', 'spending'], ['2026', 'budget'], ['2025', 'budget'], ['2024', 'budget']]) {
     await page.getByLabel('年度', { exact: true }).selectOption(year);
     await expect(page).toHaveURL(new RegExp(`year=${year}`), { timeout: RENDER_TIMEOUT });
-    await expect(page).toHaveURL(/sel=project-budget-20464/);
+    await expect(page).toHaveURL(new RegExp(`sel=project-${kind}-20464`));
     const selected = page.locator('[data-selected="true"]');
     await expect(selected).toContainText('芸術家等の尊厳');
     const panel = page.getByTestId('unified-side-panel');
@@ -69,8 +70,13 @@ test('既存の fr=1 URLでも周辺と選択位置が見え、再読込後も�
   expect(errors).toEqual([]);
 });
 
-test('入口は2024年度決算で、明示した当初予算も再読込後に保つ', async ({ page }) => {
+test('入口は支出実績を追える最新年度。決算を明示した場合は最新の決算年度を使う', async ({ page }) => {
   await page.goto('/budget-sankey');
+  await expect(page.getByLabel('年度', { exact: true })).toHaveValue('2025');
+  await expect(page.getByLabel('基準', { exact: true })).toHaveValue('initial');
+  await expect(columnHeader(page, '事業_2025').first()).toContainText('当初予算', { timeout: RENDER_TIMEOUT });
+  await expect(columnHeader(page, '支出先_2025').first()).toContainText('支出額');
+  await page.goto('/budget-sankey?b=settlement');
   await expect(page.getByLabel('年度', { exact: true })).toHaveValue('2024');
   await expect(page.getByLabel('基準', { exact: true })).toHaveValue('settlement');
   await expect(page).toHaveURL(/[?&]b=settlement/);
@@ -86,18 +92,19 @@ test('range track clicks step once and holding accelerates to the pointer', asyn
   const errors = await openPage(page, 'year=2024&cols=mi,pr,ps,re');
   const slider = page.getByRole('slider', { name: '事業の表示開始位置', exact: true });
   const box = (await slider.boundingBox())!;
-  const x = box.x + box.width * 0.8;
+  // WebKit はポインター座標の小数部を切り捨てる。操作と期待値に同じ整数ピクセルを使う。
+  const x = Math.round(box.x + box.width * 0.8);
   const y = box.y + box.height / 2;
   await page.mouse.click(x, y);
   await expect(slider).toHaveAttribute('aria-valuenow', '1');
   await page.waitForTimeout(500);
   await expect(slider).toHaveAttribute('aria-valuenow', '1');
-  const target = await slider.evaluate(el => {
-    const width = el.getBoundingClientRect().width;
+  const target = await slider.evaluate((el, clientX) => {
+    const { left, width } = el.getBoundingClientRect();
     const thumb = el.firstElementChild!.getBoundingClientRect().width;
     const max = Number(el.getAttribute('aria-valuemax'));
-    return Math.round(((width * 0.8 - thumb / 2) / (width - thumb)) * max);
-  });
+    return Math.round(((clientX - left - thumb / 2) / (width - thumb)) * max);
+  }, x);
   await page.mouse.down();
   await expect.poll(async () => Number(await slider.getAttribute('aria-valuenow')), { timeout: 10000 }).toBe(target);
   await page.mouse.up();
@@ -111,7 +118,7 @@ test('range track clicks step once and holding accelerates to the pointer', asyn
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.up();
-  expect(Number(await slider.getAttribute('aria-valuenow'))).toBeGreaterThan(1);
+  await expect.poll(async () => Number(await slider.getAttribute('aria-valuenow'))).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });
 
@@ -303,6 +310,61 @@ test.describe('budget-sankey (統合ビュー)', () => {
     await sidePanel.getByLabel('選択を解除').click();
     await expect(page).not.toHaveURL(/[?&]sel=/);
     await expect(sidePanel.getByText('基礎年金給付に必要な経費')).toHaveCount(0);
+  });
+
+  test('スマホの検索候補にズームボタンが重ならない', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openPage(page, 'year=2024');
+    await page.getByLabel('事業や支出先を検索').fill('年金');
+    const results = page.getByRole('button', { name: /年金/ });
+    await expect(results.first()).toBeVisible();
+    await expect.poll(() => results.evaluateAll(rows => rows.some(row => {
+      const rect = row.getBoundingClientRect();
+      const y = rect.y + rect.height / 2;
+      return y > 440 && y < 505 && row.contains(document.elementFromPoint(288, y));
+    }))).toBe(true);
+  });
+
+  test('検索欄にすぐ戻ったとき、前の操作で新しい候補が閉じない', async ({ page }) => {
+    await openPage(page);
+    const search = page.getByLabel('事業や支出先を検索');
+    await search.fill('モニ タス');
+    await expect(page.getByRole('button', { name: /株式会社モニタス.*マイナンバー制度の推進/ })).toBeVisible();
+    await page.clock.install();
+    await search.evaluate(input => {
+      input.blur();
+      input.focus();
+    });
+    await search.fill('個人A');
+    // 候補のクリックを待つための遅延が過ぎても、再入力した候補から選択できる。
+    await page.clock.fastForward(300);
+    const result = searchResults(page).filter({ hasText: /^支出先個人A[0-9]/ }).first();
+    await expect(result).toBeVisible();
+    await result.click();
+    await expect(page.locator('[data-selected="true"][data-column="recipient"]')).toHaveCount(1);
+  });
+
+  test('再委託先を検索すると該当事業のブロックが開き、一致した事業者を強調する', async ({ page }) => {
+    await openPage(page, 'year=2024');
+    const search = page.getByLabel('事業や支出先を検索');
+    await search.fill('モニ タス');
+    await page.getByRole('button', { name: /株式会社モニタス.*マイナンバー制度の推進/ }).click();
+    await expect(page).toHaveURL(/sel=project-budget-7(&|$)/);
+    const panel = page.getByTestId('unified-side-panel');
+    await expect(panel.getByRole('tab', { name: /^支出先/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(panel.getByRole('tabpanel')).toContainText('ブロック I');
+    await expect(panel.locator('mark')).toHaveText('株式会社モニタス');
+    await panel.getByRole('button', { name: '選択を解除' }).click();
+    await expect(panel).toHaveCount(0);
+    // 検索し直すと絞り込みが明示的に初期化されるため、履歴から同じ事業を開き直す。
+    await page.goBack();
+    await expect(page).toHaveURL(/sel=project-budget-7(&|$)/);
+    await panel.getByRole('tab', { name: /^支出先/ }).click();
+    await expect(panel.getByRole('tabpanel')).not.toContainText('ブロック I');
+    await expect(panel.locator('mark')).toHaveCount(0);
+    await search.fill('マイナンバー制度の推進');
+    await search.press('Enter');
+    await expect(panel.locator('mark')).toHaveCount(0);
   });
 
   test('project blocks are integrated between spending and recipients', async ({ page }) => {
@@ -628,4 +690,302 @@ test.describe('budget-sankey (統合ビュー)', () => {
     await page.mouse.move(point!.x, point!.y);
     await expect(page.getByTestId('unified-link-tooltip')).toContainText('→');
   });
+});
+
+test('落札の列: 支出先の右に落札が並び、推定の帯は点線、落札を選ぶと照合した RS の契約と事業だけが出る', async ({ page, request }) => {
+  const graph = await (await request.get(`/data/${unifiedGraphFileName(2025, 'initial')}`)).json() as { nodes: Array<{ id: string; col: string; value: number; award?: { tier: string; contracts: Array<{ projectId: number }> } }> };
+  // 一致の落札のうち金額が最大のもの（表示件数の窓に必ず入る）
+  const award = graph.nodes.filter(n => n.col === 'award' && n.award?.tier === 'exact').sort((a, b) => b.value - a.value)[0]!;
+  const pids = new Set(award.award!.contracts.map(c => c.projectId));
+  const errors = await openPage(page, `year=2025&cols=mi,pr,ps,re,aw&sel=${award.id}`);
+  // 落札列はプリセットの外の追加列なので、付けていても RSのみ のまま
+  await expect(page.getByLabel('表示プリセット')).toHaveValue('rs');
+  await expect(columnHeader(page, '落札')).toBeVisible();
+  expect(await page.locator('[data-estimated="true"]').count()).toBeGreaterThan(0);
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('落札価格');
+  await expect(panel.getByTestId('unified-award-contracts').locator('li')).toHaveCount(award.award!.contracts.length);
+  // 関連の事業は照合した契約の事業だけ（支出先を通して他の事業へ按分しない）
+  await expect(panel.getByRole('tab', { name: `事業 (${pids.size})`, exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('落札の列（支払いの記載が未公開の 2026 年度）: 事業から前年度の契約をもとに推定でつなぎ、パネルにその旨と前年度の契約が出る', async ({ page, request }) => {
+  const graph = await (await request.get(`/data/${unifiedGraphFileName(2026, 'initial')}`)).json() as { nodes: Array<{ id: string; col: string; value: number; award?: { basis?: string } }> };
+  const award = graph.nodes.filter(n => n.col === 'award').sort((a, b) => b.value - a.value)[0]!;
+  expect(award.award?.basis).toBe('prior-year');
+  const errors = await openPage(page, `year=2026&cols=mi,pr,aw&sel=${award.id}`);
+  await expect(columnHeader(page, '落札_2026')).toBeVisible();
+  expect(await page.locator('[data-estimated="true"]').count()).toBeGreaterThan(0);
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('まだ公開されていない');
+  await expect(panel).toContainText('手がかりにした前年度の RS の契約');
+  await expect(panel.getByRole('tab', { name: '事業 (1)', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('前年度からの推定しかない年度で一致のみに絞った場合、理由を表示し候補に戻せる', async ({ page }) => {
+  const errors = await openPage(page, 'year=2026&b=initial');
+  const popup = page.locator('[data-search-panel]');
+  const search = popup.getByLabel('事業や支出先を検索');
+  await search.fill('博報堂');
+  await popup.getByRole('button', { name: '落札（4件）' }).click();
+  await popup.getByLabel('一致のみ').check();
+  await popup.getByLabel('絞り込みを開く').click();
+  await popup.getByLabel('絞り込みを閉じる').click();
+  await expect(page.getByText('この年度の落札と事業の対応はすべて推定です。')).toBeVisible();
+  const slider = page.getByRole('slider', { name: '落札の表示開始位置' });
+  await expect(slider).toHaveAttribute('aria-valuetext', '0件');
+  await expect(slider).toHaveText('0件');
+  await page.getByRole('button', { name: '推定を含めて探す' }).click();
+  await expect.poll(() => nodeCount(page, 'award')).toBe(4);
+  await expect(page).toHaveURL(url => url.searchParams.get('faw') === 'awards' && url.searchParams.get('fq') === '博報堂');
+  expect(errors).toEqual([]);
+});
+
+test('落札から絞込を開くと同名の支出先への別事業を含めず、照合条件と年度を共有できる', async ({ page }) => {
+  const errors = await openPage(page, 'year=2025&cols=mi,pr,ps,re&tpr=80&taw=80');
+  const popup = page.locator('[data-search-panel]');
+  const search = popup.getByLabel('事業や支出先を検索');
+  await search.fill('富士通');
+  await popup.getByRole('button', { name: '落札（38件）' }).click();
+  const only = popup.getByLabel('一致のみ', { exact: true });
+  await only.check();
+  await expect(popup.getByRole('button', { name: '落札（24件）' })).toBeVisible();
+  await popup.getByLabel('絞り込みを開く').click();
+  await expect.poll(() => nodeCount(page, 'program')).toBe(16);
+  await expect.poll(() => nodeCount(page, 'award')).toBe(24);
+  await expect(page).toHaveURL(url => url.searchParams.get('faw') === 'exact' && url.searchParams.get('fq') === '富士通');
+  const name = popup.getByLabel('名前で絞り込み');
+  await name.fill('博報堂');
+  await expect.poll(() => nodeCount(page, 'award')).toBe(8);
+  await popup.getByLabel('絞り込みを閉じる').click();
+  await popup.getByLabel('絞り込みを開く').click();
+  await expect(name).toHaveValue('博報堂');
+  await name.fill('富士通');
+  await expect(page).toHaveURL(url => url.searchParams.get('fq') === '富士通');
+  await page.reload();
+  const scope = popup.getByLabel('名前の検索対象');
+  await expect(scope).toHaveValue('exact', { timeout: RENDER_TIMEOUT });
+  await scope.selectOption('awards');
+  await expect.poll(() => nodeCount(page, 'award')).toBe(38);
+  await expect.poll(() => nodeCount(page, 'program')).toBe(28);
+  await popup.getByLabel('絞り込みを閉じる').click();
+  await expect(page).toHaveURL(url => url.searchParams.get('faw') === 'awards');
+  await popup.getByLabel('絞り込みを解除').click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('faw') && !url.searchParams.has('fq'));
+  expect(errors).toEqual([]);
+});
+
+test('落札の一覧末尾から戻ると表示件数・位置・検索語が戻り、法人番号で支出年度の事業者を開ける', async ({ page }) => {
+  const errors = await openPage(page, 'year=2025&cols=mi,pr,ps,re&taw=2');
+  const popup = page.locator('[data-search-panel]');
+  const search = popup.getByLabel('事業や支出先を検索');
+  await search.fill('富士通');
+  const tab = popup.getByRole('button', { name: '落札（38件）' });
+  await tab.click();
+  await popup.getByRole('button', { name: /落札をさらに表示/ }).click();
+  const rows = popup.getByRole('button', { name: /^落札者/ });
+  await expect(rows).toHaveCount(38);
+  await rows.last().scrollIntoViewIfNeeded();
+  const position = () => rows.first().evaluate(el => el.parentElement!.parentElement!.scrollTop);
+  const top = await position();
+  expect(top).toBeGreaterThan(0);
+  await rows.last().click();
+  const panel = page.getByTestId('unified-side-panel');
+  const back = panel.getByRole('button', { name: '検索結果に戻る' });
+  await back.click();
+  await expect(search).toHaveValue('富士通');
+  await expect(tab).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows).toHaveCount(38);
+  await expect.poll(position).toBe(top);
+  await search.fill('富士通 e-Gov');
+  const hit = rows.filter({ hasText: 'e-Gov審査支援サービス' });
+  await expect(hit).toContainText('2023年度落札');
+  await hit.click();
+  await expect(panel).toContainText('落札年度2023年度');
+  const link = panel.getByRole('link', { name: '事業者別で見る（2025年度実績）' });
+  await link.click();
+  await expect(page).toHaveURL(url => url.pathname === '/vendors' && url.searchParams.get('fiscalYear') === '2025'
+    && url.searchParams.get('vendor') === '1020001071491');
+  await expect(page.getByRole('complementary', { name: /富士通株式会社/ })).toContainText('年度比較', { timeout: RENDER_TIMEOUT });
+  await page.goBack();
+  await expect(back).toBeVisible({ timeout: RENDER_TIMEOUT });
+  await back.click();
+  await expect(search).toHaveValue('富士通 e-Gov');
+  await expect(rows).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('落札者の法人番号が当該年度の明細にないときは同名候補を自動選択しない', async ({ page }) => {
+  const errors = await openPage(page, 'year=2025');
+  const popup = page.locator('[data-search-panel]');
+  await popup.getByLabel('事業や支出先を検索').fill('6030001012325');
+  await popup.getByRole('button', { name: /^落札者.*エイチ・エーエル/ }).first().click();
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('2025年度の明細に同じ法人番号がありません');
+  await panel.getByRole('link', { name: '事業者別で同名の候補を探す' }).click();
+  await expect(page).toHaveURL(url => url.pathname === '/vendors' && !url.searchParams.has('vendor')
+    && url.searchParams.get('q') === '株式会社エイチ・エーエル');
+  await expect(page.locator('tr[data-vendor]')).toHaveCount(1, { timeout: RENDER_TIMEOUT });
+  await expect(page.locator('tr[data-vendor]')).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByRole('complementary', { name: /の詳細$/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('落札者名で支出先と落札を区別し、件名で絞って非表示列・表示範囲外の案件を開ける', async ({ page }) => {
+  const errors = await openPage(page, 'year=2025&cols=mi,pr,ps,re&taw=1');
+  const search = page.getByLabel('事業や支出先を検索');
+  const popup = page.locator('[data-search-panel]');
+  await search.fill('富士通');
+  const recipient = popup.getByRole('button', { name: /支出先.*富士通株式会社/ });
+  await expect(recipient).toBeVisible();
+  const awards = popup.getByRole('button', { name: /^落札（38件）/ });
+  await awards.click();
+  await expect(awards).toHaveAttribute('aria-pressed', 'true');
+  await expect(recipient).toHaveCount(0);
+  const candidates = popup.getByRole('button', { name: /^落札者/ });
+  await expect(candidates).toHaveCount(30);
+  await popup.getByRole('button', { name: /落札をさらに表示/ }).click();
+  await expect(candidates).toHaveCount(38);
+  await search.fill('富士通 e-Gov');
+  await expect(popup.getByRole('button', { name: '落札（2件）' })).toHaveAttribute('aria-pressed', 'true');
+  await search.fill('富士通');
+  await popup.getByRole('button', { name: 'すべて', exact: true }).click();
+  await expect(recipient).toBeVisible();
+  await search.fill('富士通　ｅ－Ｇｏｖ');
+  const match = popup.getByRole('button', { name: /落札者.*富士通株式会社.*e-Gov審査支援サービス/ });
+  await expect(match).toHaveCount(1);
+  await expect(match).toContainText('事業は推定');
+  await expect(match).toContainText('落札価格（税抜）8.80億円');
+  await expect(columnHeader(page, '落札')).toHaveCount(0);
+  await match.click();
+  await expect(search).toHaveValue('');
+  await expect(page.locator('[data-selected="true"][data-column="award"]')).toHaveCount(1);
+  await expect.poll(() => urlParams(page).get('sel')).toBe('aw-2023-32011');
+  expect(urlParams(page).get('cols')).toBe('mi,pr,ps,re,aw');
+  expect(Number(urlParams(page).get('oaw'))).toBeGreaterThan(0);
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('富士通株式会社（1020001071491）');
+  await expect(panel).toContainText('879,700,000円');
+  await expect(panel.getByRole('tab', { name: /^事業\(支出\)/ })).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
+  await expect(columnHeader(page, '落札')).toHaveCount(0);
+  await expect.poll(() => urlParams(page).get('sel')).toBeNull();
+  await page.goForward();
+  await expect(panel).toContainText('e-Gov審査支援サービス');
+  await page.reload();
+  await expect(panel).toContainText('富士通株式会社（1020001071491）', { timeout: RENDER_TIMEOUT });
+  // 落札列の表示中も、通常の名前検索と落札枠で同じ件名を二重に並べない。
+  await search.fill('e-Gov審査支援サービスの運用');
+  await expect(popup.getByRole('button', { name: /e-Gov審査支援サービスの運用/ })).toHaveCount(1);
+  await search.press('Escape');
+  await expect(panel).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+for (const scenario of [
+  { basis: 'year=2025&b=initial', query: '２０１２８０１０１４１４２ 共通情報検索', vendor: '株式会社コンフィック（2012801014142）' },
+  { basis: 'year=2024&b=settlement', query: '1010001201446 建物設備維持管理業務', vendor: 'ＮＴＴアノードエナジー株式会社（1010001201446）' },
+]) {
+  test(`落札者の法人番号で予算側の帯が無い案件をキーボードで開く（${scenario.basis}）`, async ({ page }) => {
+    const errors = await openPage(page, `${scenario.basis}&cols=mi,pr`);
+    const search = page.getByLabel('事業や支出先を検索');
+    await search.fill(scenario.query);
+    await expect(page.getByRole('button', { name: /^落札者/ }).first()).toBeVisible();
+    await search.press('ArrowDown');
+    await search.press('Enter');
+    await expect(page.getByTestId('unified-side-panel')).toContainText(scenario.vendor);
+    await expect(page.locator('[data-selected="true"][data-column="award"]')).toHaveCount(1);
+    expect(urlParams(page).get('cols')).toBe('mi,pr,ps,aw');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('落札者検索は所管と名前の絞り込みに従い、共通の支出先の別事業を含めない', async ({ page }) => {
+  const errors = await openPage(page, 'year=2025&cols=mi,pr,ps,re,aw&fmi=デジタル庁');
+  const search = page.getByLabel('事業や支出先を検索');
+  await search.fill('富士通');
+  await expect(page.getByRole('button', { name: '落札（3件）' })).toBeVisible();
+  await search.fill('富士通 e-Gov');
+  await page.getByLabel('絞り込みを開く').click();
+  await expect(page.getByLabel('名前で絞り込み')).toHaveValue('富士通 e-Gov');
+  await expect.poll(() => nodeCount(page, 'award')).toBe(2);
+  await expect.poll(() => nodeCount(page, 'program')).toBe(2);
+  await page.getByLabel('絞り込みを解除').click();
+  await expect(search).toHaveValue('');
+  await expect.poll(() => urlParams(page).get('fq')).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('事業の落札タブで落札者名・法人番号を検索し、同じ支出先に払った別事業の案件は出さない', async ({ page }) => {
+  const errors = await openPage(page, 'year=2025&cols=mi,pr,ps,re,aw&sel=project-budget-15');
+  const panel = page.getByTestId('unified-side-panel');
+  await panel.getByRole('tab', { name: '落札 (7)', exact: true }).click();
+  const search = panel.getByLabel(/この一覧の落札者名/);
+  await search.fill('富士通');
+  await panel.getByLabel('一致のみ', { exact: true }).check();
+  await expect(panel.getByText('一致する落札はありません')).toBeVisible();
+  await panel.getByLabel('一致のみ', { exact: true }).uncheck();
+  const rows = panel.getByRole('tabpanel').getByRole('button', { name: /^落札者/ });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('e-Gov審査支援サービス');
+  await expect(rows).toContainText('関連額 5.92億円');
+  await search.fill('富士通 該当なし');
+  await expect(panel.getByText('一致する落札はありません')).toBeVisible();
+  await search.press('Escape');
+  await expect(rows).toHaveCount(7);
+  await search.fill('1020001071491');
+  await rows.click();
+  await expect.poll(() => urlParams(page).get('sel')).toBe('aw-2023-32011');
+  await expect(panel.getByTestId('unified-award-contracts')).toBeVisible();
+  await panel.getByRole('button', { name: '検索結果に戻る' }).click();
+  await expect(search).toHaveValue('1020001071491');
+  await expect(rows).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('幅320pxでも落札の絞り込みを表示設定に重ならず解除できる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const errors = await openPage(page, 'year=2025&faw=awards&fq=富士通');
+  const clear = page.getByLabel('絞り込みを解除');
+  const settings = page.getByLabel('表示数と表示設定');
+  await expect(clear).toBeVisible();
+  await expect(settings).toBeVisible();
+  const bounds = (await clear.boundingBox())!;
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual((await settings.boundingBox())!.x);
+  await clear.click();
+  await expect(page).toHaveURL(url => !url.searchParams.has('faw') && !url.searchParams.has('fq'));
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('スマホでも落札者を検索でき、前年度の契約から推定した案件と分かる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const errors = await openPage(page, 'year=2026&cols=mi,pr');
+  await page.getByLabel('事業や支出先を検索').fill('博報堂');
+  await page.getByRole('button', { name: /^落札（/ }).click();
+  const only = page.locator('[data-search-panel]').getByLabel('一致のみ', { exact: true });
+  await only.check();
+  await expect(page.getByText(/一致する落札はありません。/)).toBeVisible();
+  await only.uncheck();
+  const match = page.getByRole('button', { name: /^落札者.*博報堂.*前年度から推定/ }).first();
+  await expect(match).toBeInViewport();
+  const box = (await match.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await match.click();
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('手がかりにした前年度の RS の契約');
+  await expect(panel.getByRole('link', { name: /参考 事業者別で見る（2025年度実績）/ })).toHaveAttribute('href', /fiscalYear=2025/);
+  const details = panel.getByRole('region', { name: /の詳細$/ });
+  await expect(details).toBeVisible();
+  await panel.getByRole('button', { name: '図を見る（詳細を畳む）' }).click();
+  await expect(details).toBeHidden();
+  // 選択IDが変わらなくても、検索から選んだら詳細をもう一度開く。
+  await page.getByLabel('事業や支出先を検索').fill('博報堂');
+  await page.getByRole('button', { name: /^落札（/ }).click();
+  await match.click();
+  await expect(details).toBeVisible();
+  expect(errors).toEqual([]);
 });

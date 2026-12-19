@@ -1,13 +1,13 @@
 'use client';
 
-import { fiscalNavigationUrl } from '@/app/lib/rs-fiscal-year';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Check, Menu } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { FeedbackLink } from './FeedbackLink';
 import { PRIMARY_PAGES, SECONDARY_PAGES, type NavPageHref } from './pages';
 
 /** メニューに出すのは主なビューと補助ビュー。財務省予算書の各ページ（どちらでもない）は URL 直打ち・トップの一覧からのみ */
@@ -27,25 +27,32 @@ export type { NavPageHref } from './pages';
  */
 export function PageNavMenu({
   current,
-  fiscalYear,
+  navigationUrl,
 }: {
   current: NavPageHref | '/';
-  fiscalYear?: number;
+  navigationUrl: (path: NavPageHref) => string;
   /** 互換用。デザインシステム適用後は常にライト配色のため未使用 */
   theme?: 'auto' | 'light';
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeAndRestoreFocus = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') closeAndRestoreFocus(); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  }, [open, closeAndRestoreFocus]);
 
   return (
     <div className="relative">
       <Button
+        ref={triggerRef}
         variant="outline"
         size="icon"
         onClick={() => setOpen(v => !v)}
@@ -59,28 +66,35 @@ export function PageNavMenu({
         <>
           {/* メニュー外クリックで閉じる。sm 未満ではメニューを画面に対して左右 12px で固定し（ボタン基準だと左右の余白が非対称になる）、sm 以上はボタンの右端に揃える */}
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden="true" />
-          <nav aria-label="全ページ" className="fixed inset-x-3 top-[63px] z-50 max-h-[calc(100dvh-5rem)] w-auto overflow-y-auto rounded-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-56 lg:w-64 2xl:w-72 border border-mirai-border bg-card p-1.5 text-sm shadow-soft">
-            <MenuLink href="/" label="トップ" isCurrent={current === '/' && !pathname.startsWith('/analyze')} onSelect={() => setOpen(false)} />
-            {/* ビューではなく入口。主なビューの手前に置く */}
-            <MenuLink href="/analyze" label="自分で分析する" isCurrent={pathname.startsWith('/analyze')} onSelect={() => setOpen(false)} />
-            {MENU_GROUPS.map(group => (
-              <div key={group.heading} className="mt-1 border-t border-border pt-1">
-                <p className="px-2.5 pb-0.5 pt-1.5 text-[11px] font-bold text-mirai-text-muted">{group.heading}</p>
-                {group.pages.map(item => (
-                  <MenuLink
-                    key={item.href}
-                    href={fiscalNavigationUrl(item.href, fiscalYear)}
-                    label={item.navLabel}
-                    prototype={item.prototype}
-                    isCurrent={item.href === current}
-                    onSelect={() => setOpen(false)}
-                  />
-                ))}
+          <nav aria-label="全ページ" className="fixed inset-x-3 top-[calc(3rem+14px)] z-50 flex max-h-[calc(100dvh-5rem)] w-auto flex-col overflow-y-auto rounded-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:max-h-[calc(100dvh-var(--app-header-h)-8px)] sm:w-56 lg:w-64 2xl:w-72 border border-mirai-border bg-card text-sm shadow-soft">
+            <div className="min-h-24 overflow-y-auto px-1.5 pb-1 pt-1.5">
+              <MenuLink href="/" label="トップ" isCurrent={current === '/' && !pathname.startsWith('/analyze')} onSelect={() => setOpen(false)} />
+              <MenuLink href="/analyze" label="自分で分析する" isCurrent={pathname.startsWith('/analyze')} onSelect={() => setOpen(false)} />
+              {MENU_GROUPS.map(group => (
+                <div key={group.heading} className="mt-1 border-t border-border pt-1">
+                  <p className="px-2.5 pb-0.5 pt-1.5 text-[11px] font-bold text-mirai-text-muted">{group.heading}</p>
+                  {group.pages.map(item => (
+                    <MenuLink
+                      key={item.href}
+                      href={navigationUrl(item.href)}
+                      label={item.navLabel}
+                      prototype={item.prototype}
+                      isCurrent={item.href === current}
+                      onSelect={() => setOpen(false)}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="mx-1.5 shrink-0 border-t border-border pb-1.5 pt-1">
+              <FeedbackLink
+                className="flex min-h-9 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 font-medium text-primary-accent transition-colors hover:bg-mirai-surface-teal hover:text-mirai-text"
+                onClick={closeAndRestoreFocus}
+              />
+              <div className="flex flex-wrap gap-x-3 gap-y-1 px-2.5 py-1 text-[11px] text-mirai-text-muted">
+                <Link href="/terms" onClick={() => setOpen(false)} className="hover:text-mirai-text hover:underline">利用規約</Link>
+                <Link href="/privacy" onClick={() => setOpen(false)} className="hover:text-mirai-text hover:underline">プライバシーポリシー</Link>
               </div>
-            ))}
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 border-t border-border px-2.5 pb-1 pt-2 text-[11px] text-mirai-text-muted">
-              <Link href="/terms" onClick={() => setOpen(false)} className="hover:text-mirai-text hover:underline">利用規約</Link>
-              <Link href="/privacy" onClick={() => setOpen(false)} className="hover:text-mirai-text hover:underline">プライバシーポリシー</Link>
             </div>
           </nav>
         </>

@@ -3,7 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 
 /**
- * 年度セレクト。全ページ共通で PageNavMenu の左隣に置く。
+ * 年度セレクト。共通ヘッダーでは AI ボタンの左隣に置く。
  *
  * 見た目は PageNavMenu のボタン（h-9・白・mirai-border・shadow-xs）に揃える。
  * 矢印は appearance:none ＋ lucide アイコンに統一する。ネイティブのままだと
@@ -29,7 +29,7 @@ export function YearSelect({
   labelForYear?: (year: string | number) => string;
 }) {
   return (
-    <div className="relative shrink-0">
+    <div className="relative shrink-0 max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:order-first max-sm:bg-card">
       <select
         data-testid={testId}
         value={value}
@@ -48,4 +48,17 @@ export function YearSelect({
       />
     </div>
   );
+}
+
+/** 事業者・基金の一覧は実績年度か、収録期間全体を選ぶ。URLにも実績の年度を渡す。 */
+export function ActualYearSelect({ sheetYears, value, allLabel, onChange }: {
+  sheetYears: readonly number[];
+  value: number | null;
+  allLabel: string;
+  onChange: (fiscalYear: number | null) => void;
+}) {
+  const years = [...sheetYears].sort((a, b) => b - a).map(y => y - 1);
+  return <YearSelect value={value === null ? 'all' : String(value)} years={[...years, 'all']}
+    labelForYear={y => y === 'all' ? allLabel : `${y}実績`}
+    onChange={y => onChange(y === 'all' ? null : Number(y))} />;
 }

@@ -13,6 +13,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, FileText, Loader2, MessagesSquare, Send, Settings, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isImeKey } from '@/client/lib/ime';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { SankeyChatProgressEvent, SankeyChatResult } from '@/types/sankey-ai-chat';
@@ -381,7 +382,8 @@ export function AiChatPanel({
                       autoFocus
                       onChange={e => setSessionTitleInput(e.target.value)}
                       onKeyDown={e => {
-                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commitSessionTitle(s.id);
+                        if (isImeKey(e.nativeEvent)) return;
+                        if (e.key === 'Enter') commitSessionTitle(s.id);
                         if (e.key === 'Escape') { e.stopPropagation(); setEditingSessionId(null); }
                       }}
                       onBlur={() => commitSessionTitle(s.id)}
@@ -702,7 +704,7 @@ export function AiChatPanel({
           onKeyDown={e => {
             // Escape はページ全体のノード選択解除ショートカットに奪わせない
             if (e.key === 'Escape') { e.stopPropagation(); return; }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && !e.shiftKey && !isImeKey(e.nativeEvent)) {
               e.preventDefault();
               submit();
             }

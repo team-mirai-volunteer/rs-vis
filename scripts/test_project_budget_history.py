@@ -25,6 +25,30 @@ class BudgetHistoryTest(unittest.TestCase):
         self.assertEqual(points[0]['executedAmount'], 0)
         self.assertIsNone(points[1]['executedAmount'])
 
+    def test_budget_components_use_summary_columns_and_keep_signed_yen(self):
+        names = {}
+        point = history.build_projects([row(**{
+            '事業名': '事業名A', '補正予算(合計)': '-30', '前年度からの繰越し（合計）': '50',
+            '予備費等（合計）': '0', '翌年度への繰越し(合計）': '15', '補正予算': '999',
+        })], project_names=names)['1'][0]
+        self.assertEqual(names, {'1': '事業名A'})
+        self.assertEqual(point['supplementaryBudget'], -30)
+        self.assertEqual(point['carryoverFromPrevious'], 50)
+        self.assertEqual(point['reserveFund'], 0)
+        self.assertEqual(point['carryoverToNext'], 15)
+        self.assertEqual(point['totalBudget'], 120)
+
+    def test_blank_absent_and_provisional_amounts_are_null(self):
+        points = history.build_projects([
+            row(**{'補正予算（合計）': ' ', '予備費等(合計)': '-', '前年度からの繰越し(合計)': '0'}),
+            row('2025', **{'翌年度への繰越し（合計）': '0', '前年度からの繰越し(合計)': '45'}),
+        ])['1']
+        self.assertIsNone(points[0]['supplementaryBudget'])
+        self.assertEqual(points[0]['carryoverFromPrevious'], 0)
+        self.assertIsNone(points[0]['reserveFund'])
+        self.assertIsNone(points[0]['carryoverToNext'])
+        self.assertIsNone(points[1]['carryoverToNext'])
+
     def test_missing_is_distinct_from_zero(self):
         point = history.build_projects([row(**{'執行額（合計）': ''})])['1'][0]
         self.assertIsNone(point['executedAmount'])

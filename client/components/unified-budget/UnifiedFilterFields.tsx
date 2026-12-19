@@ -1,5 +1,7 @@
 'use client';
 
+import { DURATION_HELP } from '@/app/lib/project-period';
+
 /**
  * 統合ビューの絞り込み入力欄。
  * 上段は `/mof-sankey` の FilterFields と同じ（会計・所管・名前。表示オプションはギアの UnifiedSettings へ移した）、
@@ -84,15 +86,28 @@ export function UnifiedFilterFields({
         <p className="mt-1 text-[11px] leading-relaxed text-mirai-text-muted">複数省庁の共管は1つでも選べば含まれます。</p>
       </div>
       <div>
-        <div className="mb-1 font-medium" title="部分一致。一致したノードとその上流・下流だけを残す">名前</div>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="font-medium">{filter.awardScope === 'all' ? '名前' : '落札の検索'}</span>
+          <select aria-label="名前の検索対象" value={filter.awardScope}
+            onChange={e => set({ awardScope: e.target.value as UnifiedViewFilter['awardScope'] })}
+            className="h-7 min-w-0 rounded-md border border-mirai-border bg-card px-1 text-xs text-mirai-text">
+            <option value="all">すべての名前</option>
+            <option value="awards">落札（推定を含む）</option>
+            <option value="exact">落札（一致のみ）</option>
+          </select>
+        </div>
         <input
           type="text"
           value={filter.nameQuery}
           onChange={e => set({ nameQuery: e.target.value })}
-          placeholder="事業名・項名・支出先名…"
+          placeholder={filter.awardScope === 'all' ? '事業名・項名・支出先名・落札者名…' : '落札者名・法人番号（13桁）・件名'}
           aria-label="名前で絞り込み"
           className={INPUT_CLASS}
         />
+        {filter.awardScope !== 'all' && <p className="mt-1 text-[11px] leading-relaxed text-mirai-text-muted">
+          {hasSpending ? '案件に結びついた事業だけを表示します。「一致のみ」は推定を含む案件を除きます。'
+            : 'この年度は前年度の契約からの推定のみです。「一致のみ」にすると0件になります。'}
+        </p>}
       </div>
 
       {/* ---- /sankey-svg から移植: 事業単位の絞り込み ---- */}
@@ -163,8 +178,8 @@ export function UnifiedFilterFields({
               </label>
             )}
           </>)}
-          {/* 継続年数。再委託と同じ行にまとめる（政策評価サマリの値。範囲を指定すると開始年度の記載が無い事業は落ちる） */}
-          <label className="flex items-center gap-1" title="継続年数（対象年度 − 開始年度 + 1）。範囲を指定すると開始年度の記載が無い事業は落ちる">
+          {/* 継続年数は政策評価サマリの値を使う */}
+          <label className="flex items-center gap-1" title={DURATION_HELP}>
             <span className="shrink-0 font-medium">継続年数</span>
             <input type="number" min={0} max={200} step={1} value={filter.years.min} onChange={e => set({ years: { ...filter.years, min: e.target.value } })} placeholder="下限" aria-label="継続年数の下限" className={cn(SMALL_NUMBER_CLASS, 'w-[3.25rem]')} />
             <span className="text-[11px] text-mirai-text-muted">~</span>

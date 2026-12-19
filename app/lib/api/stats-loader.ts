@@ -6,7 +6,8 @@
 import { buildMetadata } from '@/app/lib/api/api-notes';
 import { loadQualityScores, type QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
 import { loadProjectDetails } from '@/app/lib/api/project-details-loader';
-import { BUDGET_HISTORY_SHEET_YEAR, loadProjectBudgetHistory } from '@/app/lib/api/project-budget-history-loader';
+import { loadBudgetHistory } from '@/app/lib/api/budget-history-loader';
+import { LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
 import { matchProjects } from '@/app/lib/search/project-search';
 import {
   aggregateByFiscalYear,
@@ -21,7 +22,7 @@ import type { SupportedYear } from '@/types/rs-year';
 export interface StatsResponse {
   meta: Record<string, unknown>;
   /** 府省別・分野別のみ。全行の合計（割合の分母） */
-  total?: { budgetAmount: number; execAmount: number; projectCount: number };
+  total?: ReturnType<typeof sumGroupRows>;
   rows: StatsRow[];
 }
 
@@ -34,9 +35,8 @@ export function selectStatsProjects(year: SupportedYear, q: string, scope: Stats
 }
 
 export function buildStats(params: StatsParams): StatsResponse {
-  // 年度別の推移は 2025 年版シートの事業ごとの推移（/api/project-budget-history と同じ）を使うため、
-  // 事業の選び方（q の一致）も同じシートで行う
-  const sheetYear = params.by === 'fiscal_year' ? BUDGET_HISTORY_SHEET_YEAR : params.year;
+  // 推移と事業名の検索対象を同じシートにそろえ、旧版と混ぜない。
+  const sheetYear: SupportedYear = params.by === 'fiscal_year' ? `${LATEST_SHEET_YEAR}` : params.year;
   const projects = selectStatsProjects(sheetYear, params.q, params.scope);
 
   const meta = buildMetadata(
@@ -46,13 +46,15 @@ export function buildStats(params: StatsParams): StatsResponse {
       query: params.q || null,
       scope: params.q ? params.scope : null,
       matchedProjects: projects.length,
-      ...statsDescription(params, BUDGET_HISTORY_SHEET_YEAR),
+      ...statsDescription(params, sheetYear),
     },
   );
 
   if (params.by === 'fiscal_year') {
-    const rows = aggregateByFiscalYear(projects.map(p => p.pid), loadProjectBudgetHistory().projects);
-    return { meta, rows };
+    const { projects: history, hasCarryoverToNextColumn } = loadBudgetHistory();
+    const pids = projects.map(p => p.pid).filter(pid => history[pid]?.length);
+    const rows = aggregateByFiscalYear(pids, history);
+    return { meta: { ...meta, projectsWithHistory: pids.length, hasCarryoverToNextColumn }, rows };
   }
   const rows = aggregateByGroup(projects, params.by);
   return { meta, total: sumGroupRows(rows), rows };

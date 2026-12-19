@@ -12,6 +12,7 @@
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { Suspense, use, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { LATEST_ACTUAL_FISCAL_YEAR } from '@/app/lib/rs-fiscal-year';
 import Link from 'next/link';
 import type { MOFKouSankeyData } from '@/types/mof-kou-sankey';
 import { AppHeader } from '@/components/navigation/AppHeader';
@@ -36,17 +37,13 @@ export default function MOFKouSankeyPage({ params }: { params: Promise<{ id: str
 function MOFKouSankeyContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const searchParams = useSearchParams();
-  const year = Number(searchParams.get('year'));
+  const year = Number(searchParams.get('year')) || LATEST_ACTUAL_FISCAL_YEAR;
 
   const [data, setData] = useState<MOFKouSankeyData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('sel'));
 
   useEffect(() => {
-    if (!year) {
-      setError('year を指定してください');
-      return;
-    }
     let cancelled = false;
     setData(null);
     setError(null);
@@ -82,7 +79,7 @@ function MOFKouSankeyContent({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-    <AppHeader position="fixed" current="/mof-kou" />
+    <AppHeader fiscalYear={year} position="fixed" current="/mof-kou" />
     <div className="fixed inset-x-0 bottom-0 top-[var(--app-header-h)] overflow-hidden bg-background">
       <SankeyChart
         nodes={data.sankey.nodes}
@@ -95,7 +92,7 @@ function MOFKouSankeyContent({ params }: { params: Promise<{ id: string }> }) {
       />
 
       <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-2xl border border-mirai-border bg-card px-3 py-1.5 text-xs text-mirai-text-subtle shadow-xs">
-        <Link href="/mof-kou" className="text-primary underline underline-offset-4 hover:text-primary-accent">
+        <Link href={`/mof-kou?year=${year}`} className="text-primary underline underline-offset-4 hover:text-primary-accent">
           ← 項一覧
         </Link>
         <span className="text-mirai-text-placeholder">|</span>

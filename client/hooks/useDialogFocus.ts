@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { isImeKey } from '@/client/lib/ime';
 
 /** ダイアログ内にキーボードフォーカスを保ち、閉じたら元の操作位置へ戻す。 */
 export function useDialogFocus(ref: RefObject<HTMLDivElement>, onClose: () => void, enabled = true) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useEffect(() => {
+  // 表示直後の Escape が背後のページに届かないよう、描画前にフォーカスとキー操作を設定する。
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!enabled || !dialog) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -17,6 +19,7 @@ export function useDialogFocus(ref: RefObject<HTMLDivElement>, onClose: () => vo
     )).filter(element => element.getClientRects().length > 0);
     (focusable()[0] ?? dialog).focus();
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isImeKey(event)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();

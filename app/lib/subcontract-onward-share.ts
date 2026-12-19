@@ -3,7 +3,7 @@ import type { ContractMethodEntry } from '@/app/lib/contract-method';
 import { isOthersRowName } from '@/app/lib/others-count';
 
 /** 直接支出ブロックから 1 段先のブロック ID（参照フローと直接支出どうしは除く） */
-function firstHopBlocks(g: SubcontractGraph): Set<string> {
+function firstHopBlocks(g: Pick<SubcontractGraph, 'blocks' | 'flows'>): Set<string> {
   const direct = new Set(g.blocks.filter(b => b.originKind === 'direct').map(b => b.blockId));
   const hop = new Set<string>();
   for (const f of g.flows) {
@@ -20,7 +20,7 @@ function firstHopBlocks(g: SubcontractGraph): Set<string> {
  * 分子は直接支出ブロックから 1 段先のブロックの金額だけ（2 段目以降を足すとまた二重になる）。
  * 先のブロックは契約上の再委託とは限らない（補助金の再交付・支出委任なども 5-2 では同じ形で並ぶ）。
  */
-export function onwardShare(g: SubcontractGraph): { amount: number; share: number | null } {
+export function onwardShare(g: Pick<SubcontractGraph, 'blocks' | 'flows' | 'directExpenseTotal'>): { amount: number; share: number | null } {
   const amountById = new Map(g.blocks.map(b => [b.blockId, b.totalAmount]));
   const amount = [...firstHopBlocks(g)].reduce((sum, id) => sum + Math.max(0, amountById.get(id) ?? 0), 0);
   const share = g.directExpenseTotal > 0 ? Math.min(1, amount / g.directExpenseTotal) : null;

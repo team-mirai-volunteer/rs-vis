@@ -5,12 +5,14 @@ import { X } from 'lucide-react';
 import Link from 'next/link';
 import type { ProjectMapPoint } from '@/types/project-map';
 import { unifiedProjectUrl } from '@/app/lib/unified-budget/links';
+import { fiscalYear } from '@/app/lib/rs-fiscal-year';
+import { BudgetHistoryButton } from '@/client/components/unified-budget/BudgetHistoryButton';
 import { Button } from '@/components/ui/button';
 import { BudgetExecutionSection } from '@/client/components/BudgetExecutionSection';
 import { UnifiedProjectSections } from '@/client/components/unified-budget/UnifiedProjectSections';
 import { NoRecipientsNote, UnifiedProjectBlocks, UnifiedBlockRecipients, useProjectBlocks } from '@/client/components/unified-budget/UnifiedProjectBlocks';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
-import { RecipientHoverCard, type RecipientHover } from '@/client/components/RecipientHoverCard';
+import { RecipientHoverLayer, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 
 const tabs = ['予算', '事業(支出)', 'ブロック', '支出先'] as const;
 
@@ -21,7 +23,8 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
   const [blockId, setBlockId] = useState<string | null>(null);
   const block = graph?.blocks.find(item => item.blockId === blockId);
   /** 支出先の行ホバーで契約の概要（何に支払ったか）を出す。行が持つ再委託構造の記載をそのまま使う */
-  const [recipientHover, setRecipientHover] = useState<RecipientHover | null>(null);
+  // 座標はカード側が持つ（ここで state にすると、マウスが動くたびにパネル全体を描き直す）
+  const hoverCard = useRef<RecipientHoverHandle>(null);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ block: 'nearest' });
@@ -30,9 +33,9 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
 
   /** 支出先の1行。ホバーで契約（方式つき）を出す。ブロックで絞り込んだときも同じ行を使う */
   const recipientRow = (recipient: { name: string; amount: number }, index: number) => <div key={index} className="flex justify-between gap-3 border-b border-border px-1 py-1.5 text-xs"
-    onMouseEnter={e => setRecipientHover({ x: e.clientX, y: e.clientY, name: recipient.name, amount: recipient.amount, year, pids: [point.pid] })}
-    onMouseMove={e => setRecipientHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))}
-    onMouseLeave={() => setRecipientHover(null)}>
+    onMouseEnter={e => hoverCard.current?.show({ x: e.clientX, y: e.clientY, name: recipient.name, amount: recipient.amount, year, pids: [point.pid] })}
+    onMouseMove={e => hoverCard.current?.move(e.clientX, e.clientY)}
+    onMouseLeave={() => hoverCard.current?.hide()}>
     <span>{recipient.name}</span><span className="shrink-0 text-[11px] tabular-nums">{formatBudgetFromYen(recipient.amount)}</span>
   </div>;
   return <section ref={ref} tabIndex={-1} aria-label={`${point.name} の詳細`}
@@ -42,7 +45,10 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
       <div className="min-w-0">
         <div className="text-[11px] text-mirai-text-muted">{point.ministry} · PID {point.pid}</div>
         <h2 className="mt-1 text-sm font-bold text-mirai-text">{point.name}</h2>
-        <div className="mt-1 text-lg font-bold text-mirai-text">{formatBudgetFromYen(point.budget)}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2">
+          <span className="text-lg font-bold text-mirai-text">{point.budget === null ? '記載なし' : formatBudgetFromYen(point.budget)}</span>
+          <BudgetHistoryButton key={point.pid} pid={Number(point.pid)} name={point.name} year={fiscalYear(year)} />
+        </div>
         <div className="text-[11px] text-mirai-text-muted">歳出予算現額</div>
         <Link className="mt-1 inline-block text-[11px] text-primary hover:underline" href={unifiedProjectUrl(point.pid, year)}>サンキー図で見る</Link>
       </div>
@@ -59,7 +65,7 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
     </div>
     <div role="tabpanel" className="max-h-80 overflow-y-auto p-4 pt-1">
       {tab === '事業(支出)' ? <div className="flex justify-between gap-3 border-b border-border py-2 text-xs">
-        <span>{point.name}</span><span className="shrink-0 tabular-nums">{formatBudgetFromYen(point.exec)}</span>
+        <span>{point.name}</span><span className="shrink-0 tabular-nums">{point.exec === null ? '記載なし' : formatBudgetFromYen(point.exec)}</span>
       </div> : graph === undefined ? <p role="status" className="py-2 text-xs text-mirai-text-muted">内訳を読み込み中…</p>
         : graph === null ? <p className="py-2 text-xs text-mirai-text-muted">この年度の内訳を取得できませんでした。</p>
         : tab === '予算' ? (graph.budgetSummary || graph.budgetBreakdown?.length ? <BudgetExecutionSection budgetSummary={graph.budgetSummary} budgetBreakdown={graph.budgetBreakdown ?? []} scaleFont={px => px} presentation="tab" /> : <p className="py-2 text-xs text-mirai-text-muted">予算内訳の記載はありません。</p>)
@@ -76,6 +82,6 @@ export function ProjectDetailPanel({ point, year, onClose }: { point: ProjectMap
           </div>)}
         </>}
     </div>
-    <RecipientHoverCard hover={tab === '支出先' ? recipientHover : null} />
+    <RecipientHoverLayer ref={hoverCard} enabled={tab === '支出先'} />
   </section>;
 }

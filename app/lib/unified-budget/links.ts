@@ -6,6 +6,7 @@
  * シート年度 − 1 に写す（執行・支出先の列が出るのは執行年度だけ）。
  * URL パラメータの語彙は app/budget-sankey/page.tsx の parse/serialize と揃えること。
  */
+import { sheetYearFromParams } from '../rs-fiscal-year';
 
 /** RS シート年度 → 統合ビューの予算年度（執行年度） */
 export const sheetYearToBudgetYear = (sheetYear: number | string): number => Number(sheetYear) - 1;
@@ -68,8 +69,7 @@ export function sankeySvgNodeIdToUnified(id: string): string | null {
  */
 export function sankeySvgSearchToUnified(search: string | URLSearchParams): string {
   const p = typeof search === 'string' ? new URLSearchParams(search) : search;
-  const yr = p.get('yr');
-  const sheetYear = yr === '2024' || yr === '2025' ? yr : '2025';
+  const sheetYear = sheetYearFromParams(p, 'yr');
   // 旧サンキー図は RS の府省庁で紐づけていたので、基準「府省庁」で開く（省庁の選択・fm の絞り込みがそのまま写る）
   const out = rsMinistryBase(sheetYear);
 
@@ -135,8 +135,7 @@ export function sankeySvgSearchToUnified(search: string | URLSearchParams): stri
   return out.toString();
 }
 
-/** 事業をサンキー図で開く。シート2026（2025年度の執行）だけにある事業は、予算年度2025の暫定ビューで開く */
+/** 事業をサンキー図で開く（シート年度 N の事業は予算年度 N−1 の図で開く） */
 export function unifiedProjectUrlForSheet(projectId: number | string, sheetYear: number): string {
-  if (sheetYear >= 2026) return `/budget-sankey?year=2025&b=execution&sel=project-budget-${projectId}`;
   return unifiedProjectUrl(projectId, sheetYear);
 }

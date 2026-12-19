@@ -6,6 +6,7 @@
  * 取得失敗・404 は null をキャッシュし再試行しない。
  */
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import { useEffect, useState } from 'react';
 import type { PolicySummaryResponse } from '@/app/api/policy-summary/route';
 import type { PolicyEvaluationView } from '@/client/components/quality/PolicyEvaluationBlock';
@@ -39,7 +40,7 @@ const extractPolicy = (d: unknown) => d as PolicySummaryResponse;
 /** RSシート年度の政策評価サマリ。null を渡すと取得しない（スコアの絞り込みが無いうちは読まない、など） */
 export function usePolicySummary(rsSheetYear: number | string | null): PolicySummaryResponse | null | undefined {
   const year = rsSheetYear === null ? null : String(rsSheetYear);
-  return useCached(policyCache, year, `/api/policy-summary?year=${year}`, extractPolicy);
+  return useCached(policyCache, year, year === null ? '' : `/api/policy-summary?${qualityYearQuery(year)}`, extractPolicy);
 }
 
 /**
@@ -56,6 +57,8 @@ export function policyViewFor(policy: PolicySummaryResponse | null | undefined, 
     evidence: entry.e,
     transparency: entry.t,
     proportionality: entry.x,
+    scoredFindingWithheld: entry.held,
+    outcomeReview: entry.outcomeReview,
     necessity: entry.n,
     recommendation: entry.r ? policy.recommendations[entry.r] : null,
     improvementAction: entry.a ? policy.actions[entry.a] : null,

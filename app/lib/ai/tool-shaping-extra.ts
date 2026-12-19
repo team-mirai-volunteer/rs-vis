@@ -8,7 +8,7 @@ import type { Fund } from '@/types/funds';
 import type { Vendor, VendorYear } from '@/types/vendors';
 import type { BudgetRequestProjectLinks } from '@/types/budget-request-links';
 import { CONTRACT_METHOD_LABELS, isContractMethodCode } from '@/app/lib/contract-method';
-import { FUND_SIGNAL_LABELS, fundSignals, fundsOfProject, latestYear } from '@/app/lib/funds';
+import { FUND_SIGNAL_LABELS, fundSearchEntries, fundSignals, fundsOfProject, latestYear, matchFundSearch } from '@/app/lib/funds';
 import { matchVendor, unpackVendorYear, type VendorRow } from '@/app/lib/vendors';
 import { clampText } from '@/app/lib/ai/tool-shaping';
 
@@ -67,6 +67,9 @@ function shapeFundSummary(f: Fund) {
     createdYear: f.createdYear,
     endDate: f.endDate,
     latestSheetYear: latest?.sheetYear ?? null,
+    sheetType: latest?.sheetType ?? null,
+    governmentInvestmentTotal: latest?.investments?.governmentTotal ?? null,
+    privateInvestmentTotal: latest?.investments?.privateTotal ?? null,
     balance: latest?.balance ?? null,
     expense: latest?.expense ?? null,
     returned: latest?.returned ?? null,
@@ -75,17 +78,15 @@ function shapeFundSummary(f: Fund) {
   };
 }
 
-/** 基金の検索。q は名前・シート名・保有法人・府省の部分一致。pid があればその事業に関連する基金に限る */
+/** 基金の検索。q は名前・保有法人（通称を含む）・府省・関連事業・必要性・点検の記載などの部分一致（空白区切りは AND）。pid があればその事業に関連する基金に限る */
 export function shapeFundSearch(funds: readonly Fund[], q: string, pid: string | null) {
   let candidates = pid ? fundsOfProject(funds, pid) : [...funds];
-  const query = q.trim().toLowerCase();
-  if (query) {
-    candidates = candidates.filter(f => [f.name, f.sheetTitle ?? '', f.owner, f.ministry].some(v => v.toLowerCase().includes(query)));
-  }
+  if (q.trim()) candidates = candidates.filter(f => matchFundSearch(fundSearchEntries(f), q) !== null);
   candidates.sort((a, b) => (latestYear(b)?.balance ?? 0) - (latestYear(a)?.balance ?? 0));
   return {
     totalHits: candidates.length,
-    notes: ['残高は最新シート年度の年度初め残高（円）。詳細は get_fund(key)'],
+    notes: ['残高は最新シート年度の年度初め残高（円）。詳細は get_fund(key)',
+      '出資状況表の出資累計は基金残高・損失額とは異なる。点検のnullは未記載・不明で非該当ではない。'],
     items: candidates.slice(0, FUND_SEARCH_LIMIT).map(shapeFundSummary),
   };
 }
@@ -106,6 +107,7 @@ export function shapeFund(f: Fund) {
     compositions: f.compositions,
     relatedProjects: f.relatedProjects.slice(0, FUND_RELATED_LIMIT),
     years: f.years.map(y => ({
+      sheetType: y.sheetType ?? null, investments: y.investments ?? null, remark: y.remark ?? null,
       sheetYear: y.sheetYear, balance: y.balance, nationalBalance: y.nationalBalance, granted: y.granted,
       income: y.income, expense: y.expense, businessExpense: y.businessExpense, adminExpense: y.adminExpense,
       adminRate: y.adminRate, returned: y.returned, divergence: y.divergence, ownership: y.ownership,
@@ -117,23 +119,28 @@ function shapeVendorYear(y: VendorYear) {
   return {
     sheetYear: y.sheetYear, amount: y.amount, count: y.count, contractAmount: y.contractAmount, contractCount: y.contractCount,
     nonContractAmount: y.nonContractAmount, projects: y.projects, ministries: y.ministries,
+    directGrantAmount: y.directGrantCount ? y.directGrantAmount : null, directGrantCount: y.directGrantCount,
     competitiveCount: y.competitiveCount, singleBidCount: y.singleCount, singleBidAmount: y.singleAmount,
     /** 競争入札のうち応札者数が分かる件数と、その平均 1者応札率（0〜1） */
     singleBidRate: y.singleBidRateN > 0 ? Number((y.singleBidRateSum / y.singleBidRateN).toFixed(3)) : null,
   };
 }
 
+const VENDOR_SCOPE_NOTE = 'directGrantAmount は国から直接の補助金等・運営費交付金で、記載なしは null。契約額は経由分も含む。両者を合算しない。amount と nonContractAmount には経由分やその他も含まれる。';
+
 /** 事業者の検索結果（VendorRow = 公開 API の一覧形） */
 export function shapeVendorSearch(rows: readonly VendorRow[], q: string) {
   const hits = rows.filter(v => matchVendor(v, q));
   return {
     totalHits: hits.length,
-    notes: ['合計は全年度。詳細（年度別・主な府省・複数年度で1者応札の事業）は get_vendor(key)'],
+    notes: [VENDOR_SCOPE_NOTE, '合計は全年度。詳細（年度別・主な府省・複数年度で1者応札の事業）は get_vendor(key)'],
     items: hits.slice(0, VENDOR_SEARCH_LIMIT).map(v => {
       const total = unpackVendorYear(v.t);
       return {
         key: v.key, name: v.name, corporateNumber: v.corporateNumber, ministry: v.ministry ?? null,
         amount: total.amount, contractAmount: total.contractAmount, projects: total.projects,
+        contractCount: total.contractCount, directGrantAmount: total.directGrantCount ? total.directGrantAmount : null,
+        grantMinistry: v.grantMinistry ?? null,
         singleBidCount: total.singleCount, repeatSingleCount: v.repeatSingleCount, repeatSoleCount: v.repeatSoleCount,
       };
     }),
@@ -149,11 +156,12 @@ export function shapeVendor(v: Vendor) {
     total: shapeVendorYear(v.total),
     years: v.years.map(shapeVendorYear),
     ministries: v.ministries,
+    grantMinistries: v.grantMinistries ?? [],
     /** 2 年度以上 1 者応札が続く事業（金額の大きい順・上位）と総数 */
     repeatSingle: v.repeatSingle.slice(0, VENDOR_REPEAT_LIMIT),
     repeatSingleCount: v.repeatSingleCount,
     repeatSoleCount: v.repeatSoleCount,
-    notes: ['金額は 1 円単位。契約（入札・随意契約）と契約以外（補助金・運営費交付金）を分けて述べる'],
+    notes: ['金額は円単位。contractCount が0なら該当契約なし。', VENDOR_SCOPE_NOTE],
   };
 }
 

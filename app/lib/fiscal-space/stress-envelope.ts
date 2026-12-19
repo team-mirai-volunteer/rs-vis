@@ -1,4 +1,4 @@
-import type { EconomyState, FiscalSpaceEstimate, ModelParameters, PolicyShare, Shock, Thresholds } from '@/types/fiscal-space';
+import type { EconomyState, FiscalSpaceEstimate, ModelParameters, Policy, PolicyShare, Shock, Simulation, Thresholds } from '@/types/fiscal-space';
 import { allocateMix, estimateFiscalSpace } from './search';
 import { peakConstraints } from './constraints';
 import { simulate } from './simulate';
@@ -64,9 +64,7 @@ function importPriceEnvelope(initial: EconomyState, mix: PolicyShare[], threshol
 export function combinedStressEnvelope(initial: EconomyState, mix: PolicyShare[], thresholds: Thresholds, horizon: number,
   p: ModelParameters, shock: Shock, selection: StressSelection, cap: number): StressRow & { scenarios: StressId[] } {
   const scenarios = (Object.keys(STRESSES) as StressId[]).filter(id => selection[id]);
-  const combinedShock: Shock = { ...shock,
-    energyPriceChange: shock.energyPriceChange + (selection.energyPrice ? .2 : 0),
-    marketRateDelta: shock.marketRateDelta + (selection.rate ? .01 : 0) };
+  const combinedShock = stressedShock(shock, selection);
   const violated = (amount: number) => {
     const path = simulate(initial, allocateMix(mix, amount), horizon, p, combinedShock);
     const peaks = peakConstraints(path, thresholds, p.inflationRule);
@@ -76,13 +74,36 @@ export function combinedStressEnvelope(initial: EconomyState, mix: PolicyShare[]
   return { ...row, selected: scenarios.length > 0, scenarios };
 }
 
+function stressedShock(shock: Shock, selection: Partial<StressSelection>): Shock {
+  return { ...shock,
+    energyPriceChange: shock.energyPriceChange + (selection.energyPrice ? .2 : 0),
+    marketRateDelta: shock.marketRateDelta + (selection.rate ? .01 : 0) };
+}
+
+// 探索で得た概算額と比べず、設定した金額のまま各ストレスを個別に判定する。
+// 通常時は別途判定済み。輸入物価の上乗せは探索と同じく単年のピークに適用する。
+export function checkInputStresses(initial: EconomyState, policies: Policy[], evaluated: Simulation,
+  thresholds: Thresholds, p: ModelParameters, shock: Shock, selection: StressSelection) {
+  const selected = (Object.keys(STRESSES) as StressId[]).filter(id => selection[id]);
+  return selected.map(id => {
+    const label = STRESSES[id].label;
+    if (id === 'importPrice') {
+      const { exceeds } = externalStress(evaluated, 0, IMPORT_PRICE_STRESS, thresholds.inflation);
+      return { id, label, violated: exceeds, incomplete: false };
+    }
+    const path = simulate(initial, policies, evaluated.steps.length, p, stressedShock(shock, { [id]: true }));
+    const checks = peakConstraints(path, thresholds, p.inflationRule);
+    return { id, label, violated: checks.some(c => c.status === 'violated'),
+      incomplete: checks.some(c => c.status === 'unevaluated' || c.coverageComplete === false) };
+  });
+}
+
 export function stressRows(initial: EconomyState, mix: PolicyShare[], base: FiscalSpaceEstimate, thresholds: Thresholds, horizon: number,
   p: ModelParameters, shock: Shock, selection: StressSelection): StressRow[] {
   const row = (id: StressId, e: FiscalSpaceEstimate): StressRow => ({ id, label: STRESSES[id].label, amount: Math.min(e.theoreticalMaximum, base.theoreticalMaximum),
     status: e.status, binding: e.constraints.find(c => c.status === 'violated')?.label, selected: selection[id] });
   return (Object.keys(STRESSES) as StressId[]).map(id => {
-    if (id === 'energyPrice') return row(id, estimateFiscalSpace(initial, mix, thresholds, horizon, p, { ...shock, energyPriceChange: shock.energyPriceChange + .2 }));
-    if (id === 'rate') return row(id, estimateFiscalSpace(initial, mix, thresholds, horizon, p, { ...shock, marketRateDelta: shock.marketRateDelta + .01 }));
+    if (id !== 'importPrice') return row(id, estimateFiscalSpace(initial, mix, thresholds, horizon, p, stressedShock(shock, { [id]: true })));
     return { ...importPriceEnvelope(initial, mix, thresholds, horizon, p, shock, base.theoreticalMaximum), selected: selection[id] };
   });
 }

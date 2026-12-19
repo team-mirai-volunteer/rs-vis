@@ -12,6 +12,7 @@
  */
 import type { RawNode, RawEdge } from '@/types/sankey-svg';
 import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
+import { reportedAmounts } from '@/app/lib/quality-amounts';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 import {
   compareYearsSummary,
@@ -277,14 +278,15 @@ function computeLowScoreHighBudget(
 function computeExecBudgetGap(items: QualityScoreItem[]): HighlightExecBudgetGapEntry[] {
   const candidates: HighlightExecBudgetGapEntry[] = [];
   for (const i of items) {
-    if (!(i.budgetAmount > 0) || i.execAmount == null) continue;
-    const gapRatio = round4(Math.abs(i.execAmount / i.budgetAmount - 1));
+    const { budgetAmount, execAmount } = reportedAmounts(i);
+    if (budgetAmount === null || budgetAmount <= 0 || execAmount === null) continue;
+    const gapRatio = round4(Math.abs(execAmount / budgetAmount - 1));
     candidates.push({
       pid: i.pid,
       name: i.name,
       ministry: i.ministry ?? null,
-      budgetAmount: i.budgetAmount,
-      execAmount: i.execAmount,
+      budgetAmount,
+      execAmount,
       gapRatio,
     });
   }

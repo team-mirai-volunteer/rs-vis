@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { LegalLinks } from '@/components/legal/LegalLinks';
-import { PRIMARY_PAGES, PRODUCT_NAME, SECONDARY_PAGES } from '@/components/navigation/pages';
-import { cn } from '@/lib/utils';
+import { PRIMARY_PAGES, SECONDARY_PAGES } from '@/components/navigation/pages';
+import { DETAIL_SECTION, qualityDetailUrl } from '@/app/lib/quality-detail';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -33,6 +33,25 @@ const PAGE_ICONS: Partial<Record<string, LucideIcon>> = {
   '/fiscal-space': Landmark,
 };
 
+// 質問と同じ資料を開くため年度も固定する。2026年版のレビューシートは2025年度実績。
+const EXAMPLES = [
+  {
+    question: '年金の財源はどこから？',
+    description: '年金特別会計の歳入（2026年度当初予算）',
+    href: '/budget-sankey?year=2026&b=initial&sel=acct-sp-年金',
+  },
+  {
+    question: '児童手当の予算はどう変わった？',
+    description: '児童手当等交付金の当初予算（2023〜2026年度）',
+    href: qualityDetailUrl('6494', '2026', DETAIL_SECTION.money),
+  },
+  {
+    question: '学校の端末整備、どこにいくら？',
+    description: '公立学校向け補助の支出先（2025年度実績）',
+    href: qualityDetailUrl('1503', '2026', DETAIL_SECTION.recipients),
+  },
+];
+
 /**
  * トップページ。各ビューへの入口（gikai-home パターン: Hero + カード一覧）。
  * ツール本体は各ビューに任せ、ここは「何が見られるか」を説明するだけにする。
@@ -45,17 +64,17 @@ export default function Home() {
     <div className="flex min-h-screen flex-col bg-background text-mirai-text">
       <AppHeader current="/" />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-6 sm:px-6 lg:px-8">
-        <section className="flex flex-col justify-between gap-6 rounded-2xl bg-mirai-gradient p-6 sm:flex-row sm:items-end sm:p-10">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-4 sm:space-y-8 sm:px-6 sm:py-6 lg:px-8">
+        <section className="flex flex-col justify-between gap-4 rounded-2xl bg-mirai-gradient p-5 md:flex-row md:items-center md:gap-6 md:p-8 lg:p-10">
           <div className="max-w-2xl">
-            <p className="mb-2 text-xs font-bold tracking-normal">{PRODUCT_NAME}</p>
-            <h1 className="text-2xl/8 font-bold tracking-normal sm:text-3xl/10">国の予算は、どこから来て、どこへ行くのか。</h1>
-            <p className="mt-3 text-[15px] leading-relaxed font-medium">
-              行政事業レビューシステムの 5,000 超の事業と 2 万超の支出先（延べ 9.9 万件の記載）、財務省予算書の会計・項・目、
-              そして歳入と国民負担を、ひとつながりのデータとして見られるようにしています。
+            <h1 className="text-xl font-bold tracking-normal min-[390px]:text-2xl sm:text-3xl/10">
+              <span className="inline-block">国の予算は、</span><span className="inline-block">どこから来て、</span><span className="inline-block">どこへ行くのか。</span>
+            </h1>
+            <p className="mt-2 text-sm font-medium leading-relaxed text-pretty sm:text-[15px]">
+              国の公開資料から、5,000以上の事業の予算と<span className="whitespace-nowrap">2万以上の支出先</span>を調べられます。
             </p>
           </div>
-          <div className="flex shrink-0 flex-col gap-2 sm:w-56">
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row md:w-56 md:flex-col">
             <Button asChild size="lg">
               <Link href="/budget-sankey">
                 サンキー図を見る <ArrowRight />
@@ -67,20 +86,33 @@ export default function Home() {
           </div>
         </section>
 
+        <section aria-labelledby="examples-heading" className="space-y-3">
+          <h2 id="examples-heading" className="text-lg font-bold tracking-normal">気になることから調べる</h2>
+          <div className="grid divide-y divide-mirai-border overflow-hidden rounded-2xl border border-mirai-border bg-card shadow-xs lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+            {EXAMPLES.map(({ question, description, href }) => (
+              <Link
+                key={href}
+                href={href}
+                prefetch={false}
+                className="group flex items-center justify-between gap-2 px-4 py-3 transition-colors hover:bg-mirai-surface-teal/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-accent lg:p-5"
+              >
+                <span>
+                  <span className="block text-sm font-bold sm:text-base">{question}</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-mirai-text-subtle">{description}</span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-primary-accent transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        </section>
+
         <section aria-labelledby="views-heading" className="space-y-3">
           <h2 id="views-heading" className="text-lg font-bold tracking-normal">主なビュー</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {primary.map(p => {
               const Icon = PAGE_ICONS[p.href] ?? Waypoints;
               return (
-                <Link
-                  key={p.href}
-                  href={p.href}
-                  className={cn(
-                    'group flex flex-col gap-3 rounded-2xl border border-mirai-border bg-card p-5 shadow-xs transition-colors hover:border-primary',
-                    'sm:col-span-1'
-                  )}
-                >
+                <Link key={p.href} href={p.href} className="group flex flex-col gap-3 rounded-2xl border border-mirai-border bg-card p-5 shadow-xs transition-colors hover:border-primary">
                   <span className="flex items-center gap-3">
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mirai-surface-teal text-primary-accent">
                       <Icon className="size-5" aria-hidden="true" />
@@ -151,7 +183,7 @@ export default function Home() {
         <div className="mx-auto max-w-6xl">
           <p className="font-bold">チームみらい</p>
           <p className="mt-1 text-white/80">
-            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したもので、国が作成したものではありません。
+            行政事業レビュー見える化サイト（RS）、財務省 予算書・決算書データベース、各府省・機関の概算要求書などをチームみらいが加工したもので、国が作成したものではありません。
             AI による評価はスクリーニングであり、結論ではありません。
           </p>
           <LegalLinks />

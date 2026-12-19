@@ -7,16 +7,16 @@
  * 同じ支出先が複数ブロックに出ても重複計上されない。
  */
 import type { QualityScoreItem } from '@/app/lib/api/quality-scores-loader';
+import { reportedAmounts } from '@/app/lib/quality-amounts';
 import { POLICY_CATEGORY_LABELS } from '@/app/lib/policy-evaluation';
 import { PROJECT_SEARCH_SCOPES, type ProjectSearchScope } from '@/app/lib/search/project-search';
-import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
-import type { ProjectBudgetHistoryPoint } from '@/types/project-budget-history';
+import { DEFAULT_API_SHEET_YEAR, SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
+import { RS_COVERAGE_NOTE } from '@/app/lib/rs-fiscal-year';
+import { BUDGET_AMOUNT_FIELDS, BUDGET_AMOUNT_KEYS } from '@/app/lib/project-budget-fields';
+import type { ProjectBudgetAmounts, ProjectBudgetHistoryPoint } from '@/types/project-budget-history';
 
 export const STATS_BY = ['ministry', 'category', 'fiscal_year'] as const;
 export type StatsBy = (typeof STATS_BY)[number];
-
-/** 既存 API と同じ既定年度（api-notes.ts の DEFAULT_YEAR） */
-const DEFAULT_STATS_YEAR: SupportedYear = '2024';
 
 /** q の上限文字数（検索 API と違い一覧を返さないので、極端に長い語だけ弾く） */
 const MAX_QUERY_LENGTH = 100;
@@ -34,24 +34,18 @@ export interface StatsGroupRow {
   key: string;
   label: string;
   /** 歳出予算現額（当初予算＋補正＋前年度からの繰越など）の合計。1円単位 */
-  budgetAmount: number;
+  budgetAmount: number | null;
   /** 執行額の合計。1円単位 */
-  execAmount: number;
+  execAmount: number | null;
   projectCount: number;
 }
 
 /** 年度別の1行（project-budget-history と同じ定義） */
-export interface StatsFiscalYearRow {
+export interface StatsFiscalYearRow extends ProjectBudgetAmounts {
   key: string;
   label: string;
   fiscalYear: number;
-  /** 当初予算の合計。値のある事業が無ければ null */
-  initialBudget: number | null;
-  /** その年度に使える予算（補正・前年度繰越を含む）の合計。値のある事業が無ければ null */
-  totalBudget: number | null;
-  /** 執行額の合計。まだ決まっていない年度は null */
-  executedAmount: number | null;
-  /** その年度の値（当初・予算現額・執行のいずれか）を持つ事業の数 */
+  /** その年度の金額（翌年度要求額を除く）が一つでも記載されている事業の数 */
   projectCount: number;
 }
 
@@ -74,7 +68,7 @@ export function parseStatsParams(raw: {
   if (typeof by !== 'string' || !(STATS_BY as readonly string[]).includes(by)) {
     return { error: `by は ${STATS_BY.map(b => `"${b}"`).join('・')} のいずれかを指定してください（受領値: ${String(by ?? '')}）` };
   }
-  let year: SupportedYear = DEFAULT_STATS_YEAR;
+  let year: SupportedYear = DEFAULT_API_SHEET_YEAR;
   if (raw.year !== undefined && raw.year !== null && raw.year !== '') {
     if (typeof raw.year !== 'string' || !(SUPPORTED_YEARS as readonly string[]).includes(raw.year)) {
       return { error: `year は ${SUPPORTED_YEARS.map(y => `"${y}"`).join('・')} のいずれかを指定してください（受領値: ${String(raw.year)}）` };
@@ -88,6 +82,11 @@ export function parseStatsParams(raw: {
     return { error: `scope は "name" または "details" を指定してください（受領値: ${String(scopeRaw)}）` };
   }
   return { params: { by: by as StatsBy, year, q, scope: scopeRaw as ProjectSearchScope } };
+}
+
+/** 原票に記載のある値だけを足す。記載がなければ、0円と区別して null のままにする。 */
+function addAmount(total: number | null, value: number | null): number | null {
+  return value == null ? total : (total ?? 0) + value;
 }
 
 /** 府省別・分野別の集計。予算額の大きい順に並べる */
@@ -106,14 +105,18 @@ export function aggregateByGroup(items: readonly QualityScoreItem[], by: 'minist
     }
     let row = rows.get(key);
     if (!row) {
-      row = { key, label, budgetAmount: 0, execAmount: 0, projectCount: 0 };
+      row = { key, label, budgetAmount: null, execAmount: null, projectCount: 0 };
       rows.set(key, row);
     }
-    row.budgetAmount += item.budgetAmount ?? 0;
-    row.execAmount += item.execAmount ?? 0;
+    const amounts = reportedAmounts(item);
+    row.budgetAmount = addAmount(row.budgetAmount, amounts.budgetAmount);
+    row.execAmount = addAmount(row.execAmount, amounts.execAmount);
     row.projectCount += 1;
   }
-  return [...rows.values()].sort((a, b) => b.budgetAmount - a.budgetAmount || a.key.localeCompare(b.key));
+  return [...rows.values()].sort((a, b) =>
+    Number(a.budgetAmount === null) - Number(b.budgetAmount === null)
+    || (b.budgetAmount ?? 0) - (a.budgetAmount ?? 0) || a.key.localeCompare(b.key),
+  );
 }
 
 /** 年度別の集計（project-budget-history の値を事業ごとに足す）。年度の古い順 */
@@ -122,10 +125,9 @@ export function aggregateByFiscalYear(
   history: Readonly<Record<string, readonly ProjectBudgetHistoryPoint[]>>,
 ): StatsFiscalYearRow[] {
   const rows = new Map<number, StatsFiscalYearRow>();
-  const add = (cur: number | null, v: number | null) => (v === null ? cur : (cur ?? 0) + v);
   for (const pid of pids) {
     for (const p of history[pid] ?? []) {
-      if (p.initialBudget === null && p.totalBudget === null && p.executedAmount === null) continue;
+      if (!BUDGET_AMOUNT_KEYS.some(key => p[key] != null)) continue;
       let row = rows.get(p.fiscalYear);
       if (!row) {
         row = {
@@ -133,15 +135,17 @@ export function aggregateByFiscalYear(
           label: `${p.fiscalYear}年度`,
           fiscalYear: p.fiscalYear,
           initialBudget: null,
+          supplementaryBudget: null,
+          carryoverFromPrevious: null,
+          reserveFund: null,
           totalBudget: null,
           executedAmount: null,
+          carryoverToNext: null,
           projectCount: 0,
         };
         rows.set(p.fiscalYear, row);
       }
-      row.initialBudget = add(row.initialBudget, p.initialBudget);
-      row.totalBudget = add(row.totalBudget, p.totalBudget);
-      row.executedAmount = add(row.executedAmount, p.executedAmount);
+      for (const key of BUDGET_AMOUNT_KEYS) row[key] = addAmount(row[key], p[key]);
       row.projectCount += 1;
     }
   }
@@ -149,10 +153,14 @@ export function aggregateByFiscalYear(
 }
 
 /** 府省別・分野別の合計（割合の分母に使う） */
-export function sumGroupRows(rows: readonly StatsGroupRow[]): { budgetAmount: number; execAmount: number; projectCount: number } {
-  return rows.reduce(
-    (t, r) => ({ budgetAmount: t.budgetAmount + r.budgetAmount, execAmount: t.execAmount + r.execAmount, projectCount: t.projectCount + r.projectCount }),
-    { budgetAmount: 0, execAmount: 0, projectCount: 0 },
+export function sumGroupRows(rows: readonly StatsGroupRow[]) {
+  return rows.reduce<Pick<StatsGroupRow, 'budgetAmount' | 'execAmount' | 'projectCount'>>(
+    (t, r) => ({
+      budgetAmount: addAmount(t.budgetAmount, r.budgetAmount),
+      execAmount: addAmount(t.execAmount, r.execAmount),
+      projectCount: t.projectCount + r.projectCount,
+    }),
+    { budgetAmount: null, execAmount: null, projectCount: 0 },
   );
 }
 
@@ -160,7 +168,7 @@ export function sumGroupRows(rows: readonly StatsGroupRow[]): { budgetAmount: nu
 export function statsDescription(params: StatsParams, historySheetYear: SupportedYear): Record<string, unknown> {
   const budgetYear = Number(params.year) - 1;
   const common = {
-    coverage: '対象は行政事業レビューの対象事業のみで、国の予算全体の約27%です（国債費・地方交付税・年金の給付などは含みません）。',
+    coverage: RS_COVERAGE_NOTE,
     filter: params.q
       ? `q="${params.q}" に一致する事業だけを集計しています（/api/search/projects と同じ一致の仕方。scope=${params.scope}${params.scope === 'details' ? '：事業名と目的・概要・現状の課題の文章' : '：事業名のみ'}）。キーワードで拾えていない関連事業がありえます。`
       : '全事業を集計しています。',
@@ -170,11 +178,10 @@ export function statsDescription(params: StatsParams, historySheetYear: Supporte
     return {
       ...common,
       yearMeaning: `行は予算の年度（〇〇年度）ごとの推移です。値は ${historySheetYear} 年版シートの事業ごとの推移（/api/project-budget-history と同じ）を足したもので、year パラメータにかかわらず ${historySheetYear} 年版シートを使います。`,
-      survivorship: `${historySheetYear} 年版シートに載っている（＝その時点で続いている）事業だけの合計です。それより前に終わった事業は含まないため、古い年度ほど合計・事業数が小さく出ます。年度間の増減を「国全体の増減」と読まないでください。`,
+      survivorship: `${historySheetYear} 年版シートに推移のある事業（projectsWithHistory）だけの合計です。掲載のない事業は含まれず、古い年度ほど合計・事業数が小さく出る場合があります。年度間の増減を「国全体の増減」と読まないでください。`,
+      amountNote: '列ごとに原票の記載額を合計し、記載が1件もない列は null とします。年度をまたいで足すと繰越額を重複して数える場合があります。',
       columns: {
-        initialBudget: '当初予算の合計',
-        totalBudget: 'その年度に使える予算（当初＋補正＋前年度からの繰越など）の合計',
-        executedAmount: '実際に使った額（執行額）の合計。まだ決まっていない年度は null',
+        ...BUDGET_AMOUNT_FIELDS,
         projectCount: 'その年度に値のある事業の数',
       },
     };
@@ -182,6 +189,7 @@ export function statsDescription(params: StatsParams, historySheetYear: Supporte
   return {
     ...common,
     yearMeaning: `year=${params.year} は行政事業レビューのシートの年で、${budgetYear}年度の予算と執行を表します。答えるときは「${budgetYear}年度」と書いてください。`,
+    amountNote: '金額は原票に記載された値だけを合計します。対象の列に記載がなければ null です。事業数は金額の記載がない事業も含みます。',
     columns: {
       budgetAmount: `${budgetYear}年度の歳出予算現額（当初＋補正＋前年度からの繰越など）の合計`,
       execAmount: `${budgetYear}年度の執行額の合計`,

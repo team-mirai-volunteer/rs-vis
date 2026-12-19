@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-test('2024年度の支出から委託構造・評価・共有先まで年度とブロック数が一致する', async ({ page, context, browser }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('2024年度の支出から委託構造・評価・共有先まで年度とブロック数が一致する', async ({ page, browserName, context, browser }) => {
+  await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
   await page.goto('/budget-sankey?year=2024&sel=project-spending-1503');
   const panel = page.getByTestId('unified-side-panel');
   await panel.getByRole('tab', { name: /^ブロック/ }).click();
@@ -14,7 +14,7 @@ test('2024年度の支出から委託構造・評価・共有先まで年度と�
   await page.goto(href!);
   await page.getByRole('row').filter({ hasText: 'GIGA' }).getByRole('button', { name: '詳細', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('ブロック:3件');
+  await expect(dialog).toContainText('ブロック 3件');
   await dialog.getByRole('button', { name: '詳細URLをコピー', exact: true }).click();
   const url = await page.evaluate(() => navigator.clipboard.readText());
   expect(url).toContain('fiscalYear=2024&detail=1503');
@@ -22,7 +22,7 @@ test('2024年度の支出から委託構造・評価・共有先まで年度と�
   const receiver = await fresh.newPage();
   await receiver.goto(url);
   await expect(receiver.getByRole('dialog')).toContainText('2024年度実績');
-  await expect(receiver.getByRole('dialog')).toContainText('ブロック:3件');
+  await expect(receiver.getByRole('dialog')).toContainText('ブロック 3件');
   await fresh.close();
 });
 

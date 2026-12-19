@@ -36,6 +36,18 @@ export interface UnifiedViewGraph {
 
 /** 列ごとの表示数（TopN）。指定の無い列は既定値（DEFAULT_UNIFIED_TOP_N）、0 は無制限 */
 export type UnifiedTopN = Partial<Record<UnifiedColumn, number>>;
+/** 履歴を戻したときだけ復元する候補一覧。入力途中の検索語は共有URLには含めない。 */
+export type UnifiedSearchSnapshot = {
+  source: 'header' | 'related';
+  query: string;
+  scope: UnifiedViewFilter['awardScope'];
+  limit: number;
+  scrollTop: number;
+  cursor: number;
+};
+
+export type UnifiedSearchHistory = { revision: number; restore?: UnifiedSearchSnapshot; fromResults?: string };
+
 /** 列ごとの表示開始位置（0始まり） */
 export type UnifiedOffset = Partial<Record<UnifiedColumn, number>>;
 
@@ -49,8 +61,10 @@ export interface UnifiedViewFilter {
   ministries: string[];
   /** 会計区分の絞り込み（空なら全て） */
   accountTypes: Array<'general' | 'special'>;
-  /** 事業名・ノード名の部分一致（空なら無し）。全列のノードが対象で、一致したノードの上流・下流だけを残す */
+  /** ノード名・落札者名の部分一致、落札者の法人番号の完全一致（空なら無し）。全列のノードが対象で、一致したノードの上流・下流だけを残す */
   nameQuery: string;
+  /** 「落札」から絞り込んだときだけ、照合した事業と契約に対象を限定する。 */
+  awardScope: 'all' | 'awards' | 'exact';
 
   // ---- 以下は /sankey-svg から移植した絞り込み（RS事業・支出先が対象） ----
 
@@ -87,7 +101,7 @@ export interface UnifiedViewFilter {
   scoreT: UnifiedScoreRange;
   scoreX: UnifiedScoreRange;
   scoreN: UnifiedScoreRange;
-  /** 継続年数（開始年度からの年数）の範囲。空なら無し。範囲を指定すると開始年度が無い事業は落ちる */
+  /** 継続年数の範囲。範囲を指定すると開始前・年数不明は除く */
   years: UnifiedScoreRange;
   /** 成果指標（アウトカム指標）の有無。'' = 指定なし。none = 指標なし、noActual = 指標はあるが実績なし、hasActual = 実績あり */
   outcome: OutcomeIndicatorCondition | '';
@@ -118,6 +132,7 @@ export const UNIFIED_FILTER_DEFAULT: UnifiedViewFilter = {
   ministries: [],
   accountTypes: [],
   nameQuery: '',
+  awardScope: 'all',
   budgetMin: '',
   budgetMax: '',
   spendingMin: '',
@@ -151,6 +166,7 @@ export function hasActiveUnifiedFilter(f: UnifiedViewFilter): boolean {
     f.ministries.length > 0 ||
     f.accountTypes.length > 0 ||
     f.nameQuery.trim() !== '' ||
+    f.awardScope !== 'all' ||
     f.budgetMin.trim() !== '' ||
     f.budgetMax.trim() !== '' ||
     f.spendingMin.trim() !== '' ||
@@ -234,6 +250,7 @@ export const DEFAULT_UNIFIED_TOP_N: Record<UnifiedColumn, number> = {
   program: 40,
   'program-spending': 40,
   recipient: 60,
+  award: 60,
 };
 
 /** 集約ノードの名前に使う単位（「41項」のように件数で出す） */
@@ -247,6 +264,7 @@ export const UNIFIED_AGGREGATE_UNITS: Record<UnifiedColumn, string> = {
   program: '事業',
   'program-spending': '事業',
   recipient: '支出先',
+  award: '件の落札',
 };
 
 export const AGGREGATE_ID_PREFIX = '__others__';

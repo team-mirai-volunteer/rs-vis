@@ -18,6 +18,7 @@ import { responseCacheKey, runWithResponseCache } from '@/app/api/ai/_lib/respon
 import { navLogResponse, recordAiNavLog } from '@/app/lib/ai/nav-log-store';
 import { SANKEY_QUERY_DEFAULTS } from '@/app/lib/sankey-query';
 import { isGiveUpMessage } from '@/app/lib/ai/chat-core';
+import { SUPPORTED_YEARS } from '@/types/rs-year';
 
 /** 応答キャッシュに保存する応答か（解釈できなかった応答は保存しない） */
 const isCacheable = (result: { message: string }) => !isGiveUpMessage(result.message);
@@ -68,7 +69,7 @@ function validateContext(input: unknown): SankeyChatContext {
   const context: SankeyChatContext = {};
   if (input === null || typeof input !== 'object') return context;
   const raw = input as SankeyChatContext;
-  if (raw.year === '2024' || raw.year === '2025') context.year = raw.year;
+  if ((SUPPORTED_YEARS as readonly unknown[]).includes(raw.year)) context.year = raw.year;
   if (raw.currentQuery !== null && typeof raw.currentQuery === 'object' && !Array.isArray(raw.currentQuery)) {
     context.currentQuery = raw.currentQuery;
   }

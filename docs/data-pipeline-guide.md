@@ -1,8 +1,12 @@
 # Data Pipeline Guide
 
-2025年度執行実績（2026年度シート）の暫定API取得は [rs-api-provisional.md](rs-api-provisional.md) を参照。公式CSVと別の入力・生成物を使い、`/budget-sankey?year=2025&b=initial&view=provisional` の右側「統合（暫定）」に表示する。
+2026年版シート（2025年度執行実績）は公式CSVから取り込む。RS公開APIによる暫定取り込みは退役した（経緯は [rs-api-provisional.md](rs-api-provisional.md)）。2026年版CSVの列構成の変化（セル内改行・2-1の合計列の重複・5-1の行の統合）は `scripts/extract-rs-csv.py` の展開時に従来の形へ戻す。
 
 RS System CSV → 各種JSON → 各ページ表示 までのデータパイプライン詳細。
+
+支出先の名寄せ（`generate-recipient-resolution.py --year {版}`）は法人番号DB `data/houjin.db`（約1.3GB・Git 管理外）を使う。無ければ国税庁 法人番号公表サイトの全件データ（CSV形式・Unicode・全国）の zip から `python scripts/build-houjin-db.py <zip>` で作る。取得手順はスクリプト冒頭。
+
+事業詳細の見出しに出す1行要約（AI）は `npm run generate-project-oneliners`（要 `OPENROUTER_API_KEY`）。事業IDごとに最新の版の事業名・目的・現状・概要から作り、`project-oneliners.json.gz`（サーバ専用）に出す。キャッシュが効くので、新しい版を取り込んだら再実行すれば変わった事業だけ作り直す。
 
 ---
 
@@ -16,7 +20,7 @@ RS System CSV → 各種JSON → 各ページ表示 までのデータパイプ�
 | `/subcontracts` | `subcontracts-{YEAR}.json.gz` | `normalize` → `generate-subcontracts` → `compress-data` | 1-1, 2-1, 5-1, 5-2, 5-3 |
 | `/quality` | `project-quality-scores-{YEAR}.json`, `project-quality-recipients-{YEAR}.json.gz` | `normalize` → `score-quality` → `compress-data` | 2-1, 5-1, 5-2 ＋ dictionaries/ |
 | `/entities`, `/entities-v2` | `rs{YEAR}-project-details.json.gz`, `entity-labels-csv.json`, `entity-normalization.json`, `houjin-lookup.json` | `normalize` → `generate-project-details`（+ 別途entity生成） | 1-2 |
-| `/mof-budget-overview` | `mof-budget-overview-2023.json`（Git管理済み） | `generate-mof-data`（通常再生成不要） | 財務省CSV（別途DL） |
+| `/mof-budget-overview` と `/mof-budget-overview/transfer-detail` | `mof-budget-overview-{YEAR}.json.gz` | `generate-mof-data`（通常再生成不要） | 財務省予算書ZIP内のCSV |
 
 > **Note**: `/sankey2` は現状 2024年度データのみ対応（スクリプト内ハードコード）。
 
@@ -34,7 +38,7 @@ data/download/RS_{YEAR}/*.zip                 （.gitignore）
 data/year_{YEAR}/*.csv                        （.gitignore）
 ```
 
-2025年度は `npm run download-rs-csv-2025` で上の2段を一括実行する（1-1/1-2/2-1/2-2/5-1/5-2/5-3）。
+2025・2026年版は `npm run download-rs-csv-2025` / `npm run download-rs-csv-2026` で上の2段を一括実行する。2026年版以降の個別生成は `generate-sankey-svg-2026`・`generate-subcontracts-2026`・`score-quality-2026`・`score-quality-ai-2026`・`generate-recipient-index-2026` を使う。
 ダウンロードページはJS描画で `<a>` リンクが無いため、curl等では取得できない。
 
 CSVヘッダの括弧は取得時期により全角・半角が揺れる（同一ファイル内で混在することもある）。
@@ -105,7 +109,9 @@ public/data/sankey-svg-{YEAR}-graph.json.gz（Git管理）
 | `npm run generate-sankey-svg` | `scripts/generate-sankey-svg-data.ts 2024` | 1-1, 2-1, 5-1, 5-2 |
 | `npm run generate-sankey-svg-2025` | `scripts/generate-sankey-svg-data.ts 2025` | 同上（2025年度） |
 
-**5-2が必要な理由**: `担当組織からの支出=TRUE` の判定で直接支出先を絞り込む
+`scripts/spending-blocks.ts` が 5-2 のつながりを事業別に判定する。支出先で `担当組織からの支出=FALSE` のみのブロックは再委託として除く。`TRUE` もあれば直接支出を優先する。受け手にならず、支出元として別の支出元と同じブロックに流れ込むものは、委託構造と同じ `separate-origin-strong`（別財源）として除く。合流のない起点や未登録のブロックは残す。落札の照合にもこの条件を使う。
+
+支出先の表示順は修正後の直接支出額順。共有URLの `r-N` は別財源除外前の順位を維持し、削除された財源の番号は再利用しない。旧年版の再生成では、過去の正規化済みCSVと新しい取得ファイルで全半角や空白が異なる場合がある。更新前後のIDと支出先名を照合すること。
 
 **特殊ノード `r-no-spending`**: 予算あり・直接支出先なし事業（2024: 264件 / 2025: 292件）は `r-no-spending`（「支出先なし」）ノードに接続される。`generate-sankey-svg-data.ts` が recipientMap へ `__no-spending__` エントリを追加し、`sankey-svg-filter.ts` が集約ノード処理時に考慮する。
 
@@ -145,6 +151,9 @@ public/data/subcontracts-{YEAR}.json.gz（Git管理）
 |---------|-----------|---------|
 | `npm run generate-subcontracts` | `scripts/generate-subcontracts.ts 2024` | 1-1, 2-1, 5-1, 5-2, **5-3** |
 | `npm run generate-subcontracts-2025` | `scripts/generate-subcontracts.ts 2025` | 同上（2025年度） |
+| `npm run generate-subcontracts-2026` | `scripts/generate-subcontracts.ts 2026` | 同上（2026年版、2025年度実績） |
+
+委託構造の一覧は `subcontracts-list-{YEAR}.json` を読む。CSVからの生成時と `npm run dev`・`npm run build` の前に生成する。手元で原本を差し替えた場合は `npm run build:browser-data` で一覧だけを更新できる。検索に必要なブロック名と支出先名、再委託の金額・率、間接経費の件数を残し、明細は事業を開いたときに `/api/subcontracts/{projectId}` で取得する。Gitで管理するのは従来どおり原本の `.json.gz`。
 
 **5-3が必要な理由**: 費目・使途（再委託の目的分類）を付与するため
 
@@ -209,30 +218,22 @@ public/data/rs{YEAR}-project-details.json.gz（Git管理）
 ### 2-7. `/mof-budget-overview`（財務省予算全体ビュー）
 
 ```
-data/download/mof_2023/（財務省CSVを手動ダウンロード・配置）
-  ↓ npm run generate-mof-data
-public/data/mof-budget-overview-2023.json（Git管理、~4KB）
-public/data/mof-funding-2024.json（Git管理、~56KB）
+data/download/mof_{YEAR}/DL{YEAR}{11001,12001,13001}.zip
+  ↓ npm run generate-mof-data -- {YEAR}
+public/data/mof-budget-overview-{YEAR}.json
+  ↓ npm run validate-mof-data -- {YEAR}
+  ↓ npm run compress-data
+public/data/mof-budget-overview-{YEAR}.json.gz
 ```
 
-| コマンド | スクリプト | 入力 |
-|---------|-----------|------|
-| `npm run generate-mof-data` | `scripts/generate-mof-budget-overview-data.ts` | `parse-mof-transfer-data.ts` 経由で `data/download/mof_2023/` を読む |
+2017〜2026年度の当初予算を収録。一般会計（11001）、特別会計（12001）、政府関係機関（13001）の
+予算書ZIPを[財務省の予算書・決算書データベース](https://www.bb.mof.go.jp/archive/)から取得する。
+たとえば2023年度だけを照合するには、3つのZIPを `data/download/mof_2023/` に置き、
+`npm run validate-mof-data -- 2023` を実行する。圧縮済みのデータもそのまま検証できる。
 
-**入力 CSV（`data/download/mof_2023/` に配置）**:
-
-| ファイル名 | 内容 |
-|-----------|------|
-| `DL202311001b.csv` | 一般会計歳出（項・目別） |
-| `DL202312001a.csv` | 特別会計歳入（一般会計からの繰入等） |
-
-取得元: 財務省「財政統計」CSVダウンロードページ（[bb.mof.go.jp/archive](https://www.bb.mof.go.jp/archive/)）  
-ファイル命名規則: `DL{YYYY}{会計区分}{連番}a/b.csv`（`11`=一般会計歳出、`12`=特別会計歳入）
-
-> **注記**: この節の記述は初期実装（2023年度・ハードコード）時点のもので古い。現行の `generate-mof-budget-overview-data.ts` は
-> 2017〜2026年度を予算書ZIP同梱CSVから全自動生成し、ハードコードは無い（詳細はスクリプト先頭コメント）。
-> MOF系の他パイプライン（`generate-mof-jikou` / `generate-mof-kou-moku` / `generate-mof-section-pages` / `generate-mof-budget`）も同様に
-> スクリプト先頭コメントを参照。
+予算全体図・会計間の繰入・原票検証・統合グラフの参考値は同じ規則で読み込む。
+生成直後のJSONを優先し、JSONがない場合や2023年度の旧形式（`specialAccount` が単数で `metadata` がない）が残っている場合は
+`.json.gz` を使う。現行形式で年度や必須項目が不正な場合は検証エラーになる。
 
 ---
 
@@ -258,7 +259,7 @@ N-1シートから引き継がれたN-1行だけ。予算年度N行には N+1 �
 | N（例: 2025） | 予算年度N行 | 予算額（当初・補正） | 当初・補正 | 予算のみ |
 | N+1（例: 2026） | 予算年度N行 | **翌年度要求額** | 当初予算 | 要求→査定対比（`metadata.rsAmountKind = 'request'`） |
 
-`npm run generate-mof-rs-kou-moku-linkage` は 2025シートから 2024/2025/2026 の3表をまとめて生成する。
+`npm run generate-mof-rs-kou-moku-linkage` は 予算年度2024を2025シートから、2025・2026を2026シートから生成する（各予算年度に最新のシートを使う）。2027要求の対比は `generate-budget-request-links -- --sheet 2026`。
 予算年度2023以前はシートが旧様式で項・目が半分以上空欄のため、カバレッジは構造的に低い（2023: 金額47.7%）。
 
 **出力の要点**
@@ -331,7 +332,7 @@ marumie-rssystem/
 │   ├── entity-labels-csv.json  # Git管理（手動生成後コミット）
 │   ├── entity-normalization.json  # Git管理
 │   ├── houjin-lookup.json      # Git管理（任意）
-│   ├── mof-budget-overview-2023.json  # Git管理（静的）
+│   ├── mof-budget-overview-{YEAR}.json.gz  # 予算全体図・会計間の繰入
 │   └── dictionaries/*.csv      # Git管理（辞書ファイル）
 └── scripts/                    # データ生成スクリプト
 ```

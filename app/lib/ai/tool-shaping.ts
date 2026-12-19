@@ -11,6 +11,7 @@ import type { SankeyQuery } from '@/types/sankey-query';
 import type { SankeyChatResult } from '@/types/sankey-ai-chat';
 import type { SubcontractGraph } from '@/types/subcontract';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
+import type { ProjectIndicator, ProjectIndicators } from '@/types/project-indicators';
 import {
   resolveSankeyQuery,
   buildFilterExcludedIds,
@@ -33,6 +34,62 @@ export const QUALITY_SCORES_PID_LIMIT = 10;
 export const DETAIL_TOP_LIMIT = 10;
 /** ツール応答の目安上限文字数（JSON.stringify後）。超過時は配列を段階的に間引く */
 const RESPONSE_CHAR_LIMIT = 4000;
+
+/** 単独でも収まらない指標だけ、年度別の値と番号を保ったまま文章を短縮する。 */
+function shortenIndicator(item: ProjectIndicator, available: number) {
+  const fields = ['goal', 'indicator', 'source', 'qualitativeResult', 'unit', 'direction', 'goalType', 'period', 'kind'] as const;
+  const texts = fields.map(key => ({ key, chars: Array.from(item[key]) }));
+  let best: (ProjectIndicator & { truncated: true }) | undefined;
+  // 引用符や改行は JSON で長さが変わる。コードポイント単位で切り、直列化後の長さで判定する。
+  let low = 0;
+  let high = Math.min(available, Math.max(...texts.map(t => t.chars.length)));
+  while (low <= high) {
+    const limit = Math.floor((low + high) / 2);
+    const candidate = { ...item, truncated: true as const };
+    for (const { key, chars } of texts) {
+      if (chars.length > limit) candidate[key] = chars.slice(0, limit).join('') + '…';
+    }
+    if (JSON.stringify(candidate).length <= available) {
+      best = candidate;
+      low = limit + 1;
+    } else {
+      high = limit - 1;
+    }
+  }
+  return best;
+}
+
+/** 通常は指標単位でページを区切る。続きは nextOffset から取得できる。 */
+export function shapeProjectIndicators(year: SupportedYear, pid: string, data: ProjectIndicators | undefined, offset: number) {
+  const sheetYear = Number(year);
+  if (!data?.indicators.length) {
+    return { pid, sheetYear, error: '成果目標・実績のデータがありません', code: 'DATA_NOT_AVAILABLE' };
+  }
+  const rank = (i: ProjectIndicator) => i.kind === 'アウトカム' ? 0 : i.kind === 'アウトプット' ? 1 : 2;
+  const sorted = [...data.indicators].sort((a, b) => rank(a) - rank(b));
+  const indicators: (ProjectIndicator & { truncated?: true })[] = [];
+  const total = sorted.length;
+  const page = { pid, sheetYear, total, offset, indicators };
+  let size = JSON.stringify({ ...page, nextOffset: null }).length - 'null'.length;
+  for (let i = offset; i < total; i++) {
+    const nextOffset = i + 1 < total ? i + 1 : null;
+    const available = RESPONSE_CHAR_LIMIT - size - JSON.stringify(nextOffset).length;
+    const length = JSON.stringify(sorted[i]).length + (indicators.length ? 1 : 0);
+    if (length > available) {
+      if (indicators.length) break;
+      const short = shortenIndicator(sorted[i], available);
+      if (!short) {
+        return { ...page, nextOffset, code: 'INDICATOR_TOO_LARGE', error: '年度別の値などが長いため、この指標を返せません' };
+      }
+      indicators.push(short);
+      break;
+    }
+    indicators.push(sorted[i]);
+    size += length;
+  }
+  const end = offset + indicators.length;
+  return { ...page, nextOffset: end < total ? end : null };
+}
 /** テキストフィールド（目的・概要等）の切り詰め文字数 */
 const TEXT_FIELD_LIMIT = 600;
 /** get_highlights の metric 省略時（ダイジェスト）に各指標から見せる件数 */

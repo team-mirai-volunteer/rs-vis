@@ -1,8 +1,8 @@
 /**
  * 事業者別の横断集計（vendors.json）。生成は scripts/generate-vendors.ts。
- * 契約方式データ（contract-methods-{シート年度}.json）を法人番号（無ければ正規化した名前）でまとめ、
- * 全府省での受注・競争入札の1者応札・随意契約を事業者ごとに見られるようにする。
- * 金額は円。シート年度 N の契約は年度 N−1 の実績（2026 は 2025年度の暫定）。
+ * 受注・応札と補助金等の直接交付を、法人番号ごとに別項目で集計する。
+ * 契約は番号がない場合に限って正規化した名前でまとめる。
+ * 金額は円。シート年度 N は年度 N−1 の実績（2026 は 2025年度の暫定）。
  */
 
 /** 1つのシート年度の集計 */
@@ -16,6 +16,11 @@ export interface VendorYear {
   contractCount: number;
   /** 補助金等・運営費交付金・その他（契約以外）の合計 */
   nonContractAmount: number;
+  /** 5-2で国からの直接交付を確認できた補助金等・運営費交付金。nonContractAmount の内数。 */
+  directGrantAmount: number;
+  directGrantCount: number;
+  /** 契約先の府省数。給付・交付のみの府省は受注の論点に含めない。 */
+  contractMinistries: number;
   /** 支出元の事業数・府省数 */
   projects: number;
   ministries: number;
@@ -65,6 +70,8 @@ export interface Vendor {
   total: VendorYear;
   /** 支出元の府省（契約金額の大きい順・上位） */
   ministries: { ministry: string; amount: number; projects: number }[];
+  /** 直接交付元の府省（補助金・交付金額の大きい順・上位） */
+  grantMinistries?: Vendor['ministries'];
   /** 2年度以上1者応札が続く事業（金額の大きい順・上位）と、その総数 */
   repeatSingle: VendorRepeatProject[];
   repeatSingleCount: number;

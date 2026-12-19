@@ -37,6 +37,14 @@ const nextConfig: NextConfig = {
   // Keep parallel local checks from sharing a running server's build artifacts.
   distDir: process.env.NEXT_DIST_DIR ?? '.next',
   turbopack: { root: process.cwd() },
+  async redirects() {
+    // 旧URLの条件を一覧に渡す。旧NPOのkind（支出区分）は法人種別と衝突するので、復元時に変換する。
+    return [
+      { source: '/quality/birthrate', destination: '/quality?topic=birthrate', permanent: false },
+      { source: '/vendors/npo', destination: '/vendors?view=npo', permanent: false },
+      { source: '/developers', destination: '/analyze', permanent: true },
+    ];
+  },
   async headers() {
     // dev は HMR/React Refresh が eval・ws を使うため付与しない（本番のみ）
     if (process.env.NODE_ENV !== 'production') return [];
@@ -52,10 +60,6 @@ const nextConfig: NextConfig = {
   },
   // 分析の作例は public/examples/<名前>/index.html に置く自己完結の静的ページ。
   // public 配下は index.html を自動では返さないので、拡張子なしの URL で開けるようにする。
-  async redirects() {
-    // 「自分で分析する」ページは非エンジニア向けなので /analyze に改名した。公開直後の /developers へのリンクを生かす
-    return [{ source: '/developers', destination: '/analyze', permanent: true }];
-  },
   async rewrites() {
     return [
       { source: '/examples/supplementary-budget', destination: '/examples/supplementary-budget/index.html' },
@@ -67,7 +71,8 @@ const nextConfig: NextConfig = {
   // 生 .json（展開後 96MB級）が同梱されると Vercel の関数上限 250MB を超えるため
   // （PR #259 で /api/ai/sankey-chat が実測 270MB でデプロイ失敗）、
   // 全関数から public/data を除外し、prebuild が data/server/ に同期した
-  // .gz（全ファイル合計 ~35MB）+ 小容量 mof raw だけを同梱する。
+  // .gz と小容量 mof raw だけを同梱する。
+  // Windows でのみ postbuild が下記の2つの除外指定を生成済みトレースにも適用する。
   // 注意: Next の実装上、excludes は includes 適用後の結合結果に掛かるため、
   // 除外ツリー（public/data）内のファイルを include で残すことはできない。
   // include は必ず別ツリー（data/server）を指すこと（scripts/decompress-data.sh 参照）。

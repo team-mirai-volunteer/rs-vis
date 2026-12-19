@@ -9,7 +9,7 @@ import type { Assessment } from '@/app/lib/tax-expenditures/assessments';
 import { axes } from '@/app/lib/tax-expenditures/assessments';
 import { HOUSEHOLDS, initialTaxState } from '@/app/lib/tax-burden/households';
 import { simulate, type SimulateState } from '@/app/lib/tax-burden/simulate';
-import { encodeTaxState } from '@/app/lib/tax-burden/reform-url';
+import { encodeTaxState, taxLinkSuffix } from '@/app/lib/tax-burden/reform-url';
 import { findNavTarget, navTargetHref, taxBurdenSearch, type TaxExpenditureYear } from '@/app/lib/ai/nav-targets';
 
 export const BUDGET_REQUEST_SEARCH_LIMIT = 10;
@@ -106,7 +106,7 @@ export function estimateTaxBurdenWith(input: TaxBurdenInput, params: TaxParamete
     netRatePercent: pct(result.netRate),
     netRateWithConsumptionPercent: input.includeConsumption ? pct(result.netRateWithConsumption) : null,
     outOfScope: result.outOfScope, scopeReasons: result.scopeReasons,
-    url: `/tax-burden?${encodeTaxState(state)}`,
+    url: '/tax-burden' + taxLinkSuffix(encodeTaxState(state)),
   };
 }
 

@@ -11,7 +11,7 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
     await page.getByRole('link', { name: '企業・事業者を調べる', exact: true }).click();
-    await expect(page).toHaveURL(/\/vendors$/);
+    await expect(page).toHaveURL(/\/vendors\?fiscalYear=2025$/);
     await page.getByRole('textbox', { name: '事業者名・法人番号で検索' }).fill('博報堂');
     await page.getByRole('textbox', { name: '事業者名・法人番号で検索' }).press('Enter');
     await expect(page.getByRole('table')).toContainText('株式会社博報堂');

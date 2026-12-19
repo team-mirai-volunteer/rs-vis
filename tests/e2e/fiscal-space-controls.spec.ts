@@ -2,9 +2,11 @@ import { test, expect } from '@playwright/test';
 
 test('desktop keeps controls beside the five-year projection and changes it in place', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/fiscal-space');
-  const heading = page.getByRole('heading', { name: '5年間の状態遷移', exact: true });
-  await heading.scrollIntoViewIfNeeded();
+  await page.goto('/fiscal-space?mode=detail');
+  const heading = page.getByRole('heading', { name: '5年間の推移', exact: true });
+  await expect(heading).toBeInViewport();
+  await page.getByRole('region', { name: '試算の手順' }).getByRole('button', { name: /金額を入力/ }).click();
+  await expect(page.getByLabel('公共投資・数値で入力', { exact: true })).toBeFocused();
   const panel = page.getByRole('region', { name: '政策の操作パネル' });
   const bounds = (await panel.boundingBox())!;
   expect(bounds.y).toBeGreaterThanOrEqual(0);
@@ -12,11 +14,15 @@ test('desktop keeps controls beside the five-year projection and changes it in p
   // 入力で上部の表示（公共資本の便益など）が伸縮しても、見出しの画面内位置が保たれること（スクロール固定ではなく「その場で変わる」ことを検証）。
   const headingTop = async () => Math.round((await heading.boundingBox())!.y);
   const topBefore = await headingTop();
-  const graph = page.getByRole('region', { name: '政策なしとの差のグラフ', exact: true }).locator('polyline').first();
+  await expect(page.getByRole('heading', { name: '政策を追加しない場合の見通し' })).toBeVisible();
+  const baseline = page.getByTestId('input-overview').getByRole('table').first();
+  await expect(baseline.getByRole('columnheader', { name: /年目/ })).toHaveCount(5);
+  const graph = page.getByTestId('difference-chart').locator('polyline').first();
   const before = await graph.getAttribute('points');
   await page.getByLabel('公共投資・数値で入力', { exact: true }).fill('10');
-  await expect.poll(headingTop).toBe(topBefore);
   await expect(graph).not.toHaveAttribute('points', before!);
+  await expect(page.getByRole('group', { name: '実質GDPの年別の差' }).getByRole('button')).toHaveCount(5);
+  await expect.poll(headingTop).toBe(topBefore);
   await expect(heading).toBeInViewport();
   // 「詳細な条件」は既定で閉じているため、ダイアログの開閉ボタンを表示させる。
   await panel.getByText('詳細な条件', { exact: true }).click();
@@ -27,17 +33,18 @@ test('desktop keeps controls beside the five-year projection and changes it in p
   await economy.getByRole('button', { name: '設定を閉じて結果を見る', exact: true }).click();
   await expect(panel.getByRole('button', { name: '経済状態・評価条件を変える', exact: true })).toBeFocused();
   await expect(page.getByTestId('horizon-results').getByRole('heading')).toHaveText('3年目の結果（試算）');
-  await expect(heading).toBeInViewport();
+  await expect(page.getByRole('heading', { name: '3年間の推移', exact: true })).toBeInViewport();
 });
 
 test('mobile opens controls and model dialog without leaving the projection', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/fiscal-space');
-  const heading = page.getByRole('heading', { name: '5年間の状態遷移', exact: true });
-  await heading.scrollIntoViewIfNeeded();
+  await page.goto('/fiscal-space?mode=detail');
+  const heading = page.getByRole('heading', { name: '5年間の推移', exact: true });
+  await expect(heading).toBeInViewport();
   const headingTop = async () => Math.round((await heading.boundingBox())!.y);
-  const topBefore = await headingTop();
   await page.getByRole('button', { name: /^政策を調整/ }).click();
+  await expect(heading).toBeInViewport();
+  const topBefore = await headingTop();
   const panel = page.getByRole('region', { name: '政策の操作パネル' });
   await expect(panel).toBeInViewport();
   const economyOpener = panel.getByRole('button', { name: '経済状態・評価条件を変える', exact: true });
@@ -60,6 +67,7 @@ test('mobile opens controls and model dialog without leaving the projection', as
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
   await expect(opener).toBeFocused();
+  await expect(page.locator('main [aria-busy]')).toHaveAttribute('aria-busy', 'false');
   await expect.poll(headingTop).toBe(topBefore);
   await opener.click();
   await expect(dialog.getByLabel('GDP乗数の感度倍率・数値で入力', { exact: true })).toHaveValue('1.5');

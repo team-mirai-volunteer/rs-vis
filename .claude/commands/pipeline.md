@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(npm run generate-sankey-svg:*), Bash(npm run generate-sankey-svg-2025:*), Bash(npm run generate-subcontracts:*), Bash(npm run generate-subcontracts-2025:*), Bash(npm run generate-mof-data:*), Bash(npm run generate-project-details:*), Bash(npm run score-quality:*), Bash(npm run score-quality-2025:*), Bash(npm run compress-data:*), Bash(ls:*), Read
+allowed-tools: Bash(npm run generate-sankey-svg:*), Bash(npm run generate-sankey-svg-2025:*), Bash(npm run generate-subcontracts:*), Bash(npm run generate-subcontracts-2025:*), Bash(npm run generate-mof-data:*), Bash(npm run generate-project-details:*), Bash(npm run score-quality:*), Bash(npm run score-quality-2025:*), Bash(npm run generate-sankey-svg-2026:*), Bash(npm run generate-subcontracts-2026:*), Bash(npm run score-quality-2026:*), Bash(npm run compress-data:*), Bash(ls:*), Read
 description: データパイプライン・CSV処理・JSON生成の実装を行う
 ---
 
@@ -12,13 +12,13 @@ description: データパイプライン・CSV処理・JSON生成の実装を行
 
 | File | 出力 |
 |------|------|
-| `scripts/generate-sankey-svg-data.ts` | `sankey-svg-{2024,2025}-graph.json`（/sankey-svg 用） |
-| `scripts/generate-subcontracts.ts` | `subcontracts-{2024,2025}.json`（/subcontracts 用） |
+| `scripts/generate-sankey-svg-data.ts` | `sankey-svg-{2024,2025,2026}-graph.json`（/sankey-svg 用） |
+| `scripts/generate-subcontracts.ts` | `subcontracts-{2024,2025,2026}.json`（/subcontracts 用） |
 | `scripts/generate-mof-budget-overview-data.ts` | `mof-budget-overview-2023.json`（/mof-budget-overview 用） |
-| `scripts/generate-project-details.ts` | `rs{2024,2025}-project-details.json`（/api/project-details 用） |
-| `scripts/generate-project-outcomes.py` | `rs{2024,2025}-project-outcomes.json`（AI採点の入力・サーバー非同梱）と `rs{2024,2025}-project-indicators.json`（成果目標・実績の軽量版。/api/project-indicators 用） |
-| `scripts/score-project-quality.py` | `project-quality-{scores,recipients}-{2024,2025}.json`（/quality 用・機械signal生成） |
-| `scripts/score-project-quality-ai.py` | `project-quality-scores-{2024,2025}.json` を上書き（/quality 用・AI評価で新4軸＋総合を最終確定） |
+| `scripts/generate-project-details.ts` | `rs{2024,2025,2026}-project-details.json`（/api/project-details 用） |
+| `scripts/generate-project-outcomes.py` | `rs{2024,2025,2026}-project-outcomes.json`（AI採点の入力・サーバー非同梱）と `rs{2024,2025,2026}-project-indicators.json`（成果目標・実績の軽量版。/api/project-indicators 用） |
+| `scripts/score-project-quality.py` | `project-quality-{scores,recipients}-{2024,2025,2026}.json`（/quality 用・機械signal生成） |
+| `scripts/score-project-quality-ai.py` | `project-quality-scores-{2024,2025,2026}.json` を上書き（/quality 用・AI評価で新4軸＋総合を最終確定） |
 
 ### ユーティリティ・補助
 
@@ -47,11 +47,13 @@ description: データパイプライン・CSV処理・JSON生成の実装を行
 ```bash
 # SVG Sankey
 npm run generate-sankey-svg         # 2024年度
-npm run generate-sankey-svg-2025    # 2025年度
+npm run generate-sankey-svg-2025    # 2025年版シート
+npm run generate-sankey-svg-2026    # 2026年版シート
 
 # 再委託構造
 npm run generate-subcontracts       # 2024年度
-npm run generate-subcontracts-2025  # 2025年度
+npm run generate-subcontracts-2025  # 2025年版シート
+npm run generate-subcontracts-2026  # 2026年版シート
 
 # MOF予算全体
 npm run generate-mof-data
@@ -61,9 +63,11 @@ npm run generate-project-details
 
 # 品質スコア（機械signal生成 → AI評価で最終スコア）
 npm run score-quality               # 2024年度: per-recipient行＋機械signal
-npm run score-quality-2025          # 2025年度
+npm run score-quality-2025          # 2025年版シート
+npm run score-quality-2026          # 2026年版シート
 npm run score-quality-ai            # 2024年度: AI評価で新5軸＋総合を最終確定（OPENROUTER_API_KEY無しはヒューリスティック）
-npm run score-quality-ai-2025       # 2025年度
+npm run score-quality-ai-2025       # 2025年版シート
+npm run score-quality-ai-2026       # 2026年版シート
 
 # Gzip圧縮（コミット前に必須）
 npm run compress-data

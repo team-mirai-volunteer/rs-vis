@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { focusHierarchy as hierarchy } from '../app/lib/mof-hierarchy-focus';
 import { focusHierarchy as section } from '../app/lib/mof-section-rs-focus';
-import { focusGraph as unified } from '../app/lib/unified-budget/focus';
-import { relatedNodeIds } from '../app/lib/sankey-focus';
+import { focusGraph as unified, relatedNodeIds as relatedUnified } from '../app/lib/unified-budget/focus';
+import { buildAdjacency, relatedNodeIds } from '../app/lib/sankey-focus';
 import type { SankeyLink } from '../types/sankey';
 
 type Node = { id: string; value: number; details: { column: string; aggregated?: boolean; passThrough?: boolean } };
@@ -59,4 +59,34 @@ for (const adapter of adapters) {
 test('related traversal does not include siblings and terminates on a cycle', () => {
   assert.deepEqual([...relatedNodeIds([{ source: 'root', target: 'a', value: 1 }, { source: 'root', target: 'b', value: 1 }], 'a')].sort(), ['a', 'root']);
   assert.deepEqual([...relatedNodeIds([{ source: 'a', target: 'b', value: 1 }, { source: 'b', target: 'a', value: 1 }], 'a')].sort(), ['a', 'b']);
+});
+
+test('同じ会計に多数の線が集中しても並び順と重複を保ち、入力を変更しない', () => {
+  const links = Array.from({ length: 6000 }, (_, i) => ({
+    source: 'account', target: String(i % 3000), value: i,
+  }));
+  const before = structuredClone(links);
+  const { parentsOf, childrenOf } = buildAdjacency(links);
+  assert.deepEqual(childrenOf.get('account'), before.map(l => l.target));
+  assert.deepEqual(parentsOf.get('100'), ['account', 'account']);
+  assert.deepEqual(links, before);
+});
+
+test('予算と支出の線がない複数事業も強調し、共通支出先から別の事業に逆流させない', () => {
+  const project = (id: string, projectId: number, column: 'program' | 'program-spending') => ({
+    id, name: id, type: column, value: 1, details: { column, projectId },
+  });
+  const nodes = [1, 2, 3].flatMap(id => [
+    project('b' + id, id, 'program'), project('s' + id, id, 'program-spending'),
+  ]);
+  const links = [
+    { source: 'account', target: 'b1', value: 1 },
+    { source: 'account', target: 'b2', value: 1 },
+    { source: 'other', target: 'b3', value: 1 },
+    { source: 's1', target: 'recipient', value: 1 },
+    { source: 's2', target: 'recipient', value: 1 },
+    { source: 's3', target: 'recipient', value: 1 },
+  ];
+  assert.deepEqual(relatedUnified(links, 'account', nodes), new Set(['account', 'b1', 'b2', 's1', 's2', 'recipient']));
+  assert.deepEqual(relatedUnified(links, 'b3', nodes), new Set(['other', 'b3', 's3', 'recipient']));
 });

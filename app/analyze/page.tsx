@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { LegalLinks } from '@/components/legal/LegalLinks';
@@ -10,6 +11,9 @@ import { AgentCard, McpCard } from '@/components/analyze/DeepDiveCards';
 import { FallingBills } from '@/components/analyze/FallingBills';
 import { SITE_URL } from '@/app/lib/site-url';
 import { ATTRIBUTION_TEXT } from '@/app/lib/product';
+import { RS_CSV_INDEX_PATH, RS_CSV_SUMMARIES, RS_CSV_TERMS } from '@/app/lib/rs-csv-sources';
+import { REQUEST_DOWNLOAD_PATH, REQUESTED_FY } from '@/app/lib/budget-requests';
+import { REQUEST_INDEX_URL, REQUEST_TERMS_PATH } from '@/app/lib/budget-request-sources';
 import {
   AGENT_NOTE,
   AGENT_TABS,
@@ -144,7 +148,8 @@ export default function AnalyzePage() {
                             サイトで確かめる ↗
                           </a>
                         </p>
-                        <p className="text-[11px] text-mirai-text-muted">出典：チームみらい 政府予算ビュー</p>
+                        <p className="text-xs text-mirai-text-subtle">2025年版の行政事業レビューシートを使った例です。掲載事業が変わると、過去の年度の合計も変わります。</p>
+                        <p className="text-[11px] text-mirai-text-muted">{ATTRIBUTION_TEXT}</p>
                       </div>
                     </div>
 
@@ -180,6 +185,27 @@ export default function AnalyzePage() {
             <McpCard clients={CONNECT_CLIENTS} skillHref={SKILL_ZIP_HREF} caveat={CAVEATS.mcpSteps} />
             <AgentCard tabs={AGENT_TABS} note={AGENT_NOTE} caveat={CAVEATS.agent} />
           </div>
+          <details className="rounded-[20px] border border-[#d2d2d2] bg-card px-6 py-4 text-sm leading-relaxed">
+            <summary className="cursor-pointer text-base font-bold">元のCSVや概算要求の明細を取得</summary>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 [&_a]:text-primary-accent [&_a]:underline [&_a]:underline-offset-4">
+              <div className="space-y-2">
+                <h3 className="font-bold">行政事業レビューの予算・執行サマリ</h3>
+                <p>内閣官房が公開する「2-1」のCSVです。下の作例では2025年版を使いました。</p>
+                <ul className="flex flex-wrap gap-x-3 gap-y-2">
+                  {RS_CSV_SUMMARIES.map(file => (
+                    <li key={file.sheetYear}><a href={file.url}>{file.sheetYear}年版（ZIP）</a></li>
+                  ))}
+                </ul>
+                <p className="flex flex-wrap gap-x-3 gap-y-2"><a href={RS_CSV_INDEX_PATH}>公式リンク一覧（JSON）</a><a href={RS_CSV_TERMS}>RSの利用規約</a></p>
+              </div>
+              <div className="space-y-2">
+                <h3 className="font-bold">{REQUESTED_FY}年度の概算要求</h3>
+                <p>チームみらいが各府省・機関の明細表から科目と金額を整理し、円に換算しました。小計や総計も含むため、全行を足すと重複します。</p>
+                <p><a href={REQUEST_DOWNLOAD_PATH} download>抽出した全明細（JSON.gz）</a></p>
+                <p className="flex flex-wrap gap-x-3 gap-y-2"><a href={REQUEST_INDEX_URL}>財務省の掲載先一覧</a><Link href={REQUEST_TERMS_PATH}>掲載元別の利用条件</Link></p>
+              </div>
+            </div>
+          </details>
         </section>
 
         {/* 作例 */}
@@ -245,8 +271,9 @@ export default function AnalyzePage() {
         <section aria-labelledby="h-terms" className="flex flex-wrap gap-4">
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-3.5 rounded-[20px] border border-[#d2d2d2] bg-card p-7">
             <h2 id="h-terms" className="text-[22px] font-bold tracking-normal">分析を公開するときは</h2>
-            <p className="text-sm leading-[1.9] text-[#404040]">SNSや記事、動画で使うときは、次のように出典を書いてください。AIに頼めば書いてくれます。</p>
+            <p className="text-sm leading-[1.9] text-[#404040]">このサイトの集計を使うときは、使った資料に合わせて出典を書いてください。行政事業レビューの例です。</p>
             <pre className="overflow-x-auto rounded-xl bg-mirai-text p-4 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-white">{ATTRIBUTION_TEXT}</pre>
+            <p className="text-sm leading-relaxed">公式CSVを直接集計した場合は、公開元・年版・URLと、誰がどう集計したかを示してください。<Link href="/terms#ip" className="text-primary-accent underline">出典と利用条件</Link></p>
           </div>
           <div className="flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] border border-[#d2d2d2] bg-card p-7 text-sm leading-[1.85]">
             <p className="text-base font-bold">よくある質問</p>
@@ -268,7 +295,7 @@ export default function AnalyzePage() {
         <div className="mx-auto max-w-6xl">
           <p className="font-bold">チームみらい</p>
           <p className="mt-1 text-white/80">
-            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したもので、国が作成したものではありません。AIによる評価はスクリーニングであり、結論ではありません。
+            行政事業レビュー見える化サイト（RS）、財務省 予算書・決算書データベース、各府省・機関の概算要求書などをチームみらいが加工したもので、国が作成したものではありません。AIによる評価はスクリーニングであり、結論ではありません。
           </p>
           <LegalLinks />
         </div>

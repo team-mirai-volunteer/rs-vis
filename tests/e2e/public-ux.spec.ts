@@ -1,6 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { PRODUCT_NAME } from '../../app/lib/product';
 
+test('自分で分析するは主要ビューの直後、主要ビューが隠れたらAIの左に並ぶ', async ({ page }) => {
+  await page.goto('/');
+  const header = page.getByRole('banner');
+  const views = header.getByRole('navigation', { name: '主要ビュー' });
+  const analyze = header.getByRole('link', { name: '自分で分析する', exact: true });
+  const ai = header.getByRole('button', { name: 'AIに聞く', exact: true });
+  for (const width of [1440, 700, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(analyze).toBeInViewport({ ratio: 1 });
+    const [left, right] = width >= 768 ? [views.getByRole('link').last(), analyze] : [analyze, ai];
+    const a = (await left.boundingBox())!;
+    const b = (await right.boundingBox())!;
+    const gap = b.x - (a.x + a.width);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(a.height);
+    expect(Math.abs((a.y + a.height / 2) - (b.y + b.height / 2))).toBeLessThan(2);
+  }
+});
+
 for (const width of [1440, 390]) {
   test(`navigation preserves the header and replaces page controls (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -10,7 +29,7 @@ for (const width of [1440, 390]) {
     const menu = await page.getByRole('button', { name: 'ページ切替メニュー' }).elementHandle();
     await page.getByRole('button', { name: 'ページ切替メニュー' }).click();
     await page.getByRole('link', { name: '評価一覧', exact: true }).last().click();
-    await expect(page.getByRole('heading', { name: '事業別 AI評価（独自基準・試行）・執行透明性スコア' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /事業別 AI評価（独自基準・試行）\s*・執行透明性スコア/ })).toBeVisible();
     expect(await header!.evaluate(el => el.isConnected)).toBe(true);
     expect(await menu!.evaluate(el => el.isConnected)).toBe(true);
     await expect(page.getByRole('button', { name: 'ページ切替メニュー' })).toHaveAttribute('aria-expanded', 'false');
@@ -27,7 +46,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator('thead th')).toHaveCount(width >= 1280 ? 11 : 9);
     expect(await header!.evaluate(el => el.isConnected)).toBe(true);
     await page.goBack();
-    await expect(page.getByRole('heading', { name: '事業別 AI評価（独自基準・試行）・執行透明性スコア' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /事業別 AI評価（独自基準・試行）\s*・執行透明性スコア/ })).toBeVisible();
     expect(await header!.evaluate(el => el.isConnected)).toBe(true);
     await page.getByRole('link', { name: `${PRODUCT_NAME} トップ`, exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -35,6 +54,38 @@ for (const width of [1440, 390]) {
     await expect(page.getByLabel('年度', { exact: true })).toHaveCount(0);
   });
 }
+
+test('feedback opens the same form from the footer and a short screen menu without sharing the current view', async ({ page, context }) => {
+  const formUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSfgUZ3xpwlZZHMql_rmsMW4lK4ppNU1spbrw5qyoMDWt3esPQ/viewform';
+  const name = /フィードバックを送る/;
+  await context.route('https://docs.google.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>Form</title>' }));
+  await page.goto('/');
+  const footer = page.getByRole('contentinfo');
+  await expect(footer.getByRole('link', { name })).toHaveAttribute('href', formUrl);
+  await expect(footer.getByRole('link', { name: /お問い合わせ/ })).toHaveAttribute('href', 'mailto:support@team-mir.ai');
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/budget-sankey?year=2024&ld=major');
+  await expect(page.getByTestId('unified-canvas')).toBeVisible();
+  const originalUrl = page.url();
+  const trigger = page.getByRole('button', { name: 'ページ切替メニュー' });
+  await trigger.click();
+  const menu = page.getByRole('navigation', { name: '全ページ' });
+  const feedback = menu.getByRole('link', { name });
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+  await expect(feedback).toHaveAttribute('href', formUrl);
+  await expect(menu.getByRole('link', { name: 'プライバシーポリシー' })).toBeInViewport({ ratio: 1 });
+  await menu.getByRole('link', { name: /財政余力/ }).scrollIntoViewIfNeeded();
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+
+  const [form] = await Promise.all([context.waitForEvent('page'), feedback.press('Enter')]);
+  await expect(form).toHaveURL(formUrl);
+  expect(await form.evaluate(() => window.opener === null && document.referrer === '')).toBe(true);
+  await form.close();
+  await expect(page).toHaveURL(originalUrl);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toBeFocused();
+});
 
 test('public pages have distinct titles and usable social cards before JavaScript runs', async ({ request }) => {
   const titles = new Set<string>();
@@ -79,7 +130,7 @@ test('mobile quality shows the evaluation and opens details without horizontal s
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page).toHaveURL(/detail=1503/);
   await page.keyboard.press('Escape');
-  await page.getByLabel('年度', { exact: true }).selectOption('2026');
+  await page.getByLabel('年度', { exact: true }).selectOption('r2026');
   await expect(list).toContainText('予算額（要求）');
   await expect(list).toContainText('未収録');
 });
