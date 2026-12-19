@@ -7,7 +7,8 @@
  * 直接支出の判定: 5-2 CSVの「担当組織からの支出」フラグに基づく
  *   - FALSE: 明示的な再委託（間接支出）→ 除外
  *   - TRUE: 担当組織からの直接支出 → 採用
- *   - 5-2 に未登録 / 空欄: 担当組織が直接支出 → 採用
+ *   - 支出元にのみ登場し、別の支出元と合流するもの: 別財源 → 除外
+ *   - その他の 5-2 に未登録 / 空欄のブロック → 採用
  *   - FALSE と TRUE の両方: TRUE（直接）を優先
  *
  * 使用法:
@@ -29,6 +30,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { readShiftJISCSV, parseAmount, parseOptionalAmount } from '@/scripts/csv-reader';
+import { classifySpendingBlocks } from '@/scripts/spending-blocks';
 import { resolveRecipientKey } from '@/app/lib/recipient-key';
 import type { RecipientResolution } from '@/app/lib/recipient-key';
 import type { CSVRow } from '@/types/rs-system';
@@ -51,7 +53,9 @@ const TARGET_BUDGET_YEAR = YEAR - 1; // 例: 2025年度事業 → 2024年度予�
 const RESOLUTION_PATH = path.join(OUTPUT_DIR, `recipient-resolution-${YEAR}.json`);
 const resolution: RecipientResolution | undefined = fs.existsSync(RESOLUTION_PATH)
   ? JSON.parse(fs.readFileSync(RESOLUTION_PATH, 'utf-8'))
-  : undefined;
+  : fs.existsSync(RESOLUTION_PATH + '.gz')
+    ? JSON.parse(zlib.gunzipSync(fs.readFileSync(RESOLUTION_PATH + '.gz')).toString('utf-8'))
+    : undefined;
 
 // ─── 型定義 ──────────────────────────────────────────────
 
@@ -291,29 +295,10 @@ function main() {
   // 生成順の依存: 先に npm run generate-subcontracts を実行しておくこと（無ければ警告して未付与）
   const subcontractInfoMap = loadSubcontractInfo();
 
-  // 4. 再委託ブロックセットの構築（5-2 CSV）
-  // 判定方針: 「担当組織からの支出=FALSE」は明示的な再委託（間接）→ 除外
-  //           「TRUE」または 5-2 に登場しないブロックは担当組織が直接支出 → 含める
-  //           FALSE と TRUE の両方がある場合は TRUE（直接）を優先
+  // 4. 5-2 の支出元と支出先を突き合わせる。
   console.log('\n[3/5] 直接支出ブロック判定（5-2 CSV）');
-  const indirectOnlyBlocks = new Set<string>(); // FALSE のみで TRUE がない "pid:block"
-  const directBlocks = new Set<string>();        // 少なくとも1つ TRUE がある "pid:block"
-  let totalBlockRows = 0;
-  for (const row of blockRows) {
-    totalBlockRows++;
-    const pid = row['予算事業ID'];
-    const block = (row['支出先の支出先ブロック'] || '').trim();
-    if (!pid || !block) continue;
-
-    const key = `${pid}:${block}`;
-    if (row['担当組織からの支出'] === 'TRUE') {
-      directBlocks.add(key);
-      indirectOnlyBlocks.delete(key); // TRUE があれば間接扱いを解除
-    } else if (row['担当組織からの支出'] === 'FALSE' && !directBlocks.has(key)) {
-      indirectOnlyBlocks.add(key);
-    }
-  }
-  console.log(`  5-2 CSV: ${totalBlockRows.toLocaleString()} 行`);
+  const { indirectOnlyBlocks, separateOriginBlocks } = classifySpendingBlocks(blockRows);
+  console.log(`  5-2 CSV: ${blockRows.length.toLocaleString()} 行`);
   console.log(`  再委託ブロック（間接）: ${indirectOnlyBlocks.size.toLocaleString()} ペア`);
 
   // 5. 支出データ集計（直接支出先のみ）
@@ -326,6 +311,8 @@ function main() {
     corpAmounts: Map<string, number>; // 有効法人番号 → amount（名前集約ノードが内包する実体の内訳）
   }
   const recipientMap = new Map<string, RecipientAgg>();
+  // 共有 URL の r-N は従来の金額順。別財源の除外で別の支出先を指さないよう採番時だけ旧順位を使う。
+  const legacyIdTotals = new Map<string, number>();
   const projectSpendingMap = new Map<number, number>(); // 事業ごとの直接支出合計
 
   let totalSpendingRows = 0;
@@ -336,6 +323,8 @@ function main() {
   let skippedNoBlock = 0;
   let directTotalAmount = 0;
   let indirectTotalAmount = 0;
+  let separateOriginRows = 0;
+  let separateOriginAmount = 0;
 
   for (const row of spendingRows) {
     const pid = parseInt(row['予算事業ID'], 10);
@@ -358,6 +347,13 @@ function main() {
     if (indirectOnlyBlocks.has(key)) {
       indirectRows++;
       indirectTotalAmount += amount;
+      continue;
+    }
+
+    legacyIdTotals.set(spendingName, (legacyIdTotals.get(spendingName) ?? 0) + amount);
+    if (separateOriginBlocks.has(key)) {
+      separateOriginRows++;
+      separateOriginAmount += amount;
       continue;
     }
 
@@ -387,6 +383,7 @@ function main() {
   console.log(`  全支出行: ${totalSpendingRows.toLocaleString()}`);
   console.log(`  直接支出: ${directRows.toLocaleString()} 行 / ${(directTotalAmount / 1e12).toFixed(2)} 兆円`);
   console.log(`  間接支出: ${indirectRows.toLocaleString()} 行 / ${(indirectTotalAmount / 1e12).toFixed(2)} 兆円`);
+  console.log(`  別財源（集計対象外）: ${separateOriginRows.toLocaleString()} 行 / ${separateOriginAmount.toLocaleString()} 円`);
   console.log(`  スキップ: 名前なし=${skippedNoName.toLocaleString()}, 金額0=${skippedNoAmount.toLocaleString()}, ブロック空=${skippedNoBlock.toLocaleString()}`);
   console.log(`  直接支出先ユニーク数: ${recipientMap.size.toLocaleString()}`);
 
@@ -505,12 +502,14 @@ function main() {
   console.log(`  事業: ${projectCount.toLocaleString()}`);
   console.log(`  直接支出先なし事業: ${noSpendingCount.toLocaleString()}`);
 
-  // 6d. 支出先ノード + エッジ（金額降順で連番ID。支出先なしは固定ID r-no-spending）
+  // 6d. 表示順は修正後の直接支出額順。別財源だけの支出先の旧 ID は欠番にする。
+  const recipientIds = new Map(
+    [...legacyIdTotals].sort((a, b) => b[1] - a[1]).map(([name], i) => [name, `r-${i + 1}`]),
+  );
   const sortedRecipients = Array.from(recipientMap.entries()).sort(([, a], [, b]) => b.totalAmount - a.totalAmount);
-  let recipientSeq = 0;
   for (const [key, recipient] of sortedRecipients) {
     const isNoSpending = key === '__no-spending__';
-    const recipientId = isNoSpending ? 'r-no-spending' : `r-${++recipientSeq}`;
+    const recipientId = isNoSpending ? 'r-no-spending' : recipientIds.get(key)!;
     // 代表法人番号（最大金額の有効番号）と内包件数。内包0件なら未設定（集約行・法人番号なし）
     let representativeCorporateNumber: string | undefined;
     let maxCorpAmount = -1;

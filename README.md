@@ -66,7 +66,7 @@ npm install
 npm run dev
 ```
 
-ブラウザで [http://localhost:3000](http://localhost:3000) を開いてください。`prebuild` フックで `public/data/*.gz` が `.json` に展開され、データ生成なしで動きます。
+ブラウザで [http://localhost:3000](http://localhost:3000) を開いてください。`npm run dev` の起動時にサンキー図と委託構造の表示用データを展開します。`git pull` でデータを更新したときは開発サーバーを再起動してください。手元で生成した JSON の方が新しい場合は、その内容を維持します。
 
 ### 任意の環境変数
 

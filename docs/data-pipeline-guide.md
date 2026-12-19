@@ -109,7 +109,9 @@ public/data/sankey-svg-{YEAR}-graph.json.gz（Git管理）
 | `npm run generate-sankey-svg` | `scripts/generate-sankey-svg-data.ts 2024` | 1-1, 2-1, 5-1, 5-2 |
 | `npm run generate-sankey-svg-2025` | `scripts/generate-sankey-svg-data.ts 2025` | 同上（2025年度） |
 
-**5-2が必要な理由**: `担当組織からの支出=TRUE` の判定で直接支出先を絞り込む
+`scripts/spending-blocks.ts` が 5-2 のつながりを事業別に判定する。支出先で `担当組織からの支出=FALSE` のみのブロックは再委託として除く。`TRUE` もあれば直接支出を優先する。受け手にならず、支出元として別の支出元と同じブロックに流れ込むものは、委託構造と同じ `separate-origin-strong`（別財源）として除く。合流のない起点や未登録のブロックは残す。落札の照合にもこの条件を使う。
+
+支出先の表示順は修正後の直接支出額順。共有URLの `r-N` は別財源除外前の順位を維持し、削除された財源の番号は再利用しない。旧年版の再生成では、過去の正規化済みCSVと新しい取得ファイルで全半角や空白が異なる場合がある。更新前後のIDと支出先名を照合すること。
 
 **特殊ノード `r-no-spending`**: 予算あり・直接支出先なし事業（2024: 264件 / 2025: 292件）は `r-no-spending`（「支出先なし」）ノードに接続される。`generate-sankey-svg-data.ts` が recipientMap へ `__no-spending__` エントリを追加し、`sankey-svg-filter.ts` が集約ノード処理時に考慮する。
 

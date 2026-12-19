@@ -14,6 +14,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { readShiftJISCSV, parseAmount } from '@/scripts/csv-reader';
+import { analyzeOrigins } from '@/scripts/spending-blocks';
 import { buildSubcontractList } from '@/app/lib/subcontracts/list';
 import type {
   SubcontractGraph,
@@ -351,77 +352,6 @@ function computeMaxDepth(flows: BlockEdge[]): number {
 
   if (depthMap.size === 0) return 1;
   return Math.max(...depthMap.values());
-}
-
-// ─── 別起点ブロックの構造判定 ──────────────────────────────────────────────
-
-interface OriginAnalysis {
-  /** sourceBlock が一度も targetBlock として現れず、direct でもない */
-  broadSeparateOriginBlocks: Set<string>;
-  /** broad のうち sourceFeedsMerge=true（下流に他支出元と合流するもの） */
-  strongSeparateOriginBlocks: Set<string>;
-  /** target ごとの流入支出元ブロック数 */
-  incomingBlockCountByTarget: Map<string, number>;
-  mergeTargetCount: number;
-  maxMergeWidth: number;
-  branchingBlockCount: number;
-  maxBranchWidth: number;
-}
-
-function analyzeOrigins(rawFlows: RawFlow[], directBlocks: Set<string>): OriginAnalysis {
-  const targetBlocks = new Set<string>();
-  const sourceBlocks = new Set<string>();
-  const incomingByTarget = new Map<string, Set<string>>();
-  const outgoingBySource = new Map<string, Set<string>>();
-
-  for (const f of rawFlows) {
-    targetBlocks.add(f.targetBlock);
-    if (f.sourceBlock) {
-      sourceBlocks.add(f.sourceBlock);
-      if (!incomingByTarget.has(f.targetBlock)) incomingByTarget.set(f.targetBlock, new Set());
-      incomingByTarget.get(f.targetBlock)!.add(f.sourceBlock);
-      if (!outgoingBySource.has(f.sourceBlock)) outgoingBySource.set(f.sourceBlock, new Set());
-      outgoingBySource.get(f.sourceBlock)!.add(f.targetBlock);
-    }
-  }
-
-  const broadSeparateOriginBlocks = new Set<string>();
-  for (const sb of sourceBlocks) {
-    if (!targetBlocks.has(sb) && !directBlocks.has(sb)) {
-      broadSeparateOriginBlocks.add(sb);
-    }
-  }
-
-  // strong: broad のうち、その下流ブロックの incoming が 2 以上のもの（合流）
-  const strongSeparateOriginBlocks = new Set<string>();
-  for (const sb of broadSeparateOriginBlocks) {
-    const downstreamTargets = rawFlows.filter(f => f.sourceBlock === sb).map(f => f.targetBlock);
-    const feedsMerge = downstreamTargets.some(tg => (incomingByTarget.get(tg)?.size ?? 0) >= 2);
-    if (feedsMerge) strongSeparateOriginBlocks.add(sb);
-  }
-
-  const incomingBlockCountByTarget = new Map<string, number>();
-  for (const [tg, srcSet] of incomingByTarget) {
-    incomingBlockCountByTarget.set(tg, srcSet.size);
-  }
-
-  const mergeWidths = Array.from(incomingByTarget.values(), s => s.size);
-  const mergeTargetCount = mergeWidths.filter(w => w >= 2).length;
-  const maxMergeWidth = mergeWidths.length > 0 ? Math.max(...mergeWidths) : 0;
-
-  const branchWidths = Array.from(outgoingBySource.values(), s => s.size);
-  const branchingBlockCount = branchWidths.filter(w => w >= 2).length;
-  const maxBranchWidth = branchWidths.length > 0 ? Math.max(...branchWidths) : 0;
-
-  return {
-    broadSeparateOriginBlocks,
-    strongSeparateOriginBlocks,
-    incomingBlockCountByTarget,
-    mergeTargetCount,
-    maxMergeWidth,
-    branchingBlockCount,
-    maxBranchWidth,
-  };
 }
 
 // ─── SubcontractGraph 組み立て ──────────────────────────────────────────────

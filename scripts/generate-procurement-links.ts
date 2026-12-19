@@ -23,6 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { readShiftJISCSV, parseAmount } from '@/scripts/csv-reader';
+import { classifySpendingBlocks } from '@/scripts/spending-blocks';
 import { resolveRecipientKey, type RecipientResolution } from '@/app/lib/recipient-key';
 import { topMinistry } from '@/app/lib/procurement';
 import { bigrams, matchContracts, matchPriorYear, titleYears, ESTIMATED_YEARS_BACK, type MatchableAward, type MatchableContract } from '@/app/lib/procurement-match';
@@ -87,16 +88,10 @@ function main() {
   console.log(`  落札 ${awards.size.toLocaleString()} 件（${awardYears.join('・')}年度、法人番号あり）`);
   if (!NEXT && !awardYears.includes(EXEC_YEAR) && !awardYears.includes(EXEC_YEAR - 1)) console.warn('  ! 執行年度・前年度の落札が無いため、一致は出ない');
 
-  // 直接支出ブロック（sankey-svg と同じ判定: FALSE だけのブロックは再委託）
-  const directBlocks = new Set<string>();
-  const indirectOnly = new Set<string>();
-  for (const row of readShiftJISCSV(path.join(DATA_DIR, `5-2_RS_${SHEET_YEAR}_支出先_支出ブロックのつながり.csv`))) {
-    const block = (row['支出先の支出先ブロック'] || '').trim();
-    if (!row['予算事業ID'] || !block) continue;
-    const key = `${row['予算事業ID']}:${block}`;
-    if (row['担当組織からの支出'] === 'TRUE') { directBlocks.add(key); indirectOnly.delete(key); }
-    else if (row['担当組織からの支出'] === 'FALSE' && !directBlocks.has(key)) indirectOnly.add(key);
-  }
+  // サンキー図に含めない再委託・別財源を落札の照合元にしない。
+  const { indirectOnlyBlocks, separateOriginBlocks } = classifySpendingBlocks(
+    readShiftJISCSV(path.join(DATA_DIR, `5-2_RS_${SHEET_YEAR}_支出先_支出ブロックのつながり.csv`)),
+  );
 
   let contracts = 0, supplemented = 0, noCorp = 0;
   // 法人 × 親府省ごとに契約を集め、まとめて照合する（1 件の落札に税込の落札価格を超えて割り当てないため）
@@ -107,7 +102,9 @@ function main() {
     const name = (row['支出先名'] || '').trim();
     const amount = parseAmount(row['金額']);
     const block = (row['支出先ブロック番号'] || '').trim();
-    if (isNaN(pid) || !name || amount <= 0 || !block || indirectOnly.has(`${pid}:${block}`)) continue;
+    if (isNaN(pid) || !name || amount <= 0 || !block) continue;
+    const blockKey = `${pid}:${block}`;
+    if (indirectOnlyBlocks.has(blockKey) || separateOriginBlocks.has(blockKey)) continue;
     if (NOT_PROCUREMENT.test((row['契約方式等'] || '').trim())) continue;
     contracts++;
     const raw = (row['法人番号'] || '').trim();

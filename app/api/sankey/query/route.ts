@@ -19,6 +19,7 @@ import type { SankeyQuery } from '@/types/sankey-query';
 
 /** /api/sankey/query 固有のデータ留意事項 */
 const SANKEY_QUERY_NOTES: readonly string[] = [
+  '支出額は直接支出の集計です。再委託と、支出元にだけ現れて他の支出元と合流する別財源（借入金・回収金等）を除きます。執行額とは一致しない場合があります',
   'このAPIは /sankey-svg と同じグラフデータ・フィルタロジックを共有します。links.webView を開くと同一条件のサンキー図が表示されます',
   'グラフの支出先はグラフ生成時に名寄せ・集約済みのため、全支出先件数より少なくなります。ヒットしない支出先は /api/search/recipients で集計データを検索してください',
   'summary.projects.spendingTotal は「残存事業 → 残存支出先」エッジの合計です。支出先フィルタ使用時は事業の総支出より小さくなります',
