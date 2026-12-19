@@ -4,20 +4,61 @@
  */
 import { readDataJson } from '@/app/lib/api/data-file';
 import { LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
-import type { ProjectBudgetHistoryData, ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
+import { BUDGET_AMOUNT_FIELDS } from '@/app/lib/project-budget-fields';
+import type { ProjectBudgetEdition, ProjectBudgetHistoryData, ProjectBudgetHistoryReport, ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
 
 const cache = new Map<number, ProjectBudgetHistoryData>();
 
+function projectEdition(projectId: string, sheetYear: number): ProjectBudgetEdition {
+  const { projects, projectNames, ...source } = loadBudgetHistory(sheetYear);
+  return {
+    ...source,
+    projectId: Number(projectId),
+    projectName: projectNames[projectId] ?? null,
+    points: projects[projectId] ?? [],
+  };
+}
+
 /** 履歴APIと評価の差異表示で、参照する版・事業IDを一致させる。 */
 export function projectBudgetHistory(projectId: string): ProjectBudgetHistoryResponse {
-  const { projects, ...source } = loadBudgetHistory();
-  const response: ProjectBudgetHistoryResponse = { ...source, projectId: Number(projectId), points: projects[projectId] ?? [] };
-  if (!response.points.length) {
-    const { projects: oldProjects, ...older } = loadBudgetHistory(source.sheetYear - 1);
-    const points = oldProjects[projectId];
-    if (points?.length) response.previousEdition = { ...older, projectId: response.projectId, points };
+  const current: ProjectBudgetHistoryResponse = projectEdition(projectId, LATEST_SHEET_YEAR);
+  if (!current.points.length) {
+    const previous = projectEdition(projectId, current.sheetYear - 1);
+    if (previous.points.length) current.previousEdition = previous;
   }
-  return response;
+  return current;
+}
+
+/** REST と MCP で同じ金額・出典・読み方を返す。 */
+export function projectBudgetHistoryReport(projectId: string): ProjectBudgetHistoryReport {
+  const history = projectBudgetHistory(projectId);
+  const { sheetYear, points, previousEdition } = history;
+  const notes = [
+    `予算の推移は${sheetYear}年版シートの記載に基づきます。事業開始後でもシートに載っていない年度は欠けることがあります`,
+  ];
+  if (points.length === 0) {
+    notes.unshift(
+      `事業ID ${projectId} は${sheetYear}年版シートに推移の記載がありません（points は空）。` +
+        (previousEdition
+          ? `${previousEdition.sheetYear}年版の記録を previousEdition に添えています。異なる版の金額を足し合わせないでください`
+          : `year=${sheetYear} で事業名を検索し、/api/project-details/{pid}?year=${sheetYear} の oldProjectNumber で旧事業とのつながりを確認してください`),
+    );
+  }
+  notes.push('金額は1円単位です。空欄・未収録・未確定は null、明記された0円は 0 です。');
+  const edition = previousEdition ?? history;
+  if (!edition.hasCarryoverToNextColumn) {
+    notes.push(`${edition.sheetYear}年版には翌年度への繰越しの列がないため、carryoverToNext は全年度 null です。`);
+  }
+  return {
+    ...history,
+    unit: 'JPY',
+    fields: {
+      fiscalYear: '予算の対象年度。シートの年版（sheetYear）とは異なります。',
+      ...BUDGET_AMOUNT_FIELDS,
+      nextYearRequest: '翌年度（fiscalYear＋1）の要求額。この年度の歳出予算現額には含めません。',
+    },
+    notes,
+  };
 }
 
 export function loadBudgetHistory(sheetYear: number = LATEST_SHEET_YEAR): ProjectBudgetHistoryData {

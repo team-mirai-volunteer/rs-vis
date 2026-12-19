@@ -108,18 +108,34 @@ test('府省別の集計で予算の未記載と0円を区別し、全件が未�
 });
 
 test('aggregateByFiscalYear: 年度ごとに足し、値の無い列は null のまま', () => {
+  const blank = { supplementaryBudget: null, carryoverFromPrevious: null, reserveFund: null, carryoverToNext: null };
   const history = {
     '1': [
-      { fiscalYear: 2024, initialBudget: 10, totalBudget: 12, executedAmount: 11 },
-      { fiscalYear: 2025, initialBudget: 20, totalBudget: 20, executedAmount: null },
+      { ...blank, fiscalYear: 2024, initialBudget: 10, supplementaryBudget: -1, carryoverFromPrevious: 3, reserveFund: 0, carryoverToNext: 1, totalBudget: 12, executedAmount: 11 },
+      { ...blank, fiscalYear: 2025, initialBudget: 20, totalBudget: 20, executedAmount: null },
     ],
-    '2': [{ fiscalYear: 2025, initialBudget: 5, totalBudget: null, executedAmount: null }],
-    '3': [{ fiscalYear: 2023, initialBudget: 99, totalBudget: 99, executedAmount: 99 }],
+    '2': [{ ...blank, fiscalYear: 2025, initialBudget: 5, totalBudget: null, executedAmount: null }],
+    '3': [{ ...blank, fiscalYear: 2023, initialBudget: 99, totalBudget: 99, executedAmount: 99 }],
   };
   assert.deepEqual(aggregateByFiscalYear(['1', '2', 'missing'], history), [
-    { key: '2024', label: '2024年度', fiscalYear: 2024, initialBudget: 10, totalBudget: 12, executedAmount: 11, projectCount: 1 },
-    { key: '2025', label: '2025年度', fiscalYear: 2025, initialBudget: 25, totalBudget: 20, executedAmount: null, projectCount: 2 },
+    { ...blank, key: '2024', label: '2024年度', fiscalYear: 2024, initialBudget: 10, supplementaryBudget: -1, carryoverFromPrevious: 3, reserveFund: 0, carryoverToNext: 1, totalBudget: 12, executedAmount: 11, projectCount: 1 },
+    { ...blank, key: '2025', label: '2025年度', fiscalYear: 2025, initialBudget: 25, totalBudget: 20, executedAmount: null, projectCount: 2 },
   ]);
+});
+
+test('年度別集計は補正だけの行も含め、翌年度要求額だけの行は含めない', () => {
+  const point = { fiscalYear: 2025, initialBudget: null, supplementaryBudget: null, carryoverFromPrevious: null,
+    reserveFund: null, totalBudget: null, executedAmount: null, carryoverToNext: null };
+  const rows = aggregateByFiscalYear(['1', '2', '3'], {
+    '1': [{ ...point, supplementaryBudget: 8 }],
+    '2': [{ ...point, supplementaryBudget: -8, carryoverFromPrevious: 5 }],
+    '3': [{ ...point, nextYearRequest: 100 }],
+  });
+  assert.equal(rows[0].projectCount, 2);
+  assert.equal(rows[0].supplementaryBudget, 0);
+  assert.equal(rows[0].carryoverFromPrevious, 5);
+  assert.equal(rows[0].totalBudget, null);
+  assert.equal(rows[0].carryoverToNext, null);
 });
 
 test('MCP に get_stats が by 必須・year 付きで載る', () => {
@@ -167,6 +183,10 @@ test('by=fiscal_year: 常に最新版を使い、推移のある事業の件数�
   assert.ok(rows.length >= 4);
   for (const row of rows) {
     const points = pids.flatMap(pid => projects[pid] ?? []).filter(p => p.fiscalYear === row.fiscalYear);
+    for (const key of ['supplementaryBudget', 'carryoverFromPrevious', 'reserveFund', 'carryoverToNext'] as const) {
+      const amounts = points.flatMap(p => p[key] == null ? [] : [p[key]]);
+      assert.equal(row[key], amounts.length ? sum(amounts) : null, `${row.label} ${key}`);
+    }
     assert.equal(row.initialBudget ?? 0, sum(points.map(p => p.initialBudget)), `${row.label} 当初`);
     assert.equal(row.totalBudget ?? 0, sum(points.map(p => p.totalBudget)), `${row.label} 予算現額`);
     assert.equal(row.executedAmount ?? 0, sum(points.map(p => p.executedAmount)), `${row.label} 執行`);

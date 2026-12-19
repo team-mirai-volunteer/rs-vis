@@ -13,7 +13,8 @@ import { fromJsonSchema } from '@modelcontextprotocol/server';
 import type { JsonSchemaType } from '@modelcontextprotocol/server';
 import { executeToolCall } from '@/app/lib/ai/chat-core';
 import { serverToolExecutor } from '@/app/lib/ai/tool-executor-server';
-import { MCP_INSTRUCTIONS, MCP_TOOLS, STATS_TOOL_NAME, resolveToolYear } from '@/app/lib/ai/mcp-tools';
+import { BUDGET_HISTORY_TOOL_NAME, MCP_INSTRUCTIONS, MCP_TOOLS, STATS_TOOL_NAME, resolveToolYear } from '@/app/lib/ai/mcp-tools';
+import { projectBudgetHistoryReport } from '@/app/lib/api/budget-history-loader';
 import { buildStats } from '@/app/lib/api/stats-loader';
 import { parseStatsParams } from '@/app/lib/stats';
 import type { SupportedYear } from '@/types/rs-year';
@@ -22,6 +23,13 @@ import type { SupportedYear } from '@/types/rs-year';
 function runStatsTool(args: Record<string, unknown>, year: SupportedYear): unknown {
   const parsed = parseStatsParams({ ...args, year });
   return 'error' in parsed ? { error: parsed.error } : buildStats(parsed.params);
+}
+
+function runBudgetHistoryTool(args: Record<string, unknown>) {
+  if (typeof args.pid !== 'string' || !/^\d{1,8}$/.test(args.pid)) {
+    return { error: 'pid は事業ID（数字1〜8桁）を指定してください' };
+  }
+  return projectBudgetHistoryReport(args.pid);
 }
 
 const SERVER_INFO = { name: 'rs-vis', version: '0.1.0' };
@@ -38,9 +46,10 @@ const handler = createMcpHandler(
           if ('error' in resolved) return { content: [{ type: 'text', text: JSON.stringify({ error: resolved.error }) }], isError: true };
           const { year, ...rest } = { ...input, year: resolved.year };
           try {
-            const payload = tool.name === STATS_TOOL_NAME
-              ? runStatsTool(rest, year)
-              : (await executeToolCall(tool.name, rest, serverToolExecutor, year)).payload;
+            let payload: unknown;
+            if (tool.name === STATS_TOOL_NAME) payload = runStatsTool(rest, year);
+            else if (tool.name === BUDGET_HISTORY_TOOL_NAME) payload = runBudgetHistoryTool(rest);
+            else payload = (await executeToolCall(tool.name, rest, serverToolExecutor, year)).payload;
             const isError = typeof payload === 'object' && payload !== null && ('error' in payload || 'errors' in payload);
             return { content: [{ type: 'text', text: JSON.stringify(payload) }], ...(isError ? { isError: true } : {}) };
           } catch (e) {

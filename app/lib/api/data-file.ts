@@ -50,10 +50,17 @@ export function dataFileCandidates(fileName: string): string[] {
   ];
 }
 
-/** raw 優先・.gz フォールバックで読む。どちらの置き場にも無ければ null */
+/** 予算推移は旧形式の展開済み JSON が残った開発環境でも、新しい方のデータを使う。 */
+function shouldReadRawData(base: string, fileName: string): boolean {
+  if (fileName === 'astra-quality-scores-2026.json' || !fs.existsSync(base)) return false;
+  if (!fileName.endsWith('-project-budget-history.json') || !fs.existsSync(base + '.gz')) return true;
+  return fs.statSync(base).mtimeMs >= fs.statSync(base + '.gz').mtimeMs;
+}
+
+/** 原則 raw 優先・.gz フォールバックで読む。どちらの置き場にも無ければ null */
 export function tryReadDataJson<T>(fileName: string): T | null {
   for (const base of dataFileCandidates(fileName)) {
-    if (fs.existsSync(base) && fileName !== 'astra-quality-scores-2026.json') {
+    if (shouldReadRawData(base, fileName)) {
       return decodeData<T>(fileName, fs.readFileSync(base));
     }
     if (fs.existsSync(`${base}.gz`)) {

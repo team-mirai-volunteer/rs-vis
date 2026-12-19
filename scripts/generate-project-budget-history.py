@@ -20,8 +20,12 @@ from pathlib import Path
 DEFAULT_SHEET_YEAR = 2026
 FIELDS = {
     'initialBudget': '当初予算(合計)',
+    'supplementaryBudget': '補正予算(合計)',
+    'carryoverFromPrevious': '前年度からの繰越し(合計)',
+    'reserveFund': '予備費等(合計)',
     'totalBudget': '計(歳出予算現額合計)',
     'executedAmount': '執行額(合計)',
+    'carryoverToNext': '翌年度への繰越し(合計)',
     # その予算年度の行にある翌年度要求額（= 予算年度+1 の要求額）。評価一覧の要求年度に使う
     'nextYearRequest': '翌年度要求額(合計)',
 }
@@ -39,7 +43,7 @@ def amount(value):
     return int(number)
 
 
-def build_projects(rows, sheet_year=2025):
+def build_projects(rows, sheet_year=2025, project_names=None):
     projects = {}
     seen = set()
     for raw in rows:
@@ -54,9 +58,15 @@ def build_projects(rows, sheet_year=2025):
         if (pid, year) in seen:
             raise ValueError(f'Duplicate project/year: {pid}/{year}')
         seen.add((pid, year))
+        if project_names is not None:
+            name = row['事業名'].strip()
+            if not name or project_names.setdefault(pid, name) != name:
+                raise ValueError(f'Missing or inconsistent project name: {pid}')
         point = {'fiscalYear': year, **{key: amount(row.get(field, '')) for key, field in FIELDS.items()}}
         if year >= sheet_year:
-            point['executedAmount'] = None  # 当年度の 0 は確定実績ではない。
+            # 当年度の実績欄の 0 は確定値ではない。翌年の繰入額から逆算もしない。
+            point['executedAmount'] = None
+            point['carryoverToNext'] = None
         projects.setdefault(pid, []).append(point)
     for points in projects.values():
         points.sort(key=lambda point: point['fiscalYear'])
@@ -70,8 +80,15 @@ def main():
     name = f'2-1_RS_{sheet_year}_予算・執行_サマリ'
     source_zip = Path(f'data/download/RS_{sheet_year}/{name}.zip')
     source_csv = Path(f'data/year_{sheet_year}/{name}.csv')
-    with source_csv.open(encoding='utf-8', newline='') as f:
-        projects = build_projects(csv.DictReader(f), sheet_year)
+    project_names = {}
+    with source_csv.open(encoding='utf-8-sig', newline='') as f:
+        rows = csv.DictReader(f)
+        headers = {unicodedata.normalize('NFKC', k).strip() for k in rows.fieldnames}
+        # 2026年版には翌年度への繰越しの列自体がない。空欄との違いも伝える。
+        missing = set(FIELDS.values()) - headers - {FIELDS['carryoverToNext']}
+        if missing:
+            raise ValueError(f'Missing summary columns: {sorted(missing)}')
+        projects = build_projects(rows, sheet_year, project_names)
     if not projects:
         raise ValueError('No project history found')
     data = {
@@ -79,6 +96,8 @@ def main():
         'sourceUrl': f'https://rssystem.go.jp/download-csv/{sheet_year}',
         'retrievedAt': datetime.fromtimestamp(source_zip.stat().st_mtime, timezone.utc).isoformat(),
         'sourceSha256': hashlib.sha256(source_zip.read_bytes()).hexdigest(),
+        'hasCarryoverToNextColumn': FIELDS['carryoverToNext'] in headers,
+        'projectNames': project_names,
         'projects': projects,
     }
     output = Path(f'public/data/rs{sheet_year}-project-budget-history.json')

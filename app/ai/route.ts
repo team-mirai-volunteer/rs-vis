@@ -35,7 +35,9 @@ function guide(base: string): string {
   - 事業名の部分一致。\`scope=details\` で目的・概要の文章も対象にします。結果の \`pid\` が事業 ID、\`budgetAmount\` が予算額、\`execAmount\` が執行額です。 金額に対応する Status（例：\`budgetAmountStatus\`）が \`reported\` 以外なら、その値は未記載または未確認です。
   - 例：${base}/api/search/projects?q=${q('花粉')}&year=${year} ／ ${base}/api/search/projects?q=${q('子育て')}&year=${year}&scope=details
 - **予算の推移（年度ごと）**：${base}/api/project-budget-history/{pid}
-  - \`initialBudget\`（当初予算）、\`totalBudget\`（その年度に使える予算＝歳出予算現額。補正予算と前年度からの繰越を含む）、\`executedAmount\`（執行額。未確定の年度は null）。
+  - 事業名は \`projectName\`、金額は1円単位（\`unit\` は JPY）、項目の定義は \`fields\` にあります。各行の \`fiscalYear\` が予算年度です。MCP では \`get_project_budget_history\` に \`pid\` を渡します。
+  - \`totalBudget\`（歳出予算現額）の内訳は \`initialBudget\`（当初予算）、\`supplementaryBudget\`（その年度の補正予算）、\`carryoverFromPrevious\`（前年度からの繰越し）、\`reserveFund\`（予備費等）です。繰越額から元の予算の成立年度や補正の別は特定できません。
+  - \`executedAmount\` は執行額、\`carryoverToNext\` は翌年度への繰越しです。どちらも予算現額に加算しません。空欄・未確定・未収録は null、明記された0円は 0 です。2026年版には翌年度への繰越しの列がありません。
   - ${year}年版シートの記載を使います。開始年度より前や未掲載の年度は欠ける場合があります。推移の記載がない ID は \`points\` が空になり、\`notes\` に理由が入ります。 直前の版に推移がある場合は \`previousEdition\` に分けて示します。版をまたいで合計しないでください。
   - 例：${base}/api/project-budget-history/20868
 - **事業の中身**：${base}/api/project-details/{pid}?year=${year}
@@ -51,7 +53,8 @@ ${base}/api/stats?year=${year}&by={ministry|category|fiscal_year}
 
 - 数十行（数KB）で返ります。割合・順位・増減率は返ってきた行から計算してください。応答の \`meta\` に対象や各列の意味があります。
 - \`by=ministry\`（府省ごと）・\`by=category\`（分野ごと）：各行に \`budgetAmount\`（予算額＝歳出予算現額）、\`execAmount\`（執行額）、\`projectCount\`（事業数）と、全行の合計 \`total\`。分野は政府の公式分類ではなく政府予算ビュー独自の32分類です（答えるときにそう書き添えてください）。 金額は記載分だけの合計で、全件未記載の列は null です。
-- \`by=fiscal_year\`：予算の年度ごとの推移（上の「予算の推移」と同じ定義）。\`year\` にかかわらず${year}年版の事業が対象です。該当する事業数は \`meta.matchedProjects\`、推移のある事業数は \`meta.projectsWithHistory\`。掲載のない事業は含まれず、古い年度は小さく出ることがあります。
+- \`by=fiscal_year\`（MCP の \`get_stats\` でも同じ）は、年度ごとに当初・補正・前年度からの繰越し・予備費等・予算現額・執行額・翌年度への繰越しを返します。上の「予算の推移」と同じ名前の列です。記載額のみを合計し、全件未記載の列は null です。複数年度の予算現額を足すと、繰越額が重複する場合があります。
+  - \`year\` にかかわらず${year}年版の事業が対象です。該当する事業数は \`meta.matchedProjects\`、推移のある事業数は \`meta.projectsWithHistory\`。掲載のない事業は含まれず、古い年度は小さく出ることがあります。
 - \`q={キーワード}\` で、その言葉に一致する事業だけを集計します（事業検索と同じ一致の仕方。\`scope=details\` も使えます）。
 - 例：府省ごとの予算と執行額（${fiscal}年度） → ${base}/api/stats?year=${year}&by=ministry
 - 例：分野ごとの予算（${fiscal}年度） → ${base}/api/stats?year=${year}&by=category

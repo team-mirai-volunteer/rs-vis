@@ -7,6 +7,8 @@ import type { ProjectBudgetHistoryResponse } from '@/types/project-budget-histor
 import { Button } from '@/components/ui/button';
 import { budgetYears, comparisonEdition } from '@/app/lib/project-budget-comparison';
 import { BudgetYearComparison } from './BudgetYearComparison';
+import { budgetAdjustments } from './BudgetYearBreakdown';
+import { comparisonYen } from '@/client/lib/formatBudgetChange';
 
 /**
  * 概算要求は「前年度の行にある翌年度要求額（RS の 翌年度要求額(合計)＝この事業の分）」をその年度に置く。
@@ -19,7 +21,7 @@ const series = [
   { key: 'request', label: '概算要求', color: '#d97706', dash: '1.5 4', legend: 'dotted' },
 ] as const;
 const cache = new Map<number, ProjectBudgetHistoryResponse>();
-const format = (amount: number | null) => amount === null ? '—' : formatBudgetFromYen(amount);
+const tooltipRows = [series[0], ...budgetAdjustments, series[1], series[2], series[3]] as const;
 
 /**
  * グラフは実寸（px）で描く。viewBox で拡大すると幅の広いパネルで文字と高さが膨らみ、
@@ -185,13 +187,24 @@ export function ProjectBudgetHistory({ pid, scale = 1, size = 'default', compari
           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setActiveYear(point.fiscalYear); selectYear(point.fiscalYear); } }} />
       </g>)}
     </svg>
-    {active && createPortal(<div id={tooltipId} role="tooltip" className="pointer-events-none fixed z-[100] w-[180px] rounded-md border border-border bg-card p-2 text-[11px] shadow-lg"
-      style={{ left: `clamp(8px, ${pointer.x - 90}px, calc(100vw - 188px))`, top: pointer.y < 132 ? pointer.y + 12 : pointer.y - 16, transform: pointer.y < 132 ? undefined : 'translateY(-100%)' }}>
+    {active && createPortal(<div id={tooltipId} role="tooltip" className="pointer-events-none fixed z-[100] w-[220px] rounded-md border border-border bg-card p-2 text-[11px] leading-[17px] shadow-lg"
+      style={{ left: `clamp(8px, ${pointer.x - 110}px, calc(100vw - 228px))`, top: pointer.y < 190 ? `min(${pointer.y + 12}px, calc(100dvh - 182px))` : pointer.y - 12, transform: pointer.y < 190 ? undefined : 'translateY(-100%)' }}>
       <p className="mb-1 font-bold text-mirai-text">{active.fiscalYear}年度</p>
-      {series.map(item => <div key={item.key} className="flex justify-between gap-2"><span style={{ color: item.color }}>{item.label}</span><span className="tabular-nums text-mirai-text">{active[item.key] === null ? (item.key === 'executedAmount' && active.fiscalYear >= data.sheetYear ? '未確定' : '未記載') : format(active[item.key])}</span></div>)}
+      {tooltipRows.map(item => {
+        const amount = active[item.key];
+        if (!('color' in item) && amount === null) return null;
+        const pending = item.key === 'executedAmount' && active.fiscalYear >= data.sheetYear;
+        return <div key={item.key} className={`flex justify-between gap-2 ${item.key === 'totalBudget' ? 'border-t border-mirai-border' : ''}`}>
+          <span className="text-mirai-text-secondary" style={{ color: 'color' in item ? item.color : undefined }}>{item.label}</span>
+          <span className="tabular-nums text-mirai-text">{amount === null ? (pending ? '未確定' : '未記載') : comparisonYen(amount)}</span>
+        </div>;
+      })}
+      {active.carryoverToNext !== null && <div className="flex justify-between gap-2 text-mirai-text-secondary">
+        <span>翌年度への繰越し</span><span className="tabular-nums">{comparisonYen(active.carryoverToNext)}</span>
+      </div>}
     </div>, document.body)}
     </div>
     {selectedYear !== undefined && <BudgetYearComparison years={points} year={selectedYear} sheetYear={data.sheetYear}
-      narrow={width < 460} onYearChange={selectYear} />}
+      hasCarryoverToNextColumn={data.hasCarryoverToNextColumn} narrow={width < 460} onYearChange={selectYear} />}
   </section>;
 }

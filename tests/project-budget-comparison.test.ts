@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { amountChange, budgetYears, compareBudgetYear, comparisonEdition } from '../app/lib/project-budget-comparison';
-import { projectBudgetHistory } from '../app/lib/api/budget-history-loader';
+import { loadBudgetHistory, projectBudgetHistory } from '../app/lib/api/budget-history-loader';
 import { comparisonRate, comparisonYen, comparisonYenPair } from '../client/lib/formatBudgetChange';
 import { formatScoreBudget } from '../client/components/quality/score-format';
 import { loadQualityScores } from '../app/lib/api/quality-scores-loader';
@@ -11,9 +11,10 @@ import type { ProjectBudgetHistoryData, ProjectBudgetHistoryPoint, ProjectBudget
 
 const oku = 100_000_000;
 const point = (fiscalYear: number, initialBudget: number | null, executedAmount: number | null, nextYearRequest?: number | null): ProjectBudgetHistoryPoint =>
-  ({ fiscalYear, initialBudget, executedAmount, totalBudget: 999 * oku, nextYearRequest });
+  ({ fiscalYear, initialBudget, supplementaryBudget: null, carryoverFromPrevious: null, reserveFund: null,
+    totalBudget: 999 * oku, executedAmount, carryoverToNext: null, nextYearRequest });
 const sheet = (...points: ProjectBudgetHistoryPoint[]): ProjectBudgetHistoryResponse =>
-  ({ projectId: 1, sheetYear: 2026, sourceUrl: '', retrievedAt: '', sourceSha256: '', points });
+  ({ projectId: 1, projectName: '事業', sheetYear: 2026, hasCarryoverToNextColumn: false, sourceUrl: '', retrievedAt: '', sourceSha256: '', points });
 
 test('最新版に事業がなく、旧版で同一ID・同一指標の2年分を比較できるときだけ旧版を使う', () => {
   const data = projectBudgetHistory('18');
@@ -31,6 +32,38 @@ test('最新版に事業がなく、旧版で同一ID・同一指標の2年分�
   assert.equal(comparisonEdition({ ...current, points: [point(2024, null, 5)] }, 2024).sheetYear, 2026);
   previous.points[0] = point(2023, null, 1);
   assert.equal(comparisonEdition(current, 2024), current);
+});
+
+test('年版ごとの原票の0円と空欄を区別し、翌年度繰越しを他年度の記載から補完しない', () => {
+  const prior = loadBudgetHistory(2025);
+  const old = prior.projects['20868'].find(p => p.fiscalYear === 2024)!;
+  assert.equal(old.initialBudget, 0);
+  assert.equal(old.carryoverToNext, 5_504_931_911);
+  const years = budgetYears(projectBudgetHistory('20868'));
+  const current = years.find(p => p.fiscalYear === 2024)!;
+  assert.equal(current.initialBudget, null);
+  assert.equal(current.carryoverToNext, null);
+  assert.equal(current.supplementaryBudget, old.supplementaryBudget);
+  assert.equal(current.carryoverFromPrevious, old.carryoverFromPrevious);
+  assert.equal(current.reserveFund, 0);
+  assert.equal(years.find(p => p.fiscalYear === 2025)!.carryoverFromPrevious, old.carryoverToNext);
+});
+
+test('2年版の予算現額を内訳の記載額と照合する。執行・翌年度への繰越し・要求は加算しない', () => {
+  for (const sheetYear of [2025, 2026]) {
+    const data = loadBudgetHistory(sheetYear);
+    for (const [pid, points] of Object.entries(data.projects)) {
+      assert.ok(data.projectNames[pid]);
+      for (const p of points) {
+        const parts = [p.initialBudget, p.supplementaryBudget, p.carryoverFromPrevious, p.reserveFund];
+        if (p.totalBudget !== null) {
+          const sum = parts.reduce<number>((total, part) => part === null ? total : total + part, 0);
+          assert.equal(p.totalBudget, sum, `${sheetYear}年版 PID ${pid} ${p.fiscalYear}年度`);
+        }
+        if (!data.hasCarryoverToNextColumn || p.fiscalYear >= sheetYear) assert.equal(p.carryoverToNext, null);
+      }
+    }
+  }
 });
 
 test('100億円 → 130億円は+30億円、+30%。予算現額は混ぜず、執行額は別に比較する', () => {
@@ -98,7 +131,7 @@ test('丸めた両端が同じでも、異なる金額は共通の小さな単�
 
 test('2026年版で児童手当の当初予算・執行額の増減と、翌年度要求のずらし方を再現する', () => {
   const data: ProjectBudgetHistoryData = JSON.parse(gunzipSync(readFileSync('public/data/rs2026-project-budget-history.json.gz')).toString());
-  const years = budgetYears({ ...data, projectId: 6494, points: data.projects['6494'] });
+  const years = budgetYears({ ...data, projectId: 6494, projectName: data.projectNames['6494'], points: data.projects['6494'] });
   const result = compareBudgetYear(years, 2025);
   assert.equal(result.initialBudget.difference, 642_027_974_000);
   assert.equal(comparisonRate(result.initialBudget.rate!), '+42.11%');

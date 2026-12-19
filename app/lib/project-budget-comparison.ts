@@ -1,4 +1,4 @@
-import type { ProjectBudgetEdition, ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
+import type { ProjectBudgetAmounts, ProjectBudgetEdition, ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
 
 /** 比較する2年の当初予算か執行額を、同じ旧版で確かめられる場合だけ使う。 */
 export function comparisonEdition(latest: ProjectBudgetHistoryResponse, year?: number): ProjectBudgetEdition {
@@ -12,11 +12,8 @@ export function comparisonEdition(latest: ProjectBudgetHistoryResponse, year?: n
   return latest;
 }
 
-export interface BudgetYear {
+export interface BudgetYear extends ProjectBudgetAmounts {
   fiscalYear: number;
-  initialBudget: number | null;
-  totalBudget: number | null;
-  executedAmount: number | null;
   request: number | null;
 }
 
@@ -36,8 +33,12 @@ export function budgetYears(data: ProjectBudgetEdition, selectedYear?: number): 
     return {
       fiscalYear,
       initialBudget: row?.initialBudget ?? null,
+      supplementaryBudget: row?.supplementaryBudget ?? null,
+      carryoverFromPrevious: row?.carryoverFromPrevious ?? null,
+      reserveFund: row?.reserveFund ?? null,
       totalBudget: row?.totalBudget ?? null,
       executedAmount: fiscalYear < data.sheetYear ? row?.executedAmount ?? null : null,
+      carryoverToNext: fiscalYear < data.sheetYear ? row?.carryoverToNext ?? null : null,
       request: rows.get(fiscalYear - 1)?.nextYearRequest ?? null,
     };
   });

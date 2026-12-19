@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MCP_TOOLS, MCP_INSTRUCTIONS, STATS_TOOL_NAME, resolveToolYear } from '../app/lib/ai/mcp-tools';
+import { BUDGET_HISTORY_TOOL_NAME, MCP_TOOLS, MCP_INSTRUCTIONS, STATS_TOOL_NAME, resolveToolYear } from '../app/lib/ai/mcp-tools';
 import { shapeProjectIndicators } from '../app/lib/ai/tool-shaping';
 import type { ProjectIndicator } from '../types/project-indicators';
 import { DATA_TOOL_NAMES, TOOLS, executeToolCall, type ChatToolExecutor } from '../app/lib/ai/chat-core';
@@ -42,14 +42,20 @@ function stubExecutor(): { executor: ChatToolExecutor; calls: string[] } {
   return { executor, calls };
 }
 
-test('MCP のカタログはチャットのツールから submit_result を除き、MCP 専用の get_stats を足し、全ツールに year を足したもの', () => {
+test('MCP は集計・予算推移を追加し、最新版の推移以外はシート年度を指定できる', () => {
   const names = MCP_TOOLS.map(t => t.name);
-  assert.deepEqual(names, [...DATA_TOOL_NAMES, STATS_TOOL_NAME]);
+  assert.deepEqual(names, [...DATA_TOOL_NAMES, STATS_TOOL_NAME, BUDGET_HISTORY_TOOL_NAME]);
   assert.ok(!names.includes('submit_result'));
-  assert.equal(names.length, TOOLS.length - 2 + 1, 'submit_result と navigate_page は MCP に出さない');
+  assert.equal(names.length, TOOLS.length - 2 + 2, 'submit_result と navigate_page は MCP に出さない');
   assert.ok(!names.includes('navigate_page'));
   for (const tool of MCP_TOOLS) {
     const props = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
+    if (tool.name === BUDGET_HISTORY_TOOL_NAME) {
+      assert.deepEqual(Object.keys(props), ['pid']);
+      assert.deepEqual(tool.inputSchema.required, ['pid']);
+      assert.match(tool.description, /補正予算・前年度からの繰越し/);
+      continue;
+    }
     assert.deepEqual(props.year.enum, ['2024', '2025', '2026'], `${tool.name} に year が無い`);
     assert.ok(tool.description.length > 0);
   }

@@ -51,10 +51,10 @@ export function buildStats(params: StatsParams): StatsResponse {
   );
 
   if (params.by === 'fiscal_year') {
-    const { projects: history } = loadBudgetHistory();
+    const { projects: history, hasCarryoverToNextColumn } = loadBudgetHistory();
     const pids = projects.map(p => p.pid).filter(pid => history[pid]?.length);
     const rows = aggregateByFiscalYear(pids, history);
-    return { meta: { ...meta, projectsWithHistory: pids.length }, rows };
+    return { meta: { ...meta, projectsWithHistory: pids.length, hasCarryoverToNextColumn }, rows };
   }
   const rows = aggregateByGroup(projects, params.by);
   return { meta, total: sumGroupRows(rows), rows };

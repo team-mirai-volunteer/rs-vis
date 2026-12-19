@@ -57,6 +57,7 @@ decompress_if_needed "project-map-2024.json" optional
 # 展開禁止のサーバ専用データでも、手元で gunzip した生 JSON が残っていると .gz より古くてもそちらが
 # 読まれる（ローダは raw 優先）。.gz の方が新しければ生 JSON を消して、古いデータで検証しないようにする。
 for base in project-quality-recipients-{2024,2025,2026}.json rs{2024,2025,2026}-project-details.json \
+  rs{2025,2026}-project-budget-history.json procurement-links-{2024,2025,2026,next-2026}.json \
   recipient-index-{2024,2025,2026}.json rs{2024,2025,2026}-quality-amount-status.json vendor-payments-{2024,2025,2026}.json npo-spending.json vendors.json; do
   if [ -f "$DATA_DIR/$base" ] && [ -f "$DATA_DIR/$base.gz" ] && [ "$DATA_DIR/$base.gz" -nt "$DATA_DIR/$base" ]; then
     echo "🧹 Removing stale $base (older than its .gz)"

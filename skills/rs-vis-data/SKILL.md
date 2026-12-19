@@ -52,6 +52,7 @@ claude mcp add --transport http rs-vis-local http://localhost:3000/api/mcp
 | 支出先（会社・団体）を探す | `search_recipients` | `q` |
 | 役割・契約概要の文章で探す（「システム改修」「調査研究」など） | `search_spending` | `q`（2 文字以上） |
 | 事業の中身（目的・現状課題・概要・予算・執行・支出合計・総合点・開始年度・実施方法） | `get_project_detail` | `pid` |
+| 1事業の予算推移と内訳、執行、翌年度要求 | `get_project_budget_history` | `pid` のみ。`fields` の定義を参照し、当年度の補正予算と前年度からの繰越しを分ける。`null` を0円として扱わず、旧版は別に示す |
 | AI 評価の内訳（4 軸・執行透明性・推奨判断） | `get_quality_scores` | `pids`（最大 10 件） |
 | ある支出先が受注している事業の一覧（直接支出・再委託の内訳） | `get_recipient_detail` | `key`（`search_recipients` の結果の `corporateNumber`。無ければ名称） |
 | 再委託の連鎖（誰が誰に委託したか） | `get_subcontract_chain` | `pid` |
@@ -64,7 +65,7 @@ claude mcp add --transport http rs-vis-local http://localhost:3000/api/mcp
 | 事業者（法人）の全府省での受注状況、1 者応札が続く事業 | `get_vendor` | `q`（名前・法人番号で検索）または `key`（法人番号で 1 件） |
 | 事業の来年度（2027 年度）概算要求と財務省明細表の突き合わせ | `get_budget_request` | `pid` |
 | 概算要求の明細を府省・事項名で探す（事業を特定しない問い） | `search_budget_requests` | `q`、`ministry`（府省名の完全一致） |
-| 府省別・分野別の合計と、最新シート掲載事業の予算推移 | `get_stats` | `by`（`ministry` / `category` / `fiscal_year`）、`q`、`scope`。推移は `year` にかかわらず最新のシートを使用 |
+| 府省別・分野別の合計と、最新シート掲載事業の年度別集計 | `get_stats` | `by`（`ministry` / `category` / `fiscal_year`）、`q`、`scope`。年度別は `year` にかかわらず最新年版で、当初・補正・前年度繰越・予備費等・予算現額・執行・翌年度繰越の記載額を合計 |
 | 法人税の租税特別措置（税優遇）の適用件数・適用額・AI 評価・関連 RS 事業 | `search_tax_expenditures` | `q`（制度名・条文・キーワード）、`year`（`2022`〜`2024`） |
 | 家計の税・保険料・給付の試算（2025 年度制度のモデル計算） | `estimate_tax_burden` | `income`（年収・円）、`household`（世帯の型）、`age`、`share`、`includeConsumption` |
 

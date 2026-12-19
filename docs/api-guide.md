@@ -164,9 +164,22 @@ ministryName あり  → presetType: 'ministry'
 
 ## GET /api/project-budget-history/{projectId}
 
-事業の予算・執行額の推移。`sheetYear` はシート年版、`sourceUrl` は出典。`points` は予算年度 `fiscalYear` ごとの当初予算 `initialBudget`、予算現額 `totalBudget`、執行額 `executedAmount`、翌年度要求額 `nextYearRequest` を含む。金額は円単位。旧データでは翌年度要求額の項目がないことがある。
+`projectName` は事業名、`sheetYear` はシート年版、`sourceUrl` は出典。`points` に対象年度（`fiscalYear`）ごとの金額を収録し、`fields` に定義を返す。金額は1円単位（`unit` は `"JPY"`）。空欄、未収録、未確定は `null`、明示された0円は `0`。
 
-最新版に事業の掲載がなく、直前の版にある場合は、`points` を空のままにして `previousEdition` に直前の版の出典・事業ID・推移をまとめて返す。画面では同じ事業IDの連続する2年度で当初予算または執行額がそろうときだけ、この版を使う。たとえば `/api/project-budget-history/18` は2025年版の中で2023・2024年度を比較できる。 参照元の版や欠落理由は `notes`、AI 向け案内の URL と版は `docs`・`docsVersion` で確認できる。
+| 項目 | 意味 |
+|---|---|
+| `initialBudget` | 当初予算 |
+| `supplementaryBudget` | その年度の補正予算による増減額 |
+| `carryoverFromPrevious` | 前年度からの繰越し。元の成立年度や当初・補正の別は特定できない |
+| `reserveFund` | 予備費等 |
+| `totalBudget` | 上記4項目を含む歳出予算現額。原票の合計欄を使用 |
+| `executedAmount` | 執行額。未確定の年度は `null` |
+| `carryoverToNext` | 翌年度への繰越し。予算現額に加算しない。2026年版には列がなく、`hasCarryoverToNextColumn` が `false` で全年度 `null` |
+| `nextYearRequest` | `fiscalYear` の翌年度の要求額 |
+
+例として `/api/project-budget-history/20868` の2026年版で2024年度を見ると、当初欄は空欄、補正は5,634,710,000円、前年度からの繰越しは5,996,829,580円、予備費等は0円。予算現額は11,631,539,580円。
+
+最新版に事業の掲載がなく、直前の版にある場合は、`points` を空のままにして `previousEdition` に直前の版の出典・事業ID・事業名・推移をまとめて返す。画面では同じ事業IDの連続する2年度で当初予算または執行額がそろうときだけ、この版を使う。たとえば `/api/project-budget-history/18` は2025年版の中で2023・2024年度を比較できる。 参照元の版や欠落理由は `notes`、AI 向け案内の URL と版は `docs`・`docsVersion` で確認できる。
 
 ---
 
@@ -289,7 +302,8 @@ ministryName あり  → presetType: 'ministry'
 
 - パラメータ: `by`（必須。`ministry` / `category` / `fiscal_year`）、`year`（シート年度 `2024` / `2025` / `2026`。省略時 `2024`）、`q`（任意。`/api/search/projects` と同じ一致で事業を絞る）、`scope`（`name` / `details`）
 - `by=ministry` / `category`: `rows[] = { key, label, budgetAmount, execAmount, projectCount }`（予算額の大きい順）と合計 `total`。出典は `project-quality-scores-{year}.json`（1事業1行）。`category` は同ファイルの `policyCategory`（`/api/policy-summary` と同じ32分類、未分類は `uncategorized`）。金額は記載分だけを合計し、列全体が未記載なら行や合計にも `null` を返す。`projectCount` は未記載も含む。
-- `by=fiscal_year`: `rows[] = { key, label, fiscalYear, initialBudget, totalBudget, executedAmount, projectCount }`（年度の古い順）。`rs2026-project-budget-history.json`（`/api/project-budget-history` と同じ）を事業ごとに足す。`year` にかかわらず 最新の 2026 年版シートで絞る。`meta.matchedProjects` は検索該当件数、`meta.projectsWithHistory` はそのうち推移のある件数。旧版からの補完はしない
+- `by=fiscal_year` は年度の古い順に `key`、`label`、`fiscalYear`、上記の予算推移と同じ7つの金額（`initialBudget`、`supplementaryBudget`、`carryoverFromPrevious`、`reserveFund`、`totalBudget`、`executedAmount`、`carryoverToNext`）、`projectCount` を返す。各列の記載額を事業単位で合計し、全件未記載の列は `null`。翌年度要求額は集計しない。
+- 推移は `year` にかかわらず最新年版を使う。`meta.matchedProjects` は検索該当数、`meta.projectsWithHistory` はそのうち推移のある事業数。旧版からの補完はしない。年度間の予算現額の合算では繰越額が重複しうる。
 - 実装: `app/api/stats/route.ts` → `app/lib/api/stats-loader.ts`（読み込み・q 絞り込み）→ `app/lib/stats.ts`（Pure 集計）。q の一致は `app/lib/search/project-search.ts` の `matchProjects` を共用
 - MCP の `get_stats` も同じ集計
 
@@ -298,8 +312,8 @@ ministryName あり  → presetType: 'ministry'
 外部の AI（Claude Code・claude.ai・その他の MCP クライアント）が、このサイトのデータをツールとして引くための入口。
 Streamable HTTP（ステートレス・セッション無し）。認証なし（公開データのみ）。LLM は呼ばないので従量課金は発生しない。
 
-- ツールの定義: `app/lib/ai/mcp-tools.ts`（チャットのエージェント `app/lib/ai/chat-core.ts` の `TOOLS` から `submit_result` を除き、各ツールに `year` を足したもの。加えて MCP 専用の `get_stats`）
-- 実行: `app/lib/ai/chat-core.ts` の `executeToolCall`（引数検証）→ `app/lib/ai/tool-executor-server.ts`（ローダ直呼び）
+- `app/lib/ai/mcp-tools.ts` でチャットのデータ取得ツールに `year` を加え、MCP 専用の `get_stats` と `get_project_budget_history` を登録する。
+- 実行時は集計と予算推移が REST と共通のローダを呼ぶ。ほかのツールは `app/lib/ai/chat-core.ts` の `executeToolCall` で引数を検証し、`app/lib/ai/tool-executor-server.ts` がデータを読む。
 - ルート: `app/api/mcp/route.ts`（`mcp-handler` + `@modelcontextprotocol/server`）
 
 ### ツール一覧
@@ -310,6 +324,7 @@ Streamable HTTP（ステートレス・セッション無し）。認証なし�
 | `search_recipients` | `q` | 支出先名に一致する支出先 |
 | `search_spending` | `q`（2 文字以上） | 支出の役割・契約概要の全文検索 |
 | `get_project_detail` | `pid` | 事業の概要・予算・執行・AI 評価・上位の支出先 |
+| `get_project_budget_history` | `pid`（数字の文字列） | 事業名、年度別の予算内訳・執行・翌年度要求、出典と項目定義。最新年版を使い、`year` は指定しない |
 | `get_project_indicators` | `pid`、任意の `offset` | レビューシート3-1の成果目標、指標名、単位、出典、年度別の目標・実績・達成率、定性的な実績。アウトカム、アウトプット、アクティビティの順 |
 | `get_quality_scores` | `pids`（最大 10 件） | AI 評価（試行）の内訳 |
 | `get_recipient_detail` | `key` | 支出先の受注事業一覧 |
