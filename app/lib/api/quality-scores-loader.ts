@@ -9,7 +9,9 @@ import { loadRequestAmounts, projectBudgetHistory } from './budget-history-loade
 import { fiscalYear, LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
 import { yearsRunning, type ProjectPeriod } from '@/app/lib/project-period';
 import type { GraphData } from '@/types/sankey-svg';
-import { amountRevision, type AmountRevision, type AmountStatus, type QualityAmounts, type SpendingCheck } from '@/app/lib/quality-amounts';
+import { amountRevision, type AmountRevision, type QualityAmounts } from '@/app/lib/quality-amounts';
+import { loadRsAmountStatus } from './rs-amount-status-loader';
+import { sourceAmountStatus } from '../rs-amount-status';
 import { BUDGET_MISMATCH_THRESHOLD, type OutcomeReview, type PolicyQualityInput } from '@/app/lib/policy-evaluation';
 import { reviewAmountFinding } from './review-amount-finding';
 
@@ -213,24 +215,13 @@ export function loadQualityScores(year: QualityYear): QualityScoresResponse {
     `python3 scripts/score-project-quality-ai.py --year ${sourceYear} を実行してください。`
   );
   // 原票との照合は、予算を要求額に置き換える前に実施する。
-  const status = readDataJson<{
-    budget: Record<string, AmountStatus>;
-    execution: Record<string, AmountStatus>;
-    spendTotal: Record<string, AmountStatus>;
-    spendNetTotal: Record<string, AmountStatus | 'no-route'>;
-    spendingCheck: Record<string, SpendingCheck>;
-    indirectExpenses?: Record<string, number>;
-  }>(
-    `rs${sourceYear}-quality-amount-status.json`,
-    `python scripts/rs_budget_totals.py --year ${sourceYear} を実行してください。`
-  );
+  const status = loadRsAmountStatus(sourceYear);
   outcomeReviews ??= readDataJson<OutcomeReviews>('outcome-review.json', '旧評価と成果指標の照合結果が必要です。');
   const reviews = outcomeReviews[sourceYear];
   for (const item of items) {
     reviewOutcomeFindings(item, sourceYear, reviews?.[item.pid]);
-    const budget = item.budgetAmount === 0 ? status.budget[item.pid] ?? 'unverified' : 'reported';
-    const execution = item.execAmount === 0 ? status.execution[item.pid] ?? 'unverified'
-      : item.execAmount === null ? 'unverified' : 'reported';
+    const budget = sourceAmountStatus(item.budgetAmount, item.pid, status.budget);
+    const execution = sourceAmountStatus(item.execAmount, item.pid, status.execution);
     reviewAmountFinding(item, budget, execution);
     // 支出先と採点は要求年度の表示でも参照元の年版を使う。
     item.spendTotalStatus = item.spendTotal === 0 ? status.spendTotal?.[item.pid] ?? 'unverified' : 'reported';

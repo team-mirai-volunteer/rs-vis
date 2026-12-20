@@ -26,7 +26,7 @@ import { NAV_TARGETS, NAV_TARGET_KEYS, FISCAL_POLICIES, HOUSEHOLD_IDS, TAX_EXPEN
 import { parseTaxBurdenInput, type TaxBurdenInput } from '@/app/lib/ai/tool-shaping-secondary';
 import { INSURANCE_PERIODS } from '@/types/insurance-accounts';
 import { SUPPORTED_YEARS } from '@/types/rs-year';
-import { RS_COVERAGE_NOTE } from '@/app/lib/rs-fiscal-year';
+import { RS_COVERAGE_NOTE, RS_EDITION_NOTE } from '@/app/lib/rs-fiscal-year';
 import { DURATION_HELP } from '@/app/lib/project-period';
 
 // ── OpenAI 互換の LLM メッセージ・ツール型（OpenRouter の chat.completions と1対1） ──
@@ -135,10 +135,10 @@ export const isGiveUpMessage = (message: string): boolean => message === GIVE_UP
 // ── ツール定義（JSON Schema） ──
 
 /** SankeyQuery の JSON Schema（LLM のツール引数用。types/sankey-query.ts と対応） */
-const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
+const SANKEY_QUERY_SCHEMA = {
   type: 'object',
   properties: {
-    year: { type: 'string', enum: [...SUPPORTED_YEARS], description: '対象年度。通常は現在表示中の年度を維持する' },
+    year: { type: 'string', enum: [...SUPPORTED_YEARS], description: 'RS のシート年度。通常は省略し、呼び出し元で選択した年度を使う' },
     filter: {
       type: 'object',
       description: 'どの事業・支出先を残すか（条件は AND 結合）',
@@ -147,7 +147,7 @@ const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
           type: 'object',
           description: '事業名フィルタ',
           properties: {
-            query: { type: 'string', description: '検索文字列。regex=false なら大文字小文字無視の部分一致' },
+            query: { type: 'string', description: '通常は全角・半角、英字の大小、空白を区別しない部分一致。正規表現は元の表記に適用する' },
             regex: { type: 'boolean', description: 'true なら正規表現（フラグi、128文字以内）。OR 条件は正規表現の | で表す' },
           },
           required: ['query'],
@@ -156,8 +156,8 @@ const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
           type: 'object',
           description: '支出先名フィルタ（構造は projectName と同じ）。includeSubcontract=true で再委託先名にもマッチ（OR・事業単位判定）',
           properties: {
-            query: { type: 'string' },
-            regex: { type: 'boolean' },
+            query: { type: 'string', description: '事業名と同じ部分一致。例えば「NTTデータ」で「ＮＴＴデータ」にも一致する' },
+            regex: { type: 'boolean', description: 'true なら元の表記に正規表現を適用する（フラグi、128文字以内）' },
             includeSubcontract: { type: 'boolean', description: 'true = 直接支出先名 または 再委託先名のどちらかにマッチする事業を残す（「支出先または再委託先が◯◯」の要求に使う）' },
           },
           required: ['query'],
@@ -169,7 +169,7 @@ const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
         },
         budget: {
           type: 'object',
-          description: '事業予算額の範囲（1円単位。例: 100億円 = 10000000000）',
+          description: '事業予算額の範囲（1円単位。例: 100億円 = 10000000000）。予算額が確認できない事業は除く。0円と明記された事業は min=0, max=0',
           properties: {
             min: { type: ['number', 'null'] },
             max: { type: ['number', 'null'] },
@@ -177,7 +177,7 @@ const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
         },
         spending: {
           type: 'object',
-          description: '支出先の受領額の範囲（1円単位）',
+          description: '支出先の全事業にわたる受領額の範囲（1円単位）。下限0円でも支出先への経路が必要。事業の執行額には使わない',
           properties: {
             min: { type: ['number', 'null'] },
             max: { type: ['number', 'null'] },
@@ -242,15 +242,20 @@ const SANKEY_QUERY_SCHEMA: Record<string, unknown> = {
   },
 };
 
+/** 外部クライアントにも渡す説明。サイト内の確定操作はチャット側でのみ案内する。 */
+export const SANKEY_QUERY_DESCRIPTION =
+  'SankeyQuery を実行し、マッチした事業・支出先の件数・金額・上位10件を返す。' +
+  '予算だけで検索すると、支出先明細がない事業も含む。図は経路を表示できない事業が省かれるため、件数が異なる場合がある。予算の合計は記載分のみ。未記載の件数は budgetMissingCount。予算が未記載なら null で、0円と区別する。' +
+  'projects.budgetTotal と top[].budget は事業全体の予算で、支出先への支払額ではない。支出先名（recipientName）で絞ったときのその支出先への直接支出は projects.spendingTotal と top[].spending（includeSubcontract のときは支出先を隠さないので、その支出先への額は分からない）。' +
+  '企業・団体名と金額を並べるときは「該当事業の予算総額」と「その支出先への直接支出」を取り違えず、どちらの額かを必ず書くこと。';
+
 export const TOOLS: LlmToolDef[] = [
   {
     type: 'function',
     function: {
       name: 'run_sankey_query',
-      description:
-        'SankeyQuery を実行し、マッチした事業・支出先の件数・金額・上位10件を返す。submit_result の前に必ず実行して、絞り込みの過不足（0件・多すぎ）を確認すること。' +
-        'projects.budgetTotal と top[].budget は事業全体の予算で、支出先への支払額ではない。支出先名（recipientName）で絞ったときのその支出先への直接支出は projects.spendingTotal と top[].spending（includeSubcontract のときは支出先を隠さないので、その支出先への額は分からない）。' +
-        'message で企業・団体名と金額を並べるときは「該当事業の予算総額」と「その支出先への直接支出」を取り違えず、どちらの額かを必ず書くこと。',
+      description: SANKEY_QUERY_DESCRIPTION +
+        'submit_result の前に必ず実行して、絞り込みの過不足（0件・多すぎ）を確認すること。',
       parameters: {
         type: 'object',
         properties: { query: SANKEY_QUERY_SCHEMA },
@@ -310,10 +315,10 @@ export const TOOLS: LlmToolDef[] = [
     function: {
       name: 'get_project_detail',
       description:
-        '事業の詳細（品質スコア・予算執行額・目的/現状課題/概要等のレビューシート記載内容）をpid指定で取得する。ユーザーが事業名で聞いてきた場合は先に search_projects でpidを特定すること。',
+        '事業の詳細（評価一覧の総合点 overallScore、報告書の品質指標 totalScore、予算執行額、目的・現状課題・概要等）をpid指定で取得する。ユーザーが事業名で聞いてきた場合は先に search_projects でpidを特定すること。',
       parameters: {
         type: 'object',
-        properties: { pid: { type: 'string', description: 'search_projects / search_recipients が返す事業ID' } },
+        properties: { pid: { type: 'string', description: 'search_projects または get_recipient_detail の topAppearances が返す事業ID' } },
         required: ['pid'],
       },
     },
@@ -340,7 +345,7 @@ export const TOOLS: LlmToolDef[] = [
     function: {
       name: 'get_quality_scores',
       description:
-        `複数事業の品質スコア（軸別評価・総合値）をまとめて取得する。spendingCheck があるときは収支の比較を保留し、軸の点だけで支出の不整合を断定しない。pidsは最大${QUALITY_SCORES_PID_LIMIT}件。`,
+        `複数事業の評価一覧の総合点 overallScore と5軸、報告書の品質指標 totalScore を取得する。spendingCheck があるときは収支の比較を保留する。scoredFindingWithheld は所見の一部を保留中。pids は最大${QUALITY_SCORES_PID_LIMIT}件。remainingPids があれば同じ年版で pids に渡して続きを取得する。`,
       parameters: {
         type: 'object',
         properties: {
@@ -359,10 +364,10 @@ export const TOOLS: LlmToolDef[] = [
     function: {
       name: 'get_recipient_detail',
       description:
-        '支出先の詳細（直接受領額・再委託受領額・府省庁別内訳・関与事業の上位）をkey指定で取得する。keyは search_recipients が返す corporateNumber、または名称ベースのキーを使う。',
+        '支出先の詳細（直接受領額・再委託受領額・府省庁別内訳・関与事業の上位）を取得する。法人番号がない支出先も search_recipients の key で指定できる。',
       parameters: {
         type: 'object',
-        properties: { key: { type: 'string', description: 'search_recipients が返す corporateNumber、または支出先名' } },
+        properties: { key: { type: 'string', description: '同じ年版の search_recipients が返す key をそのまま渡す' } },
         required: ['key'],
       },
     },
@@ -385,12 +390,14 @@ export const TOOLS: LlmToolDef[] = [
     function: {
       name: 'compare_years',
       description:
-        '同一条件の2年度比較。増減・新規/消滅をAPIが突き合わせ済みで返す。増減ランキングは支出額基準（予算0円のまま執行だけ動く事業があるため）。「去年から増えた?」「年度でどう変わった?」型の質問に使う。',
+        '基準年版 baseYear と比較年版 compareYear に同じ条件を適用。増減は直接支出額順。片側だけの事業は条件から外れた場合も含む。予算未記載は null で、両年に記載があるときだけ予算差額を計算する。',
       parameters: {
         type: 'object',
         properties: {
           query: {
-            ...SANKEY_QUERY_SCHEMA,
+            type: 'object',
+            properties: { filter: SANKEY_QUERY_SCHEMA.properties.filter, view: SANKEY_QUERY_SCHEMA.properties.view },
+            additionalProperties: false,
             description: 'フィルタ条件（filter中心）。省略時はフィルタなし全体を比較する',
           },
           baseYear: { type: 'string', enum: [...SUPPORTED_YEARS], description: '基準年度' },
@@ -523,7 +530,7 @@ export const TOOLS: LlmToolDef[] = [
     type: 'function',
     function: {
       name: 'search_budget_requests',
-      description: '来年度（2027年度）概算要求の明細（財務省の概算要求明細表・レビューシートの要求額）を事業名・事項名・府省で検索する。「○○省の概算要求で大きいもの」「△△関連の要求はいくらか」のような、事業を特定しない概算要求の問いに使う。事業 1 件の要求額は get_budget_request',
+      description: '来年度（2027年度）概算要求の明細（財務省の概算要求明細表・レビューシートの要求額）を事業名・事項名・府省で検索する。金額行が0件でも、金額が空欄の見出しと直下行（headings）を確認する。事業 1 件の要求額は get_budget_request',
       parameters: {
         type: 'object',
         properties: {
@@ -667,7 +674,8 @@ function buildSystemPrompt(year: SupportedYear, currentQuery: SankeyQuery | unde
     ...(page === 'サンキー図' ? ['', '## RS検索ツールのデータ（図の表示条件とは別）'] : []),
     `- 対象年度: ${year}年版シート（${Number(year) - 1}年度の執行実績）。実績の回答には予算年度を明記する`,
     `- ${RS_COVERAGE_NOTE}`,
-    '- 全金額は1円単位（「100億円」= 10000000000、「1兆円」= 1000000000000）',
+    `- ${RS_EDITION_NOTE}`,
+    '- RS の金額は1円単位（「100億円」= 10000000000、「1兆円」= 1000000000000）。search_tax_expenditures の amountThousandYen は千円単位。円換算は1,000倍',
     '- 「その他」= 支出先名が文字通り「その他」と報告された支出。「その他の支出先」= 表示件数制限による集約ノード。両者は別物',
     `- filter.ministries は完全一致。実在する府省庁名: ${ministryNames.join('、')}`,
     '',
@@ -839,19 +847,22 @@ export async function executeToolCall(
   args: Record<string, unknown>,
   executor: ChatToolExecutor,
   year: SupportedYear,
+  client: 'chat' | 'mcp' = 'chat',
 ): Promise<{ payload: unknown; result?: SankeyChatResult }> {
   switch (name) {
     case 'run_sankey_query': {
+      if (client === 'mcp' && args.year && (args.query as SankeyQuery | undefined)?.year != null
+          && (args.query as SankeyQuery).year !== args.year) {
+        return { payload: { error: 'year と query.year は同じ年版を指定してください' } };
+      }
       const { errors, result } = await executor.executeQuery((args.query ?? args) as SankeyQuery, year);
       if (errors) return { payload: { errors } };
       const matched = result!.summary.projects.count > 0;
+      let hint: string | undefined;
+      if (!matched) hint = '0件です。条件を緩めて（正規表現の別表記・金額下限を外す等）もう一度 run_sankey_query してください。';
+      else if (client === 'chat') hint = 'この結果が要求に合っていれば、追加の探索はせず submit_result で確定してください。';
       return {
-        payload: {
-          appliedQuery: result!.query, summary: result!.summary,
-          hint: matched
-            ? 'この結果が要求に合っていれば、追加の探索はせず submit_result で確定してください。'
-            : '0件です。条件を緩めて（正規表現の別表記・金額下限を外す等）もう一度 run_sankey_query してください。',
-        },
+        payload: { appliedQuery: result!.query, summary: result!.summary, hint },
         ...(matched ? { result: result! } : {}),
       };
     }

@@ -9,7 +9,7 @@ import type { SupportedYear } from './rs-year';
  */
 
 export interface SankeyNameFilter {
-  /** 検索文字列。regex=false のときは大文字小文字を無視した部分一致 */
+  /** 検索文字列。regex=false のときは全角・半角、大文字・小文字、空白を区別しない部分一致 */
   query: string;
   /** true なら query を正規表現（フラグ i）として解釈 */
   regex?: boolean;

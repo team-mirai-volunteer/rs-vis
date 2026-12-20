@@ -12,6 +12,12 @@ import type { OutcomeIndicatorCondition } from './sankey-query';
 
 /** 表示ノードに添える詳細。元ノードの属性をそのまま持ち、集約・畳み込みの情報を足す */
 export interface UnifiedViewDetails extends Omit<UnifiedNode, 'id' | 'name' | 'value' | 'col'> {
+  /** 選んだ基準の RS 2-1 の記載状態 */
+  budgetAmountStatus?: import('@/app/lib/quality-amounts').AmountStatus;
+  /** 目からの流入がシート記載額を超える場合の、絞り込み前の流入合計 */
+  linkedInflow?: number;
+  /** 所管や事業で絞り込む前の、全事業からの受領額 */
+  recipientTotal?: number;
   /** Outgoing spending flow, which can exceed the selected budget basis. */
   spendingFlow?: number;
   column: UnifiedColumn;
@@ -74,6 +80,9 @@ export interface UnifiedViewFilter {
   /** 事業の支出額（事業(支出)列の値）の下限・上限。金額の文字列。空なら無し */
   spendingMin: string;
   spendingMax: string;
+  /** AI 検索・旧図の支出先単位の条件。事業の支出額とは区別する。 */
+  recipientMin: string;
+  recipientMax: string;
   /** 事業ID（pid）の明示リスト（RS事業ノードのみ対象）。AI が集中度・注目シグナル等で選んだ事業を残すときに使う。空なら無し */
   projectIds: string[];
   /** 事業名の絞り込み（RS事業ノードのみ対象）。空なら無し */
@@ -137,6 +146,8 @@ export const UNIFIED_FILTER_DEFAULT: UnifiedViewFilter = {
   budgetMax: '',
   spendingMin: '',
   spendingMax: '',
+  recipientMin: '',
+  recipientMax: '',
   projectIds: [],
   projectQuery: '',
   projectRegex: false,
@@ -171,6 +182,8 @@ export function hasActiveUnifiedFilter(f: UnifiedViewFilter): boolean {
     f.budgetMax.trim() !== '' ||
     f.spendingMin.trim() !== '' ||
     f.spendingMax.trim() !== '' ||
+    f.recipientMin.trim() !== '' ||
+    f.recipientMax.trim() !== '' ||
     f.projectQuery.trim() !== '' ||
     f.projectIds.length > 0 ||
     f.recipientQuery.trim() !== '' ||

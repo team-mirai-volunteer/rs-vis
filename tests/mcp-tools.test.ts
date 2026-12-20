@@ -42,7 +42,7 @@ function stubExecutor(): { executor: ChatToolExecutor; calls: string[] } {
   return { executor, calls };
 }
 
-test('MCP は集計・予算推移を追加し、最新版の推移以外はシート年度を指定できる', () => {
+test('MCP は集計・予算推移を追加し、固有の適用年度と RS のシート年度を区別する', () => {
   const names = MCP_TOOLS.map(t => t.name);
   assert.deepEqual(names, [...DATA_TOOL_NAMES, STATS_TOOL_NAME, BUDGET_HISTORY_TOOL_NAME]);
   assert.ok(!names.includes('submit_result'));
@@ -51,17 +51,41 @@ test('MCP は集計・予算推移を追加し、最新版の推移以外はシ�
   for (const tool of MCP_TOOLS) {
     const props = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
     if (tool.name === BUDGET_HISTORY_TOOL_NAME) {
+      assert.equal(tool.usesSheetYear, false);
       assert.deepEqual(Object.keys(props), ['pid']);
       assert.deepEqual(tool.inputSchema.required, ['pid']);
       assert.match(tool.description, /補正予算・前年度からの繰越し/);
       continue;
     }
+    if (tool.name === 'search_tax_expenditures') {
+      assert.equal(tool.usesSheetYear, false);
+      assert.deepEqual(props.year.enum, ['2022', '2023', '2024']);
+      continue;
+    }
+    if (['search_funds', 'get_fund', 'get_vendor', 'get_budget_request', 'search_budget_requests', 'estimate_tax_burden', 'compare_years'].includes(tool.name)) {
+      assert.equal(tool.usesSheetYear, false);
+      assert.ok(!('year' in props), tool.name);
+      assert.equal(tool.inputSchema.additionalProperties, false);
+      if (tool.name === 'compare_years') {
+        assert.ok(!('year' in (props.query as { properties: object }).properties));
+        assert.deepEqual(tool.inputSchema.required, ['baseYear', 'compareYear']);
+      }
+      continue;
+    }
+    assert.equal(tool.usesSheetYear, true);
     assert.deepEqual(props.year.enum, ['2024', '2025', '2026'], `${tool.name} に year が無い`);
     assert.ok(tool.description.length > 0);
   }
   // 元の定義を書き換えていない（チャット側には year が増えない）
   const original = TOOLS.find(t => t.function.name === 'search_projects')!;
   assert.ok(!('year' in (original.function.parameters.properties as Record<string, unknown>)));
+});
+
+test('MCP の絞り込みで矛盾する年版を黙って採用しない', async () => {
+  const { executor, calls } = stubExecutor();
+  const { payload } = await executeToolCall('run_sankey_query', { year: '2024', query: { year: '2026' } }, executor, '2024', 'mcp');
+  assert.match((payload as { error: string }).error, /query\.year/);
+  assert.deepEqual(calls, []);
 });
 
 test('単独で4,000字を超える指標の文章だけを短縮し、次の指標と年度別の値を保つ', () => {

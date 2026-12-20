@@ -51,6 +51,8 @@ export const BUDGET_REQUEST_NOTES = [
 export interface BudgetRequestFilters {
   query: string; ministry: string; status: AcquisitionStatus | ''; documentType: RequestDocumentType | ''; kind: DocumentKind | '';
   page: number; pageSize: number;
+  /** 省略時は従来の掲載順。指定したときだけ明細を要求額の降順にする。 */
+  sort?: 'request';
 }
 export const DEFAULT_REQUEST_FILTERS: BudgetRequestFilters = { query: '', ministry: '', status: '', documentType: '', kind: '', page: 1, pageSize: 50 };
 
@@ -61,6 +63,8 @@ export function parseBudgetRequestFilters(params: URLSearchParams): BudgetReques
   const documentType = params.get('type') ?? '';
   const kind = params.get('kind') ?? '';
   const fy = params.get('fy');
+  const sort = params.get('sort');
+  if (sort && sort !== 'request') throw new Error('sort には request を指定してください');
   if (fy !== null && fy !== String(REQUESTED_FY)) throw new Error('対応する要求年度は2027年度です');
   if (query.length > 200 || ministry.length > 100) throw new Error('検索条件が長すぎます');
   if (status && !Object.hasOwn(ACQUISITION_STATUS_LABELS, status)) throw new Error('取得状況が不正です');
@@ -73,6 +77,7 @@ export function parseBudgetRequestFilters(params: URLSearchParams): BudgetReques
     return Number(raw);
   };
   return { query, ministry, status: status as AcquisitionStatus | '', documentType: documentType as RequestDocumentType | '', kind: kind as DocumentKind | '',
+    ...(sort ? { sort: 'request' as const } : {}),
     page: parsePositive('page', 1, 100_000), pageSize: parsePositive('limit', 50, 100) };
 }
 
@@ -122,9 +127,19 @@ export function filterBudgetRequests(data: BudgetRequestDataset, filters: Budget
   return { documents, records, headings: [...headings.values()].filter(group => group.children.length > 0) };
 }
 
+/** 金額が未定の事項要求は末尾へ。同額なら掲載順を維持する。 */
+export function compareRequestsByAmount(a: BudgetRequestRecord, b: BudgetRequestRecord): number {
+  const left = a.amounts.request.valueYen;
+  const right = b.amounts.request.valueYen;
+  if (left === null || right === null) return Number(left === null) - Number(right === null);
+  return right - left;
+}
+
 export function budgetRequestResponse(data: BudgetRequestDataset, filters: BudgetRequestFilters) {
   const filtered = filterBudgetRequests(data, filters);
   const offset = (filters.page - 1) * filters.pageSize;
+  // filterBudgetRequests が作った新しい配列だけを並べ、ページを切る前に全候補を比較する。
+  if (filters.sort === 'request') filtered.records.sort(compareRequestsByAmount);
   const pageRecords = filtered.records.slice(offset, offset + filters.pageSize);
   const headings = filtered.headings.slice(offset, offset + filters.pageSize);
   const pageDocumentIds = new Set(pageRecords.map(record => record.documentId));

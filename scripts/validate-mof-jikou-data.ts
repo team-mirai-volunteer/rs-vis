@@ -2,20 +2,21 @@
 /**
  * 事項別内訳データの検証スクリプト
  *
- * `public/data/mof-jikou-{YEAR}.json` の帳票別合計を、同じ帳票の配布 CSV
+ * `public/data/mof-jikou-{YEAR}.json(.gz)` の帳票別合計を、同じ帳票の配布 CSV
  * （`data/download/mof_{YEAR}/DL{帳票ID}.zip` 内の `b.csv`）と突き合わせる。
  * Web 帳票のスクレイピングは列位置の取り違えで静かに壊れるため、
  * 生成のたびにこの検証を通すこと。
  *
  * 使用法:
  *   tsx scripts/validate-mof-jikou-data.ts [FISCAL_YEAR...]
- *   デフォルト: public/data にある mof-jikou-*.json の全年度
+ *   デフォルト: public/data にある mof-jikou-*.json(.gz) の全年度
  *
  * 突き合わせの対応は docs/data-pipeline-guide.md 2-8節を参照。
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { gunzipSync } from 'node:zlib';
 import { listZipEntries, readZipEntryText } from '@/scripts/zip-reader';
 import { MOF_REVISION_NUMBERS, type MOFJikouData, type MOFJikouItem } from '@/types/mof-jikou';
 
@@ -114,7 +115,10 @@ function sumField(items: MOFJikouItem[], field: Check['field']): number {
 
 function validateYear(year: number): { ok: boolean; checked: number } {
   const jsonPath = path.join(process.cwd(), 'public', 'data', `mof-jikou-${year}.json`);
-  const data: MOFJikouData = JSON.parse(fs.readFileSync(jsonPath, 'utf-8'));
+  // 生成直後の JSON を優先し、クリーンなチェックアウトでは配布用の圧縮版を検査する。
+  const source = fs.existsSync(jsonPath) ? fs.readFileSync(jsonPath) : gunzipSync(fs.readFileSync(`${jsonPath}.gz`));
+  const data: MOFJikouData = JSON.parse(source.toString('utf8'));
+  if (data.metadata.fiscalYear !== year) throw new Error(`${year}年度の事項データと年度が一致しません`);
   const downloadDir = path.join(process.cwd(), 'data', 'download', `mof_${year}`);
 
   console.log(`\n=== ${data.metadata.eraLabel}（${year}）事項 ${data.summary.count} 件 ===`);
@@ -158,6 +162,10 @@ function validateYear(year: number): { ok: boolean; checked: number } {
     ok = false;
     console.log(`  NG  合成キーの重複 ${duplicates} 件`);
   }
+  if (!checked) {
+    console.error(`  ${year}年度は照合できた項目がありません。${downloadDir} に対象のCSVのZIPを配置してください。`);
+    ok = false;
+  }
   return { ok, checked };
 }
 
@@ -169,12 +177,11 @@ function main() {
   }
   const years = args.length
     ? args
-    : fs
+    : [...new Set(fs
         .readdirSync(path.join(process.cwd(), 'public', 'data'))
-        .map(f => f.match(/^mof-jikou-(\d{4})\.json$/)?.[1])
+        .map(f => f.match(/^mof-jikou-(\d{4})\.json(?:\.gz)?$/)?.[1])
         .filter((v): v is string => Boolean(v))
-        .map(Number)
-        .sort();
+        .map(Number))].sort();
 
   if (years.length === 0) {
     console.error('検証対象がありません。npm run generate-mof-jikou を実行してください。');

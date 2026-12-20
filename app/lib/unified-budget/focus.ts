@@ -93,8 +93,8 @@ export function descendantsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[
   const outgoing = new Map<string, SankeyLink[]>();
   for (const l of links) appendByNode(outgoing, l.source, l);
   const weight = new Map<string, number>();
-  weight.set(selectedId, nodeById.get(selectedId)?.value ?? 0);
   const selected = nodeById.get(selectedId);
+  weight.set(selectedId, selected?.details.linkedInflow ?? selected?.value ?? 0);
   if (selected?.details.column === 'program' && !outgoing.has(selectedId) && selected.details.projectId !== undefined) {
     for (const node of nodes) {
       if (node.details.column === 'program-spending' && node.details.projectId === selected.details.projectId) {
@@ -112,7 +112,8 @@ export function descendantsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[
     const outs = outgoing.get(n.id) ?? [];
     const total = outs.reduce((s, l) => s + l.value, 0);
     if (total <= 0) continue;
-    const ratio = Math.min(1, w / Math.max(n.value, 1e-9));
+    // 複数の目からの流入がシート額を超える場合も、全流入のうち選んだ目が占める割合で伝播する。
+    const ratio = Math.min(1, w / Math.max(n.details.linkedInflow ?? n.value, 1e-9));
     if ((n.details.column === 'program' || n.details.column === 'program-spending') && n.details.projectId !== undefined) {
       projectRatios.set(n.details.projectId, ratio);
     }
@@ -170,7 +171,8 @@ export function ancestorsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[],
   const incoming = new Map<string, SankeyLink[]>();
   for (const l of links) appendByNode(incoming, l.target, l);
   const weight = new Map<string, number>();
-  weight.set(selectedId, nodeById.get(selectedId)?.value ?? 0);
+  const selected = nodeById.get(selectedId);
+  weight.set(selectedId, selected?.details.linkedInflow ?? selected?.value ?? 0);
   // 落札は照合した契約の事業が分かるので、支出先から先は按分せずその事業から遡る
   // （支出先ノードは多くの事業から流れ込むので、按分すると無関係な事業・府省に広がる）
   const seeds = awardProjectSeeds(nodeById.get(selectedId), nodeById);

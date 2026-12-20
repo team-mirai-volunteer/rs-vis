@@ -5,7 +5,7 @@
 import { NextResponse } from 'next/server';
 
 import { DEFAULT_API_SHEET_YEAR, SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
-import { RS_COVERAGE_NOTE } from '@/app/lib/rs-fiscal-year';
+import { RS_COVERAGE_NOTE, RS_EDITION_NOTE } from '@/app/lib/rs-fiscal-year';
 export { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 
 export const DEFAULT_YEAR: SupportedYear = DEFAULT_API_SHEET_YEAR;
@@ -23,10 +23,11 @@ export function parseYear(value: string | null): SupportedYear | null {
 
 /** 全API共通のデータ留意事項 */
 export const COMMON_NOTES: readonly string[] = [
-  '全金額は1円単位です（千円単位ではありません）',
+  'RS の金額は1円単位です',
   'year は行政事業レビューのシートの年で、year=YEAR のデータは YEAR-1年度の予算と執行を表します（例: year=2025 は2024年度の予算・執行。metadata.fiscalYear が予算の年度）',
   'null は未確定・未報告です。0 として数えたりグラフに描いたりしないでください',
   RS_COVERAGE_NOTE,
+  RS_EDITION_NOTE,
   '「その他」(支出先名がそのまま報告されたもの)と「その他の支出先」(表示件数制限からの集計ノード)は別物です',
 ];
 

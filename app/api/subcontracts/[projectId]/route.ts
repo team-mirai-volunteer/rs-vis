@@ -5,6 +5,8 @@ import { buildRecipientKey, isExcludedRecipientName } from '@/app/lib/recipient-
 import { loadSubcontracts, loadProjectBudgetComposition } from '@/app/lib/api/subcontracts-loader';
 import { loadOthersCounts } from '@/app/lib/api/contract-methods-loader';
 import { blockOthersCount } from '@/app/lib/others-count';
+import { loadRsAmountStatus } from '@/app/lib/api/rs-amount-status-loader';
+import { subcontractAmountStatus } from '@/app/lib/rs-amount-status';
 
 type SupportedYear = typeof SUPPORTED_YEARS[number];
 
@@ -29,7 +31,7 @@ export async function GET(
     return NextResponse.json({ error: `Data file not found for year ${year}` }, { status: 404 });
   }
 
-  const graph = data[projectId];
+  const graph = Object.hasOwn(data, projectId) ? data[projectId] : undefined;
   if (!graph) {
     return NextResponse.json({ error: `Project ${projectId} not found` }, { status: 404 });
   }
@@ -42,9 +44,13 @@ export async function GET(
   // 既存フィールドはそのまま、各支出先に逆引きキーと関連リンクを追加
   const body = {
     ...graph,
+    ...subcontractAmountStatus(graph, loadRsAmountStatus(year)),
     budgetSummary,
     budgetBreakdown,
-    metadata: buildMetadata(year, { projectId: graph.projectId, ...aiGuideMeta(origin) }, RECIPIENT_NOTES),
+    metadata: buildMetadata(year, { projectId: graph.projectId, ...aiGuideMeta(origin) }, [
+      ...RECIPIENT_NOTES,
+      'budget・execution は図との互換性のため未記載も 0 です。予算・執行の合計はそれぞれ budgetAmountStatus・execAmountStatus が reported のときだけ記載額として扱います。',
+    ]),
     blocks: graph.blocks.map(block => ({
       ...block,
       othersCount: blockOthersCount(block.recipients, othersCounts?.[block.blockId]) ?? undefined,

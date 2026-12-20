@@ -35,6 +35,8 @@ export function parseFilter(params: URLSearchParams): UnifiedViewFilter {
     budgetMax: params.get('fbmax') ?? '',
     spendingMin: params.get('fsmin') ?? '',
     spendingMax: params.get('fsmax') ?? '',
+    recipientMin: params.get('frmin') ?? '',
+    recipientMax: params.get('frmax') ?? '',
     projectIds: (params.get('fpid') ?? '').split(',').map(v => v.trim()).filter(Boolean),
     projectQuery: params.get('fpq') ?? '',
     projectRegex: params.get('fpr') === '1',
@@ -65,6 +67,8 @@ export function serializeFilter(params: URLSearchParams, filter: UnifiedViewFilt
   if (filter.budgetMax.trim()) params.set('fbmax', filter.budgetMax.trim());
   if (filter.spendingMin.trim()) params.set('fsmin', filter.spendingMin.trim());
   if (filter.spendingMax.trim()) params.set('fsmax', filter.spendingMax.trim());
+  if (filter.recipientMin.trim()) params.set('frmin', filter.recipientMin.trim());
+  if (filter.recipientMax.trim()) params.set('frmax', filter.recipientMax.trim());
   if (filter.projectQuery.trim()) {
     params.set('fpq', filter.projectQuery.trim());
     if (filter.projectRegex) params.set('fpr', '1');

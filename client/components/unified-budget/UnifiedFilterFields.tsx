@@ -135,6 +135,11 @@ export function UnifiedFilterFields({
             <MinMaxInput minVal={filter.spendingMin} maxVal={filter.spendingMax} onMinChange={v => set({ spendingMin: v })} onMaxChange={v => set({ spendingMax: v })} />
           </AmountRow>
         )}
+        {hasSpending && (filter.recipientMin || filter.recipientMax) && (
+          <AmountRow label="受領額" title="支出先が全事業から直接受け取った金額の下限・上限">
+            <MinMaxInput minVal={filter.recipientMin} maxVal={filter.recipientMax} onMinChange={v => set({ recipientMin: v })} onMaxChange={v => set({ recipientMax: v })} />
+          </AmountRow>
+        )}
         <div className="flex flex-wrap items-center gap-1.5">
           {hasSpending && (<>
             <span className="w-14 shrink-0 font-medium" title="再委託（支出先からさらに先への委託）の記載の有無">

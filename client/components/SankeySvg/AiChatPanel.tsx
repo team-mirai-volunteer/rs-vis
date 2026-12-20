@@ -623,7 +623,7 @@ export function AiChatPanel({
                   </div>
                 )}
                 <div className="flex flex-col gap-[3px] text-mirai-text-secondary">
-                  <div>マッチ事業: <b>{m.result.summary.projects.count.toLocaleString()}件</b>（予算 {formatYen(m.result.summary.projects.budgetTotal)}）</div>
+                  <div>マッチ事業: <b>{m.result.summary.projects.count.toLocaleString()}件</b>（記載のある予算 {m.result.summary.projects.budgetTotal == null ? 'なし' : formatYen(m.result.summary.projects.budgetTotal)}）</div>
                   <div>支出先: <b>{m.result.summary.recipients.count.toLocaleString()}件</b> ／ 府省庁: <b>{m.result.summary.ministries.count}</b></div>
                 </div>
                 <Button

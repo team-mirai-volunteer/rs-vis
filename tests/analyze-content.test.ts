@@ -5,9 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { buildStats } from '../app/lib/api/stats-loader';
+import type { StatsFiscalYearRow } from '../app/lib/stats';
 import {
-  EXAMPLE_PROJECT_IDS,
+  AGENT_TABS,
   EXAMPLE_SERIES,
   MCP_ENDPOINT,
   PROMPT,
@@ -22,7 +23,7 @@ import {
   AI_GUIDE_URL,
 } from '../app/analyze/content';
 import { AI_GUIDE_VERSION, ATTRIBUTION_TEXT } from '../app/lib/product';
-import { MCP_INSTRUCTIONS } from '../app/lib/ai/mcp-tools';
+import { MCP_INSTRUCTIONS, MCP_TOOLS } from '../app/lib/ai/mcp-tools';
 import { GET as aiGuide } from '../app/ai/route';
 
 test('依頼文は3行で、2行目の書き換える部分を含む', () => {
@@ -83,18 +84,17 @@ test('作例の静的 HTML が置かれている', () => {
   assert.ok(existsSync(`public${REPORT_HREF}/index.html`));
 });
 
-test('答えの例の数字は、予算の推移データの合計と一致する', () => {
-  assert.match(readFileSync('app/analyze/page.tsx', 'utf8'), /2025年版の行政事業レビューシート/);
-  const gz = 'public/data/rs2025-project-budget-history.json.gz';
-  const json = existsSync('public/data/rs2025-project-budget-history.json')
-    ? readFileSync('public/data/rs2025-project-budget-history.json', 'utf8')
-    : existsSync(gz) ? gunzipSync(readFileSync(gz)).toString('utf8') : null;
-  if (!json) return; // データが無い環境（typecheck だけの CI など）では確かめない
-  const { projects } = JSON.parse(json) as { projects: Record<string, { fiscalYear: number; totalBudget: number | null }[]> };
-  for (const s of EXAMPLE_SERIES) {
-    const sum = EXAMPLE_PROJECT_IDS.reduce((n, pid) => n + (projects[pid]?.find(p => p.fiscalYear === s.fiscalYear)?.totalBudget ?? 0), 0);
-    assert.equal(Math.round(sum / 1e6) / 100, s.oku, `${s.fiscalYear}年度`);
-  }
+test('答えの例は終了した事業を含めて年度別APIと同じ年度・金額を表示する', {
+  skip: !existsSync('public/data/rs2026-project-budget-history.json.gz'),
+}, () => {
+  const { rows } = buildStats({ by: 'fiscal_year', year: '2026', q: '花粉', scope: 'name' });
+  const expected = (rows as StatsFiscalYearRow[]).map(({ fiscalYear, totalBudget }) => {
+    assert.notEqual(totalBudget, null);
+    const oku = Math.round(totalBudget! / 1e6) / 100;
+    return { fiscalYear, oku, label: `${oku < 10 ? oku.toFixed(1) : Math.round(oku)}億` };
+  });
+  assert.deepEqual(EXAMPLE_SERIES, expected);
+  assert.match(readFileSync('app/analyze/page.tsx', 'utf8'), /2024〜2026年版の行政事業レビューシート/);
 });
 
 test('旧 URL /developers は /analyze へ転送される', () => {
@@ -142,4 +142,21 @@ test('/ai の冒頭（タイトル直後）で、要約せず全文を読むよ�
   assert.equal(title, '# 政府予算ビュー：AI 向けの案内');
   assert.match(first, /^この案内は要約せずに全文を読んでください。/);
   assert.ok(first.includes('https://example.test/ai') && first.includes('https://example.test/llms.txt'));
+});
+
+test('API仕様と配布スキルの一覧が公開ツールと一致し、手元の分析ではスキルを明示する', async () => {
+  const skill = readFileSync('skills/rs-vis-data/SKILL.md', 'utf8');
+  const guide = readFileSync('docs/api-guide.md', 'utf8');
+  const expected = MCP_TOOLS.map(t => t.name).sort();
+  const toolNames = (doc: string, section: string, column: number) => doc.split(section)[1].split(/\n\s*\n(?=[^|])/)[0]
+    .split('\n').filter(line => line.startsWith('|')).map(line => line.split('|')[column]?.trim().match(/^`(\w+)`$/)?.[1])
+    .filter(Boolean).sort();
+  assert.deepEqual(toolNames(guide, '### ツール一覧', 1), expected);
+  assert.deepEqual(toolNames(skill, '## ツールの使い分け', 2), expected);
+  for (const doc of [skill, guide, await (await aiGuide(new Request('https://example.test/ai'))).text()]) {
+    for (const key of ['amountThousandYen', '千円', 'overallScore', 'totalScore', 'remainingPids', 'execAmountStatus']) {
+      assert.ok(doc.includes(key), key);
+    }
+  }
+  for (const agent of AGENT_TABS) assert.match(agent.code, /skills\/rs-vis-data\/SKILL\.md/);
 });

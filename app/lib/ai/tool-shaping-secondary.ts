@@ -4,6 +4,7 @@
  * fs・fetch・React は import しない。
  */
 import type { BudgetRequestRecord, RequestAmount } from '@/types/budget-requests';
+import { compareRequestsByAmount, type BudgetRequestResponse } from '@/app/lib/budget-requests';
 import type { BurdenResult, ConsumptionDataset, TaxParameters } from '@/types/tax-burden';
 import type { Assessment } from '@/app/lib/tax-expenditures/assessments';
 import { axes } from '@/app/lib/tax-expenditures/assessments';
@@ -19,16 +20,33 @@ export const TAX_EXPENDITURE_SEARCH_LIMIT = 10;
 const amountYen = (a: RequestAmount) => a.valueYen;
 const amountNote = (a: RequestAmount) => (a.valueYen === null ? a.raw || a.status : null);
 
-/** 概算要求の検索結果（records は既に条件で絞ったもの。要求額の大きい順に 10 件だけ返す） */
-export function shapeBudgetRequestSearch(records: readonly BudgetRequestRecord[], total: number, requestedFY: number, q: string, ministry: string) {
+/** 金額行は要求額順の上位 10 件。金額が空欄の見出しは件数や並び順に混ぜない。 */
+export function shapeBudgetRequestSearch(
+  records: readonly BudgetRequestRecord[], total: number, requestedFY: number, q: string, ministry: string,
+  matches?: Partial<Pick<BudgetRequestResponse, 'headings' | 'matchingHeadings'>>,
+) {
   const target = findNavTarget('budget-requests')!;
+  const headings = matches?.headings ?? [];
   return {
     requestedFY, q, ministry, count: total,
-    note: `要求額の大きい順。金額は円。request=要求額、demand=要望額、previousYear=前年度額。財務省の概算要求明細表は 目 単位なので、1 行が複数の RS 事業をまとめることがある（rsProjectIds）。事業 1 件の要求額は get_budget_request で確かめる`,
-    records: [...records].sort((a, b) => (b.amounts.request.valueYen ?? -1) - (a.amounts.request.valueYen ?? -1)).slice(0, BUDGET_REQUEST_SEARCH_LIMIT).map(r => ({
+    ...(headings.length ? {
+      matchingHeadings: matches?.matchingHeadings ?? headings.length,
+      headingNote: 'headings は要求額が空欄の見出しで、count には含めません。見出しと各見出しの直下行は先頭3件まで。直下行には小計も含むため、見出しの金額として扱ったり合算したりしないでください。',
+      headings: headings.slice(0, 3).map(({ heading, children }) => ({
+        ministry: heading.ministry, projectName: heading.projectName, requestYen: null,
+        sourceUrl: heading.provenance.url, page: heading.provenance.page, childCount: children.length,
+        children: children.slice(0, 3).map(child => ({
+          projectName: child.projectName, aggregationFlag: child.aggregationFlag,
+          requestYen: amountYen(child.amounts.request), page: child.provenance.page,
+        })),
+      })),
+    } : {}),
+    note: '要求額の大きい順、金額は円。requestYen は要求額、demandYen は要望額、previousYearYen は前年度額。null は0円と区別する。小計・総計や他の資料と重複する行があるため合算しない。目の金額は複数事業で共有することがある。RS事業との対応は get_budget_request で確認する。',
+    records: [...records].sort(compareRequestsByAmount).slice(0, BUDGET_REQUEST_SEARCH_LIMIT).map(r => ({
       ministry: r.ministry, department: r.department, account: r.account, projectName: r.projectName,
       requestYen: amountYen(r.amounts.request), requestNote: amountNote(r.amounts.request),
       demandYen: amountYen(r.amounts.demand), previousYearYen: amountYen(r.previousYear),
+      aggregationFlag: r.aggregationFlag, page: r.provenance.page,
       rsProjectIds: r.rsLink.projectIds, rsLinkStatus: r.rsLink.status, sourceUrl: r.provenance.url,
     })),
     url: navTargetHref(target, { q, ministry }).href,

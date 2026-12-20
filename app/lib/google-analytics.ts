@@ -24,10 +24,13 @@ export function isProductionAnalytics(
 }
 
 /**
- * `/admin` ではタグを読み込まない。
+ * 本番設定を手元で検証してもローカルの操作を計測しない。`/admin` でもタグを読み込まない。
  * パスが取れないときも読み込まない（管理画面かどうか判断できないため）。
  */
-export function shouldLoadGoogleAnalytics(pathname: string | null): boolean {
+export function shouldLoadGoogleAnalytics(pathname: string | null, hostname = ''): boolean {
   if (!pathname) return false;
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || host === '::1'
+    || host === '0.0.0.0' || /^127(?:\.\d{1,3}){3}$/.test(host)) return false;
   return pathname !== '/admin' && !pathname.startsWith('/admin/');
 }

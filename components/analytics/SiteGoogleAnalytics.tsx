@@ -18,6 +18,6 @@ export function SiteGoogleAnalytics({ gaId }: { gaId: string }) {
   useEffect(() => {
     setMounted(true);
   }, []);
-  if (!mounted || !shouldLoadGoogleAnalytics(pathname)) return null;
+  if (!mounted || !shouldLoadGoogleAnalytics(pathname, window.location.hostname)) return null;
   return <GoogleAnalytics gaId={gaId} />;
 }

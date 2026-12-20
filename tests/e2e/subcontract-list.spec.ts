@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test';
 
+test('予算0円の絞り込みは合計欄が空欄の事業を除き、原票に明記された0円を表示する', async ({ page }) => {
+  await page.goto('/subcontracts?fiscalYear=2025&bmin=0&bmax=0');
+  await expect(page.getByText('91件表示', { exact: true })).toBeVisible();
+  await expect(page.getByText('0円', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('a[href^="/subcontracts/11?"]')).toHaveCount(0);
+  const response = await page.request.get('/api/subcontracts/11?year=2026');
+  expect(response.ok()).toBeTruthy();
+  expect(await response.json()).toMatchObject({ budgetAmountStatus: 'blank', execAmountStatus: 'reported', execution: 246336727 });
+});
+
 test('委託構造は一覧の支出先名を検索し、開いた事業だけ明細を読む', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', request => requests.push(new URL(request.url()).pathname));

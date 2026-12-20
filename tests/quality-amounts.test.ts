@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { NextRequest } from 'next/server';
+import { GET as getScores } from '../app/api/quality-scores/route';
+import { GET as getOneScore } from '../app/api/quality-scores/[pid]/route';
 import { getQualityScore, loadQualityScores, toQualityScoreProjection } from '../app/lib/api/quality-scores-loader';
 import { loadPolicyEvaluations } from '../app/lib/api/policy-evaluations-loader';
 import { reviewAmountFinding } from '../app/lib/api/review-amount-finding';
@@ -255,5 +258,50 @@ test('サイト提供AI・利用者キーのどちらにも未記載を0円と�
     assert.equal(detail.budgetAmount, 37789000);
     const list = await executor.getQualityScores('2026', ['160']) as { items: { execAmount: number | null }[] };
     assert.equal(list.items[0].execAmount, null);
+  }
+});
+
+test('実績年度のAI照会で評価一覧の総合点を同じ事業に付け、指定したIDを順に取得できる', async t => {
+  const year = '2026';
+  const rows = loadPolicyEvaluations(year);
+  const held = [...rows.values()].find(r => r.scoredFindingWithheld)!;
+  assert.ok(held);
+  const pids = [held.pid, ...[...rows.keys()].filter(pid => pid !== held.pid).slice(0, 8), '99999999'];
+  const client = createClientToolExecutor(async () => { throw new Error('unexpected graph'); });
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    const req = new NextRequest(new URL(path, 'http://localhost'));
+    if (req.nextUrl.pathname === '/api/quality-scores') return getScores(req);
+    if (req.nextUrl.pathname.startsWith('/api/quality-scores/')) {
+      return getOneScore(req, { params: Promise.resolve({ pid: req.nextUrl.pathname.split('/').at(-1)! }) });
+    }
+    return Response.json({});
+  });
+  for (const executor of [client, serverToolExecutor]) {
+    const detail = await executor.getProjectDetail(year, held.pid) as Record<string, unknown>;
+    assert.equal(detail.overallScore, held.overallScore);
+    assert.equal(detail.scoredFindingWithheld, true);
+    const result: string[] = [];
+    let next = pids;
+    while (next.length) {
+      const page = await executor.getQualityScores(year, next) as {
+        items: { pid: string; overallScore?: number; totalScore?: number; recommendation?: string; error?: string }[];
+        remainingPids?: string[];
+      };
+      assert.ok(JSON.stringify(page).length <= 4000);
+      assert.ok(page.items.length > 0 && page.items.length <= next.length);
+      for (const item of page.items) {
+        result.push(item.pid);
+        const row = rows.get(item.pid);
+        if (!row) assert.ok(item.error);
+        else {
+          assert.equal(item.overallScore, row.overallScore);
+          assert.equal(item.recommendation, row.recommendation);
+          assert.equal(item.totalScore, getQualityScore(year, item.pid)?.totalScore);
+        }
+      }
+      assert.deepEqual(page.remainingPids ?? [], next.slice(page.items.length));
+      next = page.remainingPids ?? [];
+    }
+    assert.deepEqual(result, pids);
   }
 });

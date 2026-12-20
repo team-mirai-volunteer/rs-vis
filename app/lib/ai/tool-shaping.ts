@@ -7,18 +7,17 @@
  * fs・fetch・React は import しない。
  */
 import type { GraphData } from '@/types/sankey-svg';
-import type { SankeyQuery } from '@/types/sankey-query';
+import type { ResolvedSankeyQuery, SankeyQuery } from '@/types/sankey-query';
 import type { SankeyChatResult } from '@/types/sankey-ai-chat';
 import type { SubcontractGraph } from '@/types/subcontract';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 import type { ProjectIndicator, ProjectIndicators } from '@/types/project-indicators';
 import {
   resolveSankeyQuery,
-  buildFilterExcludedIds,
+  filterSankeyYear,
   summarizeFilteredGraph,
   compareYearsSummary,
   hasScoreFilter,
-  scoreExcluder,
   type SankeyPolicyScores,
 } from '@/app/lib/sankey-query';
 import type { SankeyQuerySummary } from '@/app/lib/sankey-query';
@@ -153,6 +152,17 @@ export function validateQualityScorePids(pidsRaw: unknown): { error: string } | 
   return { pids };
 }
 
+/** 個別指定の事業を黙って落とさない。続きを同じツールに渡せるようにする。 */
+export function shapeQualityScores<T extends { pid: string }>(items: T[], notice?: string) {
+  const payload = { items, ...(notice ? { notice } : {}) };
+  if (JSON.stringify(payload).length <= RESPONSE_CHAR_LIMIT) return payload;
+  for (let end = items.length - 1; end > 0; end--) {
+    const page = { ...payload, items: items.slice(0, end), remainingPids: items.slice(end).map(i => i.pid) };
+    if (JSON.stringify(page).length <= RESPONSE_CHAR_LIMIT) return page;
+  }
+  return { error: '1件の評価が応答上限を超えました', pid: items[0]?.pid };
+}
+
 /** get_highlights の metric 引数を検証する（両実装共通）。undefined/null はダイジェスト指定 */
 export function validateHighlightMetric(metricRaw: unknown): { error: string } | { metric: HighlightMetricName | undefined } {
   if (metricRaw === undefined || metricRaw === null) return { metric: undefined };
@@ -167,6 +177,14 @@ export function validateHighlightMetric(metricRaw: unknown): { error: string } |
 // getGraph を注入して実装全体を共有する。
 
 export type GraphSource = (year: SupportedYear) => Promise<GraphData> | GraphData;
+
+async function filteredYear(
+  getGraph: GraphSource, getScores: ScoreSource | undefined, query: ResolvedSankeyQuery, year: SupportedYear,
+) {
+  const graph = await getGraph(year);
+  const scores = hasScoreFilter(query.filter) && getScores ? await getScores(year) : undefined;
+  return filterSankeyYear(graph, query, scores);
+}
 
 /** システムプロンプト用の府省庁名一覧（集約ノード除外・重複排除・ソート） */
 export function ministryNamesFromGraph(graph: GraphData): string[] {
@@ -186,10 +204,8 @@ export async function executeQueryWithGraph(
   const { query, errors } = resolveSankeyQuery(withYear);
   if (errors.length > 0) return { errors };
   if (hasScoreFilter(query.filter) && !getScores) return { errors: ['filter.scores（政策評価スコア）はこの環境では判定できません'] };
-  const graph = await getGraph(query.year);
-  const excludeProject = hasScoreFilter(query.filter) && getScores ? scoreExcluder(query.filter, await getScores(query.year)) : null;
-  const excludedIds = buildFilterExcludedIds(graph.nodes, graph.edges, query.filter, [query.view.pin.projectId], excludeProject);
-  const summary = summarizeFilteredGraph(graph.nodes, graph.edges, excludedIds);
+  const { nodes, edges, excludedIds } = await filteredYear(getGraph, getScores, query, query.year);
+  const summary = summarizeFilteredGraph(nodes, edges, excludedIds);
   return { result: { query, summary } };
 }
 
@@ -200,7 +216,7 @@ function clampDiffList<T>(list: T[]): T[] {
 /** compare_years の年度summaryを要約（count・budgetTotal・spendingTotalのみ。topリストやtopShareは省く） */
 function clampYearSummary(s: SankeyQuerySummary) {
   return {
-    projects: { count: s.projects.count, budgetTotal: s.projects.budgetTotal, spendingTotal: s.projects.spendingTotal },
+    projects: { count: s.projects.count, budgetTotal: s.projects.budgetTotal, budgetMissingCount: s.projects.budgetMissingCount, spendingTotal: s.projects.spendingTotal },
     recipients: { count: s.recipients.count },
   };
 }
@@ -210,6 +226,7 @@ export async function executeCompareYearsWithGraph(
   queryInput: SankeyQuery | undefined,
   baseYear: SupportedYear,
   compareYear: SupportedYear,
+  getScores?: ScoreSource,
 ): Promise<unknown> {
   if (baseYear === compareYear) {
     return { error: 'baseYear と compareYear には異なる年度を指定してください' };
@@ -218,13 +235,10 @@ export async function executeCompareYearsWithGraph(
   const { query, errors } = resolveSankeyQuery(withYear);
   if (errors.length > 0) return { errors };
 
-  const baseGraph = await getGraph(baseYear);
-  const compareGraph = await getGraph(compareYear);
-  const baseExcludedIds = buildFilterExcludedIds(baseGraph.nodes, baseGraph.edges, query.filter, [query.view.pin.projectId]);
-  const compareExcludedIds = buildFilterExcludedIds(compareGraph.nodes, compareGraph.edges, query.filter, [query.view.pin.projectId]);
+  if (hasScoreFilter(query.filter) && !getScores) return { errors: ['評価データを取得できないため比較できません'] };
   const result = compareYearsSummary(
-    { nodes: baseGraph.nodes, edges: baseGraph.edges, excludedIds: baseExcludedIds },
-    { nodes: compareGraph.nodes, edges: compareGraph.edges, excludedIds: compareExcludedIds },
+    await filteredYear(getGraph, getScores, query, baseYear),
+    await filteredYear(getGraph, getScores, query, compareYear),
   );
 
   const payload = {

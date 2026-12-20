@@ -32,6 +32,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { rememberSubcontractsListUrl } from '@/client/lib/subcontracts-list-url';
 import { buildSubcontractList, type SubcontractListItem } from '@/app/lib/subcontracts/list';
+import { subcontractAmount } from '@/app/lib/rs-amount-status';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isImeKey } from '@/client/lib/ime';
@@ -344,7 +345,9 @@ function SubcontractsPageInner() {
       if (response.status !== 404) throw new Error(`HTTP ${response.status}`);
       const full = await fetch(`/data/subcontracts-${year}.json`, options);
       if (!full.ok) throw new Error(`HTTP ${full.status}`);
-      return buildSubcontractList(await full.json());
+      const status = await fetch(`/data/rs${year}-amount-status.json`, options);
+      if (!status.ok && status.status !== 404) throw new Error(`HTTP ${status.status}`);
+      return buildSubcontractList(await full.json(), status.ok ? await status.json() : undefined);
     };
     loadList()
       .then((data) => {
@@ -482,8 +485,10 @@ function SubcontractsPageInner() {
     const projectQ = filterProjectName.trim().toLocaleLowerCase();
     const bureauQ = filterBureau.trim().toLocaleLowerCase();
     return graphs.filter((g) => {
+      const budget = subcontractAmount(g, 'budget');
+      const execution = subcontractAmount(g, 'execution');
       // AI ナビの条件
-      if (aiFilter && !matchesAiListFilter(aiFilter, { pid: String(g.projectId), name: g.projectName, ministry: g.ministry, budget: g.budget })) return false;
+      if (aiFilter && !matchesAiListFilter(aiFilter, { pid: String(g.projectId), name: g.projectName, ministry: g.ministry, budget })) return false;
       // クイック絞り込み（AND）
       for (const key of quickFilters) {
         const def = QUICK_FILTERS.find(d => d.key === key);
@@ -501,10 +506,10 @@ function SubcontractsPageInner() {
       // 担当組織
       if (bureauQ && !g.bureau.toLocaleLowerCase().includes(bureauQ)) return false;
       // 金額 Min/Max
-      if (budgetMinYen !== null && g.budget < budgetMinYen) return false;
-      if (budgetMaxYen !== null && g.budget > budgetMaxYen) return false;
-      if (executionMinYen !== null && g.execution < executionMinYen) return false;
-      if (executionMaxYen !== null && g.execution > executionMaxYen) return false;
+      if (budgetMinYen !== null && (budget == null || budget < budgetMinYen)) return false;
+      if (budgetMaxYen !== null && (budget == null || budget > budgetMaxYen)) return false;
+      if (executionMinYen !== null && (execution == null || execution < executionMinYen)) return false;
+      if (executionMaxYen !== null && (execution == null || execution > executionMaxYen)) return false;
       if (directMinYen !== null && g.directExpenseTotal < directMinYen) return false;
       if (directMaxYen !== null && g.directExpenseTotal > directMaxYen) return false;
       if (totalExpenseMinYen !== null && g.totalExpense < totalExpenseMinYen) return false;
@@ -555,14 +560,20 @@ function SubcontractsPageInner() {
           '';
         return sa.localeCompare(sb, 'ja') * dir;
       }
+      if (sortKey === 'budget' || sortKey === 'execution' || sortKey === 'executionMinusDirect') {
+        const key = sortKey === 'budget' ? 'budget' : 'execution';
+        const av = subcontractAmount(a, key);
+        const bv = subcontractAmount(b, key);
+        if (av == null || bv == null) return Number(av == null) - Number(bv == null);
+        return (sortKey === 'executionMinusDirect'
+          ? (av - a.directExpenseTotal) - (bv - b.directExpenseTotal)
+          : av - bv) * dir;
+      }
       let va: number, vb: number;
       if (sortKey === 'projectId') { va = a.projectId; vb = b.projectId; }
-      else if (sortKey === 'budget') { va = a.budget; vb = b.budget; }
-      else if (sortKey === 'execution') { va = a.execution; vb = b.execution; }
       else if (sortKey === 'directExpenseTotal') { va = a.directExpenseTotal; vb = b.directExpenseTotal; }
       else if (sortKey === 'totalExpense') { va = a.totalExpense; vb = b.totalExpense; }
       else if (sortKey === 'totalMinusDirect') { va = a.totalExpense - a.directExpenseTotal; vb = b.totalExpense - b.directExpenseTotal; }
-      else if (sortKey === 'executionMinusDirect') { va = a.execution - a.directExpenseTotal; vb = b.execution - b.directExpenseTotal; }
       else if (sortKey === 'maxDepth') { va = a.maxDepth; vb = b.maxDepth; }
       else if (sortKey === 'totalBlockCount') { va = a.totalBlockCount; vb = b.totalBlockCount; }
       else if (sortKey === 'directBlockCount') { va = a.directBlockCount; vb = b.directBlockCount; }
@@ -749,8 +760,11 @@ function SubcontractsPageInner() {
       case 'ministry': return <span title={g.ministry}>{g.ministry}</span>;
       case 'bureau': return <span title={g.bureau || undefined}>{bureauLeaf(g.bureau) || dash}</span>;
       case 'accountCategory': return g.accountCategory ? accountCategoryLabel(g.accountCategory) : dash;
-      case 'budget': return g.budget > 0 ? formatYen(g.budget) : '—';
-      case 'execution': return g.execution > 0 ? formatYen(g.execution) : '—';
+      case 'budget':
+      case 'execution': {
+        const amount = subcontractAmount(g, key);
+        return amount == null ? dash : formatYen(amount);
+      }
       case 'directExpenseTotal': return g.directExpenseTotal > 0 ? formatYen(g.directExpenseTotal) : '—';
       case 'totalExpense': return g.totalExpense > 0 ? formatYen(g.totalExpense) : '—';
       case 'subcontractShare': {
@@ -772,8 +786,9 @@ function SubcontractsPageInner() {
         return v === 0 ? <span className="text-mirai-text-placeholder">0</span> : formatYen(v);
       }
       case 'executionMinusDirect': {
-        const v = g.execution - g.directExpenseTotal;
-        if (!(g.execution > 0 || g.directExpenseTotal > 0)) return dash;
+        const execution = subcontractAmount(g, 'execution');
+        if (execution == null) return dash;
+        const v = execution - g.directExpenseTotal;
         return v === 0 ? <span className="text-mirai-text-placeholder">0</span> : formatYen(v);
       }
       case 'totalBlockCount': return g.totalBlockCount;

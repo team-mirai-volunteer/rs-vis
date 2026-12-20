@@ -1,8 +1,12 @@
+import type { AmountStatus } from '@/app/lib/quality-amounts';
+
 export interface RawNode {
   id: string;
   name: string;
   type: 'total' | 'ministry' | 'project-budget' | 'project-spending' | 'recipient';
   value: number;
+  /** project-budget の value は描画用。原票上の 0 と未記載を区別する。 */
+  budgetAmountStatus?: AmountStatus;
   /** Actual value preserved when layout height is capped (used for tooltip display) */
   rawValue?: number;
   /** True when a budget node's height has been scaled by visible spending fraction */

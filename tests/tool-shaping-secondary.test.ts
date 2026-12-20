@@ -102,5 +102,19 @@ test('shapeBudgetRequestSearch: 上位 10 件と件数、ページへの URL', (
   assert.equal(r.records.length, 10);
   assert.equal(r.records[0].requestYen, 11000, '要求額の大きい順');
   assert.equal(r.records[9].requestYen, 2000);
+  const heading = rec(0);
+  heading.amounts.request = { valueYen: null, status: 'blank', raw: '' };
+  heading.provenance.rawQuote = '原文の抜粋';
+  const child = { ...rec(1), aggregationFlag: 'subtotal' as const };
+  const hit = shapeBudgetRequestSearch([], 0, 2027, heading.projectName, '', {
+    headings: [{ heading, children: [child] }], matchingHeadings: 1,
+  });
+  assert.equal(hit.count, 0);
+  assert.deepEqual(hit.records, []);
+  assert.equal(hit.matchingHeadings, 1);
+  assert.equal(hit.headings?.[0].requestYen, null);
+  assert.equal(hit.headings?.[0].children[0].aggregationFlag, 'subtotal');
+  assert.equal(hit.headings?.[0].children[0].requestYen, 1000);
+  assert.doesNotMatch(JSON.stringify(hit), /rawQuote|原文の抜粋/);
   assert.equal(r.url, '/budget-requests?q=x&ministry=%E3%83%87%E3%82%B8%E3%82%BF%E3%83%AB%E5%BA%81');
 });

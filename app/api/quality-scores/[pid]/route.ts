@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getQualityScore, toQualityScoreProjection } from '@/app/lib/api/quality-scores-loader';
+import { policyScoreFields } from '@/app/lib/api/policy-evaluations-loader';
 import { buildMetadata, QUALITY_SCORE_NOTES, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
 import { parseQualityApiYear, QUALITY_API_YEAR_ERROR, qualitySourceYear } from '@/app/lib/api/quality-year';
 import { rsViewUrl } from '@/app/lib/rs-fiscal-year';
@@ -29,7 +30,10 @@ export async function GET(
 
     const body = {
       metadata: buildMetadata(qualitySourceYear(year), { pid }, QUALITY_SCORE_NOTES),
-      score: full ? item : toQualityScoreProjection(item),
+      score: {
+        ...(full ? item : toQualityScoreProjection(item)),
+        ...(request.nextUrl.searchParams.get('policy') === '1' ? policyScoreFields(year, pid) : {}),
+      },
       links: {
         ...projectLinks(pid, qualitySourceYear(year)),
         qualityWeb: rsViewUrl('/quality', year),

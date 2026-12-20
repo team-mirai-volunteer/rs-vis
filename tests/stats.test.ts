@@ -1,12 +1,13 @@
 /**
  * 集計 API（/api/stats・MCP の get_stats）の検証。
  * - 各 by の合計が全事業の合計と一致する（事業単位で足しているので取りこぼし・重複が無い）
- * - q で絞った件数が /api/search/projects（searchProjects）の総件数と一致する
+ * - q の一致は年版ごとに /api/search/projects（searchProjects）と同じ。年度別では各年度に1つの版だけを使う
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { aggregateByFiscalYear, aggregateByGroup, parseStatsParams, STATS_BY, sumGroupRows } from '../app/lib/stats';
-import { buildStats, type StatsResponse } from '../app/lib/api/stats-loader';
+import { buildStats } from '../app/lib/api/stats-loader';
+import { BUDGET_AMOUNT_KEYS } from '../app/lib/project-budget-fields';
 import { loadQualityScores, type QualityScoreItem } from '../app/lib/api/quality-scores-loader';
 import { loadProjectDetails } from '../app/lib/api/project-details-loader';
 import { loadBudgetHistory } from '../app/lib/api/budget-history-loader';
@@ -117,25 +118,59 @@ test('aggregateByFiscalYear: 年度ごとに足し、値の無い列は null の
     '2': [{ ...blank, fiscalYear: 2025, initialBudget: 5, totalBudget: null, executedAmount: null }],
     '3': [{ ...blank, fiscalYear: 2023, initialBudget: 99, totalBudget: 99, executedAmount: 99 }],
   };
-  assert.deepEqual(aggregateByFiscalYear(['1', '2', 'missing'], history), [
-    { ...blank, key: '2024', label: '2024年度', fiscalYear: 2024, initialBudget: 10, supplementaryBudget: -1, carryoverFromPrevious: 3, reserveFund: 0, carryoverToNext: 1, totalBudget: 12, executedAmount: 11, projectCount: 1 },
-    { ...blank, key: '2025', label: '2025年度', fiscalYear: 2025, initialBudget: 25, totalBudget: 20, executedAmount: null, projectCount: 2 },
+  const result = aggregateByFiscalYear([{ sheetYear: 2025, pids: ['1', '2', 'missing'], projects: history }]);
+  assert.deepEqual(result.rows, [
+    { ...blank, key: '2024', label: '2024年度', fiscalYear: 2024, sheetYear: 2025, initialBudget: 10, supplementaryBudget: -1, carryoverFromPrevious: 3, reserveFund: 0, carryoverToNext: 1, totalBudget: 12, executedAmount: 11, projectCount: 1 },
+    { ...blank, key: '2025', label: '2025年度', fiscalYear: 2025, sheetYear: 2025, initialBudget: 25, totalBudget: 20, executedAmount: null, projectCount: 2 },
   ]);
+  assert.equal(result.matchedProjects, 3);
+  assert.equal(result.projectsWithHistory, 2);
 });
 
 test('年度別集計は補正だけの行も含め、翌年度要求額だけの行は含めない', () => {
   const point = { fiscalYear: 2025, initialBudget: null, supplementaryBudget: null, carryoverFromPrevious: null,
     reserveFund: null, totalBudget: null, executedAmount: null, carryoverToNext: null };
-  const rows = aggregateByFiscalYear(['1', '2', '3'], {
+  const { rows, projectsWithHistory } = aggregateByFiscalYear([{ sheetYear: 2026, pids: ['1', '2', '3'], projects: {
     '1': [{ ...point, supplementaryBudget: 8 }],
     '2': [{ ...point, supplementaryBudget: -8, carryoverFromPrevious: 5 }],
     '3': [{ ...point, nextYearRequest: 100 }],
-  });
+  } }]);
+  assert.equal(projectsWithHistory, 2);
   assert.equal(rows[0].projectCount, 2);
   assert.equal(rows[0].supplementaryBudget, 0);
   assert.equal(rows[0].carryoverFromPrevious, 5);
   assert.equal(rows[0].totalBudget, null);
   assert.equal(rows[0].carryoverToNext, null);
+});
+
+test('年度ごとに採用する版を先に固定し、終了事業を残して改称前後や後年の修正を重複させない', () => {
+  const point = (fiscalYear: number, totalBudget: number | null) => ({
+    fiscalYear, totalBudget, executedAmount: null, initialBudget: null, supplementaryBudget: null,
+    reserveFund: null, carryoverToNext: null, carryoverFromPrevious: null,
+  });
+  const old = {
+    sheetYear: 2025, pids: ['end', 'same', 'renamed', 'same'],
+    projects: {
+      end: [point(2021, 30), point(2024, 20)],
+      same: [point(2024, 10), point(2025, 300)],
+      renamed: [point(2024, 5), point(2025, 400)],
+    },
+  };
+  const recent = {
+    sheetYear: 2026, pids: ['same', 'new'],
+    projects: {
+      same: [point(2024, 100), point(2025, 0), point(2026, 11)],
+      new: [point(2024, 200), point(2025, null)],
+    },
+  };
+  const res = aggregateByFiscalYear([recent, old]);
+  assert.deepEqual(res.rows.map(r => [r.fiscalYear, r.sheetYear, r.projectCount, r.totalBudget]), [
+    [2021, 2025, 1, 30], [2024, 2025, 3, 35], [2025, 2026, 1, 0], [2026, 2026, 1, 11],
+  ]);
+  assert.equal(res.matchedProjects, 4);
+  assert.equal(res.projectsWithHistory, 3);
+  // その版に検索結果がない年度は別の版から補わず、0円の行も作らない。
+  assert.deepEqual(aggregateByFiscalYear([{ ...old, pids: [] }, recent]).rows.map(r => r.fiscalYear), [2025, 2026]);
 });
 
 test('MCP に get_stats が by 必須・year 付きで載る', () => {
@@ -170,41 +205,81 @@ for (const year of SUPPORTED_YEARS) {
   }
 }
 
-test('by=fiscal_year: 常に最新版を使い、推移のある事業の件数と各年度の合計が一致する', { skip: !hasData }, () => {
-  const { projects, sheetYear } = loadBudgetHistory();
-  const pids = loadQualityScores(`${LATEST_SHEET_YEAR}`).items.map(i => i.pid);
+test('by=fiscal_year: 全年度の金額が採用した年版の原票と一致し、出典を確認できる', { skip: !hasData }, () => {
   const res = buildStats({ by: 'fiscal_year', year: '2024', q: '', scope: 'name' });
-  assert.equal(sheetYear, LATEST_SHEET_YEAR);
-  assert.equal(res.meta.year, sheetYear);
-  assert.equal(res.meta.matchedProjects, pids.length);
-  assert.equal(res.meta.projectsWithHistory, pids.filter(pid => projects[pid]?.length).length);
-  assert.equal(res.meta.unit, 'JPY', '共通メタの unit を上書きしない');
+  assert.equal(res.meta.year, LATEST_SHEET_YEAR);
+  assert.equal(res.meta.unit, 'JPY');
   const rows = res.rows as StatsFiscalYearRow[];
-  assert.ok(rows.length >= 4);
-  for (const row of rows) {
-    const points = pids.flatMap(pid => projects[pid] ?? []).filter(p => p.fiscalYear === row.fiscalYear);
-    for (const key of ['supplementaryBudget', 'carryoverFromPrevious', 'reserveFund', 'carryoverToNext'] as const) {
-      const amounts = points.flatMap(p => p[key] == null ? [] : [p[key]]);
-      assert.equal(row[key], amounts.length ? sum(amounts) : null, `${row.label} ${key}`);
+  assert.deepEqual(rows.map(r => [r.fiscalYear, r.sheetYear]), [
+    [2021, 2024], [2022, 2024], [2023, 2024], [2024, 2025], [2025, 2026], [2026, 2026],
+  ]);
+  const matched = new Set<string>();
+  const reported = new Set<string>();
+  for (const year of SUPPORTED_YEARS) {
+    const { items } = loadQualityScores(year);
+    for (const item of items) matched.add(item.pid);
+    const { projects, sheetYear, sourceUrl, retrievedAt, sourceSha256, hasCarryoverToNextColumn } = loadBudgetHistory(Number(year));
+    const sources = res.meta.sources as { sheetYear: number }[];
+    assert.deepEqual(sources.find(s => s.sheetYear === sheetYear), {
+      sheetYear, sourceUrl, retrievedAt, sourceSha256, hasCarryoverToNextColumn, matchedProjects: items.length,
+    });
+    for (const row of rows.filter(r => r.sheetYear === sheetYear)) {
+      const points = items.flatMap(({ pid }) => {
+        const p = projects[pid]?.find(x => x.fiscalYear === row.fiscalYear);
+        if (!p || !BUDGET_AMOUNT_KEYS.some(key => p[key] != null)) return [];
+        reported.add(pid);
+        return [p];
+      });
+      assert.equal(row.projectCount, points.length);
+      for (const key of BUDGET_AMOUNT_KEYS) {
+        const amounts = points.flatMap(p => p[key] == null ? [] : [p[key]]);
+        assert.equal(row[key], amounts.length ? sum(amounts) : null, `${row.label} ${key}`);
+      }
     }
-    assert.equal(row.initialBudget ?? 0, sum(points.map(p => p.initialBudget)), `${row.label} 当初`);
-    assert.equal(row.totalBudget ?? 0, sum(points.map(p => p.totalBudget)), `${row.label} 予算現額`);
-    assert.equal(row.executedAmount ?? 0, sum(points.map(p => p.executedAmount)), `${row.label} 執行`);
   }
+  assert.equal(res.meta.matchedProjects, matched.size);
+  assert.equal(res.meta.projectsWithHistory, reported.size);
+  assert.ok(JSON.stringify(res).length < 20_000);
+});
+
+test('花粉の年度別RESTは終了事業を含め、年版指定や省略で推移が欠けない', { skip: !hasData }, async () => {
+  const { GET } = await import('../app/api/stats/route');
+  for (const year of ['', ...SUPPORTED_YEARS]) {
+    const url = 'https://example.test/api/stats?by=fiscal_year&q=花粉' + (year ? '&year=' + year : '');
+    const res = await GET(new Request(url));
+    assert.equal(res.status, 200);
+    const { rows, meta } = await res.json();
+    assert.equal(meta.matchedProjects, 6);
+    assert.equal(meta.projectsWithHistory, 4);
+    assert.deepEqual(rows.map((r: StatsFiscalYearRow) => [r.fiscalYear, r.totalBudget, r.projectCount]), [
+      [2021, 107_000_000, 1], [2022, 109_000_000, 1], [2023, 105_000_000, 2],
+      [2024, 11_711_642_580, 4], [2025, 11_184_511_911, 3], [2026, 5_895_995_000, 3],
+    ]);
+    assert.equal(rows[5].executedAmount, null);
+  }
+  const closed = buildStats({ by: 'fiscal_year', year: '2026', q: '花粉発生源対策推進事業', scope: 'name' });
+  assert.equal(closed.meta.matchedProjects, 1);
+  assert.deepEqual(closed.rows.map(row => row.key), ['2021', '2022', '2023', '2024']);
 });
 
 for (const scope of ['name', 'details'] as const) {
-  test(`q で絞った件数が検索 API と一致する（scope=${scope}）`, { skip: !hasData }, () => {
-    const year = `${LATEST_SHEET_YEAR}` as const;
-    const { items } = loadQualityScores(year);
-    const projectDetails = scope === 'details' ? loadProjectDetails(year) : undefined;
-    for (const q of ['花粉', '子育て', 'ＤＸ']) {
-      const { totalHits } = searchProjects(items, q, { limit: 1, offset: 0, sortBy: 'budget', scope, projectDetails });
-      assert.ok(totalHits > 0, `${q} の検索結果が 0 件`);
-      for (const by of ['ministry', 'category', 'fiscal_year'] as const) {
-        const res: StatsResponse = buildStats({ by, year, q, scope });
-        assert.equal(res.meta.matchedProjects, totalHits, `${q}/${by}`);
-        if (by !== 'fiscal_year') assert.equal(res.total!.projectCount, totalHits, `${q}/${by}`);
+  test(`各実績年度の検索結果が事業検索・府省別・分野別・年度別で一致する（scope=${scope}）`, { skip: !hasData }, () => {
+    for (const q of ['花粉', '子育て', 'ＤＸ', '']) {
+      const series = buildStats({ by: 'fiscal_year', year: '2026', q, scope });
+      for (const year of SUPPORTED_YEARS) {
+        const { items } = loadQualityScores(year);
+        const projectDetails = scope === 'details' ? loadProjectDetails(year) : undefined;
+        const totalHits = q ? searchProjects(items, q, { limit: 1, offset: 0, sortBy: 'budget', scope, projectDetails }).totalHits : items.length;
+        const sources = series.meta.sources as { sheetYear: number; matchedProjects: number }[];
+        assert.equal(sources.find(s => s.sheetYear === Number(year))?.matchedProjects, totalHits);
+        const row = (series.rows as StatsFiscalYearRow[]).find(r => r.fiscalYear === Number(year) - 1);
+        for (const by of ['ministry', 'category'] as const) {
+          const res = buildStats({ by, year, q, scope });
+          assert.equal(res.meta.matchedProjects, totalHits);
+          assert.equal(res.total!.projectCount, totalHits);
+          assert.equal(row?.totalBudget ?? null, res.total!.budgetAmount, `${year} ${q} 予算`);
+          assert.equal(row?.executedAmount ?? null, res.total!.execAmount, `${year} ${q} 執行`);
+        }
       }
     }
   });

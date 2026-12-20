@@ -903,7 +903,7 @@ export function UnifiedSankeyChart({
                         <>
                           {text}
                           {truncated && <Ellipsis fontPx={fontPx} />}
-                          {` (${formatBudgetFromYen(node.value)})`}
+                          {` (${nodeAmountText(node.value, details)})`}
                         </>
                       );
                     })()}
@@ -1043,12 +1043,16 @@ export function UnifiedSankeyChart({
                     {/* 円単位の正確な額は改行せず同じ行の右に並べる（パネルが狭いときだけ折り返す） */}
                     <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
                       {isBudgetAccount && <span className="text-xs text-mirai-text-subtle">{selectedDetails.revenueBasis === 'settlement' ? '支出済歳出額' : '歳出予算額'}</span>}
-                      <span className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(selectedPanelNode.value)}</span>
-                      <span className="hidden text-[11px] tabular-nums text-mirai-text-muted sm:inline">{Math.round(selectedPanelNode.value).toLocaleString()}円</span>
+                      {selectedDetails.column === 'program' && selectedDetails.kind === 'rs' && rsMeasureLabel && (
+                        <span className="text-xs text-mirai-text-subtle">{rsMeasureLabel}</span>
+                      )}
+                      <span className="text-lg font-bold text-mirai-text">{nodeAmountText(selectedPanelNode.value, selectedDetails)}</span>
+                      {selectedPanelNode.value !== 0 && <span className="hidden text-[11px] tabular-nums text-mirai-text-muted sm:inline">{Math.round(selectedPanelNode.value).toLocaleString()}円</span>}
                       {isIndividualProject && selectedDetails.projectId !== undefined && (
                         <BudgetHistoryButton key={selectedDetails.projectId} pid={selectedDetails.projectId} name={selectedPanelNode.name} year={budgetYear} />
                       )}
                     </div>
+                    {selectedDetails.linkedInflow != null && <InflowNote amount={selectedDetails.linkedInflow} />}
                     {!selectedNode && <div className="mt-1 text-[11px] text-stance-neutral">表示数の上限から溢れている、または非表示の列にあるため図には出ていません</div>}
                   </div>
                   {compactMinistry && hasOverview && (
@@ -1314,7 +1318,19 @@ export function UnifiedSankeyChart({
   );
 }
 
-/** ノード固有の事実（予算書の科目・分類、RS事業の予算執行サマリ） */
+function InflowNote({ amount }: { amount: number }) {
+  return <div className="mt-1 text-xs leading-relaxed text-mirai-text-muted">
+    予算書の目から対応づけた額（絞り込み前）は{formatBudgetFromYen(amount)}です。帯の太さにはこの額を使い、事業の金額はレビューシートに従っています。
+  </div>;
+}
+
+function nodeAmountText(value: number, details?: UnifiedViewDetails) {
+  if (details?.budgetAmountStatus === 'blank') return '記載なし';
+  if (details?.budgetAmountStatus === 'no-row') return '年度行なし';
+  if (details?.budgetAmountStatus === 'unverified') return '未確認';
+  return formatBudgetFromYen(value);
+}
+
 function revenueAmountLabel(details: UnifiedViewDetails) {
   return details.revenueBasis === 'settlement' ? '収納済歳入額' : details.revenueBasis === 'supplementary' ? '歳入予算額（補正後）' : '歳入予算額';
 }
@@ -1505,9 +1521,10 @@ function UnifiedTooltip({ node, x, y, amountLabel, contract, basis }: {
       )}
       <div className="font-semibold text-mirai-text">{node.name}</div>
       {d?.accountType && <div className="text-xs text-mirai-text-subtle">会計区分：{ACCOUNT_TYPE_LABELS[d.accountType]}</div>}
-      <div className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(node.value)}</div>
+      <div className="text-lg font-bold text-mirai-text">{nodeAmountText(node.value, d)}</div>
       {d?.column === 'revenue' && <div className="mt-1 text-xs text-mirai-text-subtle">{revenueAmountLabel(d)}。個別事業への充当額を示すものではありません。</div>}
       {d?.revenueKind === 'internal-transfer' && <div className="mt-1 text-xs text-mirai-text-subtle">会計・勘定間の受入（国全体の単純合計では重複）</div>}
+      {d?.linkedInflow != null && <InflowNote amount={d.linkedInflow} />}
       {d?.column === 'program' && d.spendingFlow !== undefined && d.spendingFlow > node.value && <div className="mt-1 text-xs">支出フロー：{formatBudgetFromYen(d.spendingFlow)}。選択した予算基準との差には補正・前年度繰越等が含まれ得ます。帯の太さは支出も収める描画用の値です。</div>}
       {d?.aggregated && <div className="mt-1 text-xs text-mirai-text-subtle">表示数から溢れた {d.aggregatedCount} 件をまとめたもの</div>}
       {d?.column === 'program' && (!d.kind || d.kind === 'rs') && d.rsMinistry && <div className="mt-1 text-xs text-mirai-text-subtle">{d.rsMinistry}（{amountLabel}）</div>}
@@ -1572,9 +1589,9 @@ function UnifiedLinkTooltip({ link, x, y, contractSheetYear }: { link: MOFLayout
 }
 
 const TWIN_REASON_TEXT = {
-  'no-budget': '予算額の記載がありません（一括計上など）。支出はあるものの、予算から流れた額としては描いていません。',
+  'no-budget': 'この表示基準では事業側の正の金額を確認できないため、支出への帯を描いていません。',
   'no-spending': '支出先への支出の記載がありません。',
-  'both-empty': '予算額・支出額とも記載がありません。',
+  'both-empty': '事業と支出を結ぶ金額の帯がありません。',
 } as const;
 
 function TwinConnectorTooltip({ twin, x, y }: { twin: TwinConnector<MOFLayoutNode<UnifiedViewDetails>>; x: number; y: number }) {
@@ -1583,7 +1600,7 @@ function TwinConnectorTooltip({ twin, x, y }: { twin: TwinConnector<MOFLayoutNod
       <div className="text-xs text-mirai-text-subtle">{twin.program.name}</div>
       <div className="text-sm font-bold text-mirai-text">同じ事業（金額の流れなし）</div>
       <div className="mt-1 text-xs text-mirai-text-subtle">
-        予算額 {formatBudgetFromYen(twin.program.value)} / 支出額 {formatBudgetFromYen(twin.spending.value)}
+        事業 {nodeAmountText(twin.program.value, twin.program.details)} / 支出額 {formatBudgetFromYen(twin.spending.value)}
       </div>
       <div className="mt-1 text-xs text-mirai-text-subtle">{TWIN_REASON_TEXT[twin.reason]}</div>
     </div>

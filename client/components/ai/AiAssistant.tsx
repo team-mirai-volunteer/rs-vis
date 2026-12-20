@@ -22,6 +22,7 @@ import { isImeKey } from '@/client/lib/ime';
 import { cn } from '@/lib/utils';
 import { MAX_CHAT_MESSAGES, type SankeyChatContext, type SankeyChatMessage, type SankeyChatResponse, type SankeyChatResult } from '@/types/sankey-ai-chat';
 import type { GraphData } from '@/types/sankey-svg';
+import { withSankeyAmountStatus } from '@/app/lib/rs-amount-status';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 import { SUPPORTED_YEARS } from '@/types/rs-year';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
@@ -163,9 +164,13 @@ export function AiAssistant({ open, onClose, sheetYear, page }: {
   const getGraph = useCallback(async (y: SupportedYear): Promise<GraphData> => {
     const cached = graphCache.current.get(String(y));
     if (cached) return cached;
-    const res = await fetch(`/data/sankey-svg-${y}-graph.json`, { cache: 'no-cache' });
+    const [res, status] = await Promise.all([
+      fetch(`/data/sankey-svg-${y}-graph.json`, { cache: 'no-cache' }),
+      fetch(`/data/rs${y}-amount-status.json`, { cache: 'no-cache' }),
+    ]);
     if (!res.ok) throw new Error(`${y}年度のデータを取得できませんでした（HTTP ${res.status}）。時間をおいて再度お試しください`);
-    const data = await res.json() as GraphData;
+    if (!status.ok) throw new Error(`${y}年版の予算の記載状態を確認できませんでした。再度お試しください`);
+    const data = withSankeyAmountStatus(await res.json(), await status.json());
     graphCache.current.set(String(y), data);
     return data;
   }, []);
@@ -395,31 +400,40 @@ export function AiAssistant({ open, onClose, sheetYear, page }: {
 /** 結果を適用できないページでの案内: サンキー図で開くリンクと、上位事業の詳細へのリンク */
 function ResultLinks({ result, sheetYear, onNavigate }: { result: SankeyChatResult; sheetYear: SupportedYear; onNavigate: () => void }) {
   const { projects } = result.summary;
+  const budgetLabel = (amount: number | null) => amount == null ? '記載なし' : formatBudgetFromYen(amount);
+  const total = budgetLabel(projects.budgetTotal);
   const top = projects.top.filter(p => p.projectId !== null).slice(0, LINKED_PROJECTS);
   // 支出先名で絞ったとき、事業の予算総額をその支出先への支払額と読み違えないよう、2 つを分けて出す。
   // 「再委託先を含む」検索は支出先を隠さないので、その支出先への額は計算できない（未算出と明記する）
   const recipient = result.query.filter?.recipientName ?? null;
   const recipientPaid = recipient && !recipient.includeSubcontract ? projects.spendingTotal : null;
-  const fy = Number(sheetYear) - 1;
+  const resultYear = result.query.year ?? sheetYear;
+  const fy = Number(resultYear) - 1;
   return <div className="mt-2 space-y-2">
     <div className="flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="xs" className="rounded-full font-medium">
-        <Link href={sankeyUrlForQuery(result.query, sheetYear)} onClick={onNavigate}>
-          <ExternalLink aria-hidden="true" className="size-3.5" />サンキー図で見る（{projects.count.toLocaleString()}事業{recipient ? '' : `・${formatBudgetFromYen(projects.budgetTotal)}`}）
+        <Link href={sankeyUrlForQuery(result.query, resultYear)} onClick={onNavigate}>
+          <ExternalLink aria-hidden="true" className="size-3.5" />サンキー図で見る
         </Link>
       </Button>
       {result.interpretation && <span className="text-xs text-mirai-text-muted">{result.interpretation}</span>}
     </div>
+    <p className="m-0 text-xs leading-relaxed text-mirai-text-secondary">
+      検索結果は{projects.count.toLocaleString()}事業{recipient ? '' : `・予算 ${total}`}。図には金額の流れがある事業を表示します。
+    </p>
     {recipient && <p className="m-0 text-xs leading-relaxed text-mirai-text-secondary">
-      {fy}年度実績。該当事業の予算総額 {formatBudgetFromYen(projects.budgetTotal)}（事業全体の予算で、支出先への支払額ではありません）／
+      {fy}年度実績。該当事業の予算総額 {total}（事業全体の予算で、支出先への支払額ではありません）／
       「{recipient.query}」への{recipientPaid !== null ? `直接支出 ${formatBudgetFromYen(recipientPaid)}` : '支出額は未算出（再委託先を含む検索のため）'}
+    </p>}
+    {projects.budgetMissingCount > 0 && <p className="m-0 text-xs text-mirai-text-muted">
+      予算額を確認できない{projects.budgetMissingCount.toLocaleString()}事業は予算の合計に含めていません。
     </p>}
     {top.length > 0 && <ul className="m-0 list-none space-y-1 p-0 text-xs">
       {top.map(p => {
-        const links = projectLinks(p.projectId!, sheetYear);
+        const links = projectLinks(p.projectId!, resultYear);
         return <li key={p.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <Link href={links.quality} onClick={onNavigate} className="min-w-0 font-medium text-primary-accent underline-offset-4 hover:underline">{p.name}</Link>
-          <span className="text-mirai-text-muted">{p.ministry ?? ''}・{recipient ? `事業の予算 ${formatBudgetFromYen(p.budget)}${recipientPaid !== null ? `・うち支出先へ ${formatBudgetFromYen(p.spending)}` : ''}` : formatBudgetFromYen(p.budget)}</span>
+          <span className="text-mirai-text-muted">{p.ministry ?? ''}・{recipient ? `事業の予算 ${budgetLabel(p.budget)}${recipientPaid !== null ? `・支出先へ ${formatBudgetFromYen(p.spending)}` : ''}` : budgetLabel(p.budget)}</span>
           <Link href={links.subcontracts} onClick={onNavigate} className="text-[11px] text-mirai-text-muted underline-offset-4 hover:text-primary-accent hover:underline">委託構造</Link>
         </li>;
       })}

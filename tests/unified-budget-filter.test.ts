@@ -201,7 +201,7 @@ test('支出先名: 一致しない支出先を落とし、支出先が残らな
   assert.ok(!out.nodes.some(n => n.id === 'project-budget-2'), '事業2は支出先Yしか無いので落ちる');
   assert.ok(!out.nodes.some(n => n.id === 'project-spending-2'));
   assert.equal(valueOf(out, 'project-spending-1'), 80, '事業(支出)の値は流入（事業→事業(支出)）で保つ');
-  assert.ok(out.nodes.some(n => n.id === 'project-budget-3'), '支出の記載が無い事業は /sankey-svg と同じく残す');
+  assert.ok(!out.nodes.some(n => n.id === 'project-budget-3'), '特定の支出先を指定したとき、支出先がない事業をその会社の受注に数えない');
 });
 
 test('支出先名: 支出先の列が無い年度では何もしない', () => {
@@ -249,4 +249,21 @@ test('政策評価スコア: ctx.policy があるときだけ効き、評価の�
 test('複数の絞り込みは AND で重なる', () => {
   const out = applyFilter(sample(), f({ projectQuery: '海', subcontract: 'has', subcontractMinDepth: 3 }));
   assert.deepEqual(out.nodes.filter(n => n.details.kind === 'rs' && n.details.column === 'program').map(n => n.id), ['project-budget-1']);
+});
+
+test('名前・事業名・直接の支出先・再委託先で全角、半角と空白をそろえる', () => {
+  const graph = sample();
+  const project = graph.nodes.find(n => n.id === 'project-budget-1')!;
+  project.name = '政府ＤＸ 事業';
+  project.details.subcontractRecipients = ['ＮＴＴデータ・アイ'];
+  graph.nodes.find(n => n.id === 'r-X')!.name = '株式会社ＮＴＴデータ';
+  const filtered = (patch: Partial<UnifiedViewFilter>) =>
+    ids(applyFilter(graph, f(patch))).filter(id => id.startsWith('project-budget-'));
+  assert.deepEqual(filtered({ nameQuery: 'ntt ﾃﾞｰﾀ' }), ['project-budget-1']);
+  assert.deepEqual(filtered({ projectQuery: 'dx事業' }), ['project-budget-1']);
+  assert.deepEqual(filtered({ recipientQuery: 'NTTデータ' }), ['project-budget-1']);
+  assert.deepEqual(filtered({ recipientQuery: 'nttデータ・アイ', recipientIncludeSub: false }), []);
+  assert.deepEqual(filtered({ recipientQuery: 'nttデータ・アイ', recipientIncludeSub: true }), ['project-budget-1']);
+  assert.deepEqual(filtered({ recipientQuery: 'NTT', recipientRegex: true }), []);
+  assert.deepEqual(filtered({ recipientQuery: 'ＮＴＴ', recipientRegex: true }), ['project-budget-1']);
 });

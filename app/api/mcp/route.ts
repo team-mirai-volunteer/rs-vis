@@ -39,17 +39,22 @@ const handler = createMcpHandler(
     for (const tool of MCP_TOOLS) {
       server.registerTool(
         tool.name,
-        { description: tool.description, inputSchema: fromJsonSchema<Record<string, unknown>>(tool.inputSchema as JsonSchemaType) },
+        {
+          description: tool.description,
+          inputSchema: fromJsonSchema<Record<string, unknown>>(tool.inputSchema as JsonSchemaType),
+          // 公開するツールは同梱データの読み取り・計算のみ。外部への問い合わせや書き込みは行わない。
+          annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        },
         async args => {
           const input = (args ?? {}) as Record<string, unknown>;
-          const resolved = resolveToolYear(input);
+          const resolved = resolveToolYear(tool.usesSheetYear ? input : {});
           if ('error' in resolved) return { content: [{ type: 'text', text: JSON.stringify({ error: resolved.error }) }], isError: true };
-          const { year, ...rest } = { ...input, year: resolved.year };
+          const { year } = resolved;
           try {
             let payload: unknown;
-            if (tool.name === STATS_TOOL_NAME) payload = runStatsTool(rest, year);
-            else if (tool.name === BUDGET_HISTORY_TOOL_NAME) payload = runBudgetHistoryTool(rest);
-            else payload = (await executeToolCall(tool.name, rest, serverToolExecutor, year)).payload;
+            if (tool.name === STATS_TOOL_NAME) payload = runStatsTool(input, year);
+            else if (tool.name === BUDGET_HISTORY_TOOL_NAME) payload = runBudgetHistoryTool(input);
+            else payload = (await executeToolCall(tool.name, input, serverToolExecutor, year, 'mcp')).payload;
             const isError = typeof payload === 'object' && payload !== null && ('error' in payload || 'errors' in payload);
             return { content: [{ type: 'text', text: JSON.stringify(payload) }], ...(isError ? { isError: true } : {}) };
           } catch (e) {

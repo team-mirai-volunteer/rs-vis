@@ -27,6 +27,7 @@ import { loadFunds } from '@/app/lib/api/funds-loader';
 import { loadRsPolicies, loadRsPolicyMetrics, loadRsPolicyTree, projectRsPolicies } from '@/app/lib/api/rs-policies-loader';
 import { policyPath, projectsOfPolicy } from '@/app/lib/rs-policy';
 import { shapeProjectRsPolicies, shapeRsPolicyDetail, shapeRsPolicySearch } from '@/app/lib/ai/tool-shaping-policy';
+import { policyScoreFields } from '@/app/lib/api/policy-evaluations-loader';
 import { loadSankeyPolicyScores } from '@/app/lib/api/sankey-policy-scores';
 import type { SankeyPolicyScores } from '@/app/lib/sankey-query';
 import { loadVendors } from '@/app/lib/api/vendors-loader';
@@ -46,6 +47,7 @@ import {
   clampText,
   clampPayload,
   shapeProjectIndicators,
+  shapeQualityScores,
   validateQualityScorePids,
   validateHighlightMetric,
   ministryNamesFromGraph,
@@ -90,6 +92,7 @@ export const serverToolExecutor: ChatToolExecutor = {
     return {
       totalHits,
       items: items.map(e => ({
+        key: e.key,
         name: e.name,
         corporateNumber: e.corporateNumber,
         directAmount: e.totals.directAmount,
@@ -146,6 +149,7 @@ export const serverToolExecutor: ChatToolExecutor = {
       bureau: score?.bureau ?? detail?.bureau ?? null,
       ...(score ? reportedScoreAmounts(score) : { budgetAmount: null, execAmount: null, spendTotal: null, spendNetTotal: null }),
       totalScore: score?.totalScore ?? null,
+      ...policyScoreFields(year, pid),
       spendingCheck: score?.spendingCheck,
       category: detail?.category ?? null,
       ...periodForTool(detail),
@@ -163,17 +167,16 @@ export const serverToolExecutor: ChatToolExecutor = {
     if ('error' in validated) return validated;
     const items = validated.pids.map(pid => {
       const score = getQualityScore(year, pid);
-      return score ? { ...toQualityScoreProjection(score), ...reportedScoreAmounts(score) } : { pid, error: '見つかりません' };
+      if (!score) return { pid, error: '見つかりません' };
+      return { ...toQualityScoreProjection(score), ...reportedScoreAmounts(score), ...policyScoreFields(year, pid) };
     });
-    const payload: { items: unknown[]; notice?: string } = { items };
-    if (validated.notice) payload.notice = validated.notice;
-    return clampPayload(payload, ['items']);
+    return shapeQualityScores(items, validated.notice);
   },
 
   getRecipientDetail(year, key) {
     const entry = resolveRecipient(year, key);
     if (!entry) {
-      return { error: `key=${key} の支出先が見つかりません`, hint: 'search_recipients で名称からキー（corporateNumber等）を特定してください' };
+      return { error: `key=${key} の支出先が見つかりません`, hint: '同じ年版の search_recipients が返した key をそのまま指定してください' };
     }
     const topAppearances = [...entry.appearances]
       .sort((a, b) => b.amount - a.amount)
@@ -219,7 +222,7 @@ export const serverToolExecutor: ChatToolExecutor = {
   },
 
   compareYears(query, baseYear, compareYear) {
-    return executeCompareYearsWithGraph(loadSankeyGraph, query, baseYear, compareYear);
+    return executeCompareYearsWithGraph(loadSankeyGraph, query, baseYear, compareYear, policyScores);
   },
 
   // ── 段階 C: 支出先一覧・基金・事業者・概算要求（整形は tool-shaping-extra に委譲） ──
@@ -270,8 +273,8 @@ export const serverToolExecutor: ChatToolExecutor = {
   searchBudgetRequests(q, ministry) {
     const data = loadBudgetRequests();
     if (!data) return { error: '2027年度の概算要求データはまだ取得されていません' };
-    const { records } = filterBudgetRequests(data, { ...DEFAULT_REQUEST_FILTERS, query: q, ministry });
-    return shapeBudgetRequestSearch(records, records.length, data.requestedFY, q, ministry);
+    const filtered = filterBudgetRequests(data, { ...DEFAULT_REQUEST_FILTERS, query: q, ministry });
+    return shapeBudgetRequestSearch(filtered.records, filtered.records.length, data.requestedFY, q, ministry, filtered);
   },
 
   searchTaxExpenditures(q, year) {

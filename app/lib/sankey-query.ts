@@ -9,7 +9,7 @@
  *   （page.tsx parseSearchParams / URL同期エフェクトの短縮キーと1対1。キーを変更する場合は両方を更新すること）
  */
 import type { RawNode, RawEdge } from '@/types/sankey-svg';
-import { compileSearchPattern, MAX_REGEX_PATTERN_LENGTH } from './search-pattern';
+import { buildNameMatcher, compileSearchPattern, MAX_REGEX_PATTERN_LENGTH } from './search-pattern';
 import { isExcludedRecipientName, normalizeRecipientName } from './recipient-key';
 import type {
   SankeyQuery,
@@ -285,6 +285,10 @@ export function hasActiveFilter(filter: ResolvedSankeyQuery['filter']): boolean 
 
 // ── プレフィルタ: 除外ノード集合の構築 ──
 
+function reportedProjectBudget(node: RawNode): number | null {
+  return node.value === 0 && node.budgetAmountStatus !== 'reported' ? null : node.value;
+}
+
 /**
  * フィルタ条件から除外ノードID集合を構築する。条件が無効（すべて未指定）なら null。
  *
@@ -344,14 +348,7 @@ export function buildFilterExcludedIds(
   const maxBudget = maxBudgetYen ?? Infinity;
   const minSpending = minSpendingYen ?? 0;
   const maxSpending = maxSpendingYen ?? Infinity;
-  const buildMatcher = (query: string, useRegex: boolean): ((name: string) => boolean) => {
-    if (useRegex) {
-      try { return compileSearchPattern(query); }
-      catch { return () => false; }
-    }
-    const qLower = query.toLocaleLowerCase();
-    return name => name.toLocaleLowerCase().includes(qLower);
-  };
+  const buildMatcher = (query: string, useRegex: boolean) => buildNameMatcher(query, useRegex) ?? (() => false);
   const matchesProject = filter.projectName ? buildMatcher(filter.projectName.query, filter.projectName.regex === true) : null;
   const matchesRecipient = filter.recipientName ? buildMatcher(filter.recipientName.query, filter.recipientName.regex === true) : null;
   // 支出先名フィルタの「再委託先を含む」モード（OR判定・事業単位。支出先ノードは隠さない）
@@ -377,7 +374,8 @@ export function buildFilterExcludedIds(
     if (n.aggregated) continue;
     if (n.type === 'project-budget' && n.projectId != null) {
       const sn = spendingByPid.get(n.projectId);
-      const failBudget = hasBudget && (n.value < minBudget || n.value > maxBudget);
+      const budget = reportedProjectBudget(n);
+      const failBudget = hasBudget && (budget == null || budget < minBudget || budget > maxBudget);
       const failProjectName = matchesProject !== null && !matchesProject(n.name);
       const failMinistry = hasMinistry && !selectedMinistrySet.has(n.ministry ?? '');
       const failAccount = hasAccountFilter && !accountSet.has((n.accountCategory ?? 'none') as AccountCategoryKey);
@@ -398,8 +396,9 @@ export function buildFilterExcludedIds(
       if (failSpending || failRecipientName) excluded.add(n.id);
     }
   }
-  // Pass 2: 支出先・予算フィルタが有効な場合、残存支出先のない事業／孤立支出先を除外
-  if (hasSpending || hasBudget || hasMinistry || hasRecipientName || hasSubcontract || hasExtraProject || hasProjectIds) {
+  // Pass 2: 直接支出先を条件にしたときだけ接続を必須にする。
+  // 事業自体の予算や評価は、支出先の明細がなくても検索できる。
+  if (hasSpending || (hasRecipientName && !recipientIncludeSub)) {
     const projectsWithSurvivingRecipients = new Set(
       edges
         .filter(e => e.target.startsWith('r-') && !excluded.has(e.target))
@@ -445,11 +444,13 @@ export function buildFilterExcludedIds(
 export interface SankeyQuerySummary {
   projects: {
     count: number;
-    /** 残存事業の予算合計（1円単位、未スケール） */
-    budgetTotal: number;
+    /** 記載された予算だけの合計（円）。該当事業が全件未記載なら null。 */
+    budgetTotal: number | null;
+    /** 予算が未記載または確認できないため、合計に含めなかった件数 */
+    budgetMissingCount: number;
     /** 残存事業 → 残存支出先 への支出合計（1円単位） */
     spendingTotal: number;
-    top: { id: string; projectId: number | null; name: string; ministry: string | null; budget: number; spending: number }[];
+    top: { id: string; projectId: number | null; name: string; ministry: string | null; budget: number | null; spending: number }[];
   };
   recipients: {
     /** 残存事業から1円以上の流入がある残存支出先の数 */
@@ -496,8 +497,11 @@ function collectFilteredGraph(
   for (const n of nodes) {
     if (n.aggregated || isExcluded(n.id)) continue;
     if (n.type === 'project-budget' && n.projectId != null) {
-      budgetByPid.set(n.projectId, n.value);
-      budgetTotal += n.value;
+      const budget = reportedProjectBudget(n);
+      if (budget != null) {
+        budgetByPid.set(n.projectId, budget);
+        budgetTotal += budget;
+      }
     } else if (n.type === 'project-spending') {
       survivingProjects.push(n);
     }
@@ -539,10 +543,10 @@ export function summarizeFilteredGraph(
       projectId: n.projectId ?? null,
       name: n.name,
       ministry: n.ministry ?? null,
-      budget: n.projectId != null ? (budgetByPid.get(n.projectId) ?? 0) : 0,
+      budget: n.projectId != null ? (budgetByPid.get(n.projectId) ?? null) : null,
       spending: spendingByProject.get(n.id) || 0,
     }))
-    .sort((a, b) => b.spending - a.spending || b.budget - a.budget)
+    .sort((a, b) => b.spending - a.spending || (b.budget ?? -Infinity) - (a.budget ?? -Infinity))
     .slice(0, topN);
 
   const topRecipients = [...inflowByRecipient.entries()]
@@ -568,7 +572,8 @@ export function summarizeFilteredGraph(
   return {
     projects: {
       count: survivingProjects.length,
-      budgetTotal,
+      budgetTotal: survivingProjects.length > 0 && budgetByPid.size === 0 ? null : budgetTotal,
+      budgetMissingCount: survivingProjects.length - budgetByPid.size,
       spendingTotal,
       top: topProjects,
     },
@@ -602,9 +607,9 @@ export interface SankeyProjectDiffEntry {
   projectId: number | null;
   name: string;
   ministry: string | null;
-  budgetBase: number;
-  budgetCompare: number;
-  budgetDiff: number;
+  budgetBase: number | null;
+  budgetCompare: number | null;
+  budgetDiff: number | null;
   /** (budgetCompare - budgetBase) / budgetBase（小数4桁）。budgetBase が0の場合は null */
   budgetDiffRate: number | null;
   spendingBase: number;
@@ -620,7 +625,7 @@ export interface SankeyProjectPresenceEntry {
   name: string;
   ministry: string | null;
   /** 存在した年度の予算額 */
-  budget: number;
+  budget: number | null;
   /** 存在した年度の残存支出先への支出額 */
   spending: number;
 }
@@ -690,6 +695,18 @@ export interface SankeyYearGraphInput {
   excludedIds: Set<string> | null;
 }
 
+/** 単年・年度比較とも同じ条件で、各年版の評価・継続年数・成果指標を使う。 */
+export function filterSankeyYear(
+  { nodes, edges }: Pick<SankeyYearGraphInput, 'nodes' | 'edges'>,
+  query: ResolvedSankeyQuery,
+  scores?: SankeyPolicyScores,
+): SankeyYearGraphInput {
+  if (!scores && hasScoreFilter(query.filter)) throw new Error('評価データを取得できませんでした');
+  const exclude = scores ? scoreExcluder(query.filter, scores) : null;
+  const excludedIds = buildFilterExcludedIds(nodes, edges, query.filter, [query.view.pin.projectId], exclude);
+  return { nodes, edges, excludedIds };
+}
+
 export interface SankeyCompareYearsResult {
   /** base 年度の summary（summarizeFilteredGraph と同一の計算） */
   base: SankeyQuerySummary;
@@ -750,8 +767,8 @@ export function compareYearsSummary(
     const bn = baseProjectByPid.get(pid);
     const cn = compareProjectByPid.get(pid);
     if (bn && cn) {
-      const budgetBase = baseData.budgetByPid.get(pid) ?? 0;
-      const budgetCompare = compareData.budgetByPid.get(pid) ?? 0;
+      const budgetBase = baseData.budgetByPid.get(pid) ?? null;
+      const budgetCompare = compareData.budgetByPid.get(pid) ?? null;
       const spendingBase = baseData.spendingByProject.get(bn.id) ?? 0;
       const spendingCompare = compareData.spendingByProject.get(cn.id) ?? 0;
       matchedProjects.push({
@@ -760,8 +777,8 @@ export function compareYearsSummary(
         ministry: cn.ministry ?? bn.ministry ?? null,
         budgetBase,
         budgetCompare,
-        budgetDiff: budgetCompare - budgetBase,
-        budgetDiffRate: calcDiffRate(budgetBase, budgetCompare),
+        budgetDiff: budgetBase == null || budgetCompare == null ? null : budgetCompare - budgetBase,
+        budgetDiffRate: budgetBase == null || budgetCompare == null ? null : calcDiffRate(budgetBase, budgetCompare),
         spendingBase,
         spendingCompare,
         spendingDiff: spendingCompare - spendingBase,
@@ -772,7 +789,7 @@ export function compareYearsSummary(
         projectId: pid,
         name: cn.name,
         ministry: cn.ministry ?? null,
-        budget: compareData.budgetByPid.get(pid) ?? 0,
+        budget: compareData.budgetByPid.get(pid) ?? null,
         spending: compareData.spendingByProject.get(cn.id) ?? 0,
       });
     } else if (bn) {
@@ -780,7 +797,7 @@ export function compareYearsSummary(
         projectId: pid,
         name: bn.name,
         ministry: bn.ministry ?? null,
-        budget: baseData.budgetByPid.get(pid) ?? 0,
+        budget: baseData.budgetByPid.get(pid) ?? null,
         spending: baseData.spendingByProject.get(bn.id) ?? 0,
       });
     }

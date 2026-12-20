@@ -1,6 +1,6 @@
 /**
  * 事業名検索（Pure関数）。
- * quality-scores のアイテム配列を入力に、正規化済み部分一致でフィルタする。
+ * 事業IDと名前を持つ配列を入力に、正規化済み部分一致でフィルタする。
  * scope=details 指定時は project-details（purpose/overview/currentIssues）も対象に含める。
  * 詳細側では、3文字以下の英数字だけの語は単語の区切りで照合する（「IT」が FIT・ITER・Habitat に当たらないように）。
  */
@@ -13,6 +13,12 @@ export function normalizeQuery(s: string): string {
   return s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 }
 
+/** 事業・支出先の名称フィルタ。照合前に検索語だけ一度正規化する。 */
+export function literalNameMatcher(query: string): (name: string) => boolean {
+  const term = normalizeQuery(query);
+  return name => normalizeQuery(name).includes(term);
+}
+
 export type ProjectSearchScope = 'name' | 'details';
 
 export const PROJECT_SEARCH_SCOPES: readonly ProjectSearchScope[] = ['name', 'details'];
@@ -23,8 +29,8 @@ export interface ProjectSearchOptions extends ProjectMatchOptions {
   sortBy: 'budget' | 'spending';
 }
 
-export interface ProjectSearchHit {
-  item: QualityScoreItem;
+export interface ProjectSearchHit<T = QualityScoreItem> {
+  item: T;
   /** マッチ箇所。事業名・詳細の両方にマッチした場合は 'name' を優先する */
   matchedIn: 'name' | 'details';
   /** matchedIn='details' のとき、マッチした詳細テキストの前後の抜粋（約120字） */
@@ -82,11 +88,11 @@ export interface ProjectMatchOptions {
  * キーワードに一致する事業を全件返す（並べ替え・ページングなし、入力順のまま）。
  * /api/search/projects（searchProjects）と /api/stats の q 絞り込みが同じ一致判定を使うための共通部。
  */
-export function matchProjects(
-  allItems: QualityScoreItem[],
+export function matchProjects<T extends Pick<QualityScoreItem, 'pid' | 'name'>>(
+  allItems: readonly T[],
   query: string,
   opts: ProjectMatchOptions = {},
-): ProjectSearchHit[] {
+): ProjectSearchHit<T>[] {
   const q = normalizeQuery(query);
   if (!q) return [];
 
@@ -111,7 +117,7 @@ export function matchProjects(
     return buildExcerpt(details?.[pid]?.[DETAIL_FIELDS[i]] ?? '', q);
   };
 
-  const hits: ProjectSearchHit[] = [];
+  const hits: ProjectSearchHit<T>[] = [];
   for (const item of allItems) {
     const nameMatch = normalizeQuery(item.name).includes(q);
     if (nameMatch) {

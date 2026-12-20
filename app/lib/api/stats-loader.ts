@@ -17,7 +17,7 @@ import {
   type StatsParams,
   type StatsRow,
 } from '@/app/lib/stats';
-import type { SupportedYear } from '@/types/rs-year';
+import { SUPPORTED_YEARS, type SupportedYear } from '@/types/rs-year';
 
 export interface StatsResponse {
   meta: Record<string, unknown>;
@@ -34,28 +34,51 @@ export function selectStatsProjects(year: SupportedYear, q: string, scope: Stats
   return matchProjects(items, q, { scope, projectDetails }).map(h => h.item);
 }
 
-export function buildStats(params: StatsParams): StatsResponse {
-  // 推移と事業名の検索対象を同じシートにそろえ、旧版と混ぜない。
-  const sheetYear: SupportedYear = params.by === 'fiscal_year' ? `${LATEST_SHEET_YEAR}` : params.year;
-  const projects = selectStatsProjects(sheetYear, params.q, params.scope);
+/** 年度別には各年版の事業名と説明文を使う。3年分の採点データ・サンキー図は読み込まない。 */
+function buildFiscalYearStats(params: StatsParams): StatsResponse {
+  const editions = SUPPORTED_YEARS.map(year => {
+    const details = loadProjectDetails(year);
+    const pids = params.q
+      ? matchProjects(
+          Object.entries(details).map(([pid, d]) => ({ pid, name: d.projectName })),
+          params.q, { scope: params.scope, projectDetails: details },
+        ).map(hit => hit.item.pid)
+      : Object.keys(details);
+    const history = loadBudgetHistory(Number(year));
+    const { sheetYear, sourceUrl, sourceSha256, retrievedAt, hasCarryoverToNextColumn } = history;
+    return {
+      sheetYear, pids, projects: history.projects,
+      source: { sheetYear, sourceUrl, sourceSha256, retrievedAt, hasCarryoverToNextColumn, matchedProjects: pids.length },
+    };
+  });
+  const { rows, matchedProjects, projectsWithHistory } = aggregateByFiscalYear(editions);
+  const latest = `${LATEST_SHEET_YEAR}` as const;
+  return {
+    meta: buildMetadata(latest, {
+      by: params.by, query: params.q || null, scope: params.q ? params.scope : null,
+      matchedProjects, projectsWithHistory,
+      sources: editions.map(edition => edition.source),
+      hasCarryoverToNextColumn: loadBudgetHistory().hasCarryoverToNextColumn,
+      ...statsDescription(params, latest),
+    }),
+    rows,
+  };
+}
 
+export function buildStats(params: StatsParams): StatsResponse {
+  if (params.by === 'fiscal_year') return buildFiscalYearStats(params);
+  const projects = selectStatsProjects(params.year, params.q, params.scope);
   const meta = buildMetadata(
-    sheetYear,
+    params.year,
     {
       by: params.by,
       query: params.q || null,
       scope: params.q ? params.scope : null,
       matchedProjects: projects.length,
-      ...statsDescription(params, sheetYear),
+      ...statsDescription(params, params.year),
     },
   );
 
-  if (params.by === 'fiscal_year') {
-    const { projects: history, hasCarryoverToNextColumn } = loadBudgetHistory();
-    const pids = projects.map(p => p.pid).filter(pid => history[pid]?.length);
-    const rows = aggregateByFiscalYear(pids, history);
-    return { meta: { ...meta, projectsWithHistory: pids.length, hasCarryoverToNextColumn }, rows };
-  }
   const rows = aggregateByGroup(projects, params.by);
   return { meta, total: sumGroupRows(rows), rows };
 }

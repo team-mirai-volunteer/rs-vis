@@ -120,8 +120,8 @@ export function sankeySvgSearchToUnified(search: string | URLSearchParams): stri
   if (p.get('fnrs') === '1') out.set('frs', '1');
   copyText('fmb', 'fbmin');
   copyText('fxb', 'fbmax');
-  copyText('fms', 'fsmin');
-  copyText('fxs', 'fsmax');
+  copyText('fms', 'frmin');
+  copyText('fxs', 'frmax');
   copyText('fso', 'fso');
   copyText('fsx', 'fsx');
   copyText('fsn', 'fsn');

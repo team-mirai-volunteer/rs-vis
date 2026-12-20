@@ -110,13 +110,13 @@ section{padding:clamp(72px,10vw,128px) 0 0}
 .rule{background:var(--surface);border-left:3px solid var(--ink);padding:22px 28px;margin:28px 0 0;font-size:16px;font-weight:700;line-height:1.9}
 .rule em{font-style:normal;border-bottom:2px solid var(--ink)}
 /* unit chart */
-.unit{display:grid;grid-template-columns:150px 1fr;gap:22px 18px;align-items:center}
+.unit{display:grid;grid-template-columns:150px minmax(0,1fr);gap:22px 18px;align-items:center}
 .unit .nm{font-weight:700;font-size:15px;line-height:1.4}
 .unit .nm small{display:block;font-weight:500;font-size:12px;color:var(--ink3)}
-.blocks{display:flex;gap:5px;align-items:center}
-.blocks i{width:24px;height:44px;border-radius:2px;flex:none}
-.blocks b{font-family:var(--latin);font-size:32px;font-weight:600;margin-left:14px;font-variant-numeric:tabular-nums}
-@media(max-width:700px){.unit{grid-template-columns:1fr}.blocks{gap:2px}.blocks i{width:8px;height:30px;border-radius:1px}.blocks b{font-size:20px;margin-left:8px;white-space:nowrap}}
+.blocks{display:flex;gap:clamp(2px,.35vw,5px);align-items:center;min-width:0;container-type:inline-size}
+.blocks i{width:min(24px,calc((100cqw - 150px) / 30 - .35vw));height:44px;border-radius:2px;flex:none}
+.blocks b{font-family:var(--latin);font-size:32px;font-weight:600;margin-left:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.unit{grid-template-columns:minmax(0,1fr)}.blocks{gap:2px}.blocks i{width:min(14px,calc((100cqw - 96px) / 26 - 2px));height:30px;border-radius:1px}.blocks b{font-size:20px;margin-left:8px}}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:0 28px;margin:28px 0 0}
 @media(max-width:760px){.three{grid-template-columns:1fr}}
 .three div{border-top:1px solid var(--hair);padding:18px 0;font-size:14px;line-height:1.75;color:var(--ink2)}
@@ -264,40 +264,25 @@ footer a{color:#fff}
 .segc button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .segc button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .mmsg{font-size:14.5px;font-weight:700;margin:20px 0 0}
-.thh{margin-top:48px}
-.thw{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px;align-items:start}
-@media(max-width:820px){.thw{grid-template-columns:1fr}}
-.thl{display:flex;flex-direction:column;gap:8px}
-.thl button{position:relative;font:inherit;text-align:left;cursor:pointer;background:#fff;border:1px solid var(--hair);border-radius:12px;padding:12px 52px 12px 16px;color:var(--ink);transition:border-color .2s,background .2s}
-.thl button b{display:block;font-size:14px;line-height:1.5}
-.thl button span{display:block;font-size:12px;color:var(--ink3);line-height:1.5}
-.thl button i{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-style:normal;font-family:var(--latin);font-weight:600;font-size:16px;color:var(--ink3)}
-.thl button:hover{border-color:var(--ink)}
-.thl button[aria-pressed=true]{border-color:var(--red);background:#fdf0ee}
-.thl button[aria-pressed=true] b,.thl button[aria-pressed=true] i{color:var(--red)}
-.thl button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.thd{background:#fff;border:1px solid var(--hair);border-radius:16px;padding:24px 28px;box-shadow:0 1px 2px rgba(17,19,18,.05),0 12px 28px -16px rgba(17,19,18,.22)}
-@media(max-width:820px){.thd{padding:18px}}
-.tht{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
-.thd h4{font-size:19px;line-height:1.5;margin:0 0 2px}
-.thd .pm{font-size:12.5px;color:var(--ink3);margin:0}
-.sco{display:flex;align-items:center;gap:8px;flex:none;color:var(--ink3);font-size:11px;line-height:1.4}
-.sco b{font-family:var(--latin);font-weight:600;font-size:44px;line-height:1;color:var(--red)}
-.thq{margin:16px 0 0;padding:12px 16px;background:var(--surface);border-radius:10px;font-weight:700;font-size:14.5px;line-height:1.7}
-.thq span{display:block;font-size:11.5px;font-weight:700;color:var(--ink3);letter-spacing:.08em}
-.thd h5{font-size:12.5px;font-weight:700;color:var(--ink3);letter-spacing:.06em;margin:20px 0 6px}
-.tho{font-size:13.5px;line-height:1.85;color:var(--ink2);margin:0}
-.tht2{font-size:13px}
-.tht2 th,.tht2 td{padding:8px 8px 8px 0;vertical-align:top;line-height:1.6}
-.tht2 td:nth-child(3),.tht2 td:nth-child(4){white-space:nowrap;font-family:var(--latin)}
-.tht2 em{font-style:normal;font-family:var(--font);font-weight:700;color:var(--red)}
-.kd{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 9px;background:var(--surface);color:var(--ink2);white-space:nowrap}
-.kd.o{background:var(--ink);color:#fff}
-.ths{font-size:13.5px;line-height:1.8;color:var(--ink2);margin:14px 0 16px}
-.ths b{font-family:var(--latin);font-size:1.25em;color:var(--ink)}
-.thd a.go{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:700;border:1.5px solid var(--ink);border-radius:999px;padding:6px 16px;text-decoration:none;background:#fff}
-.thd a.go:hover{background:var(--ink);color:#fff}
-.thd a.go:hover .xl{color:#fff}
+.review-note{background:#f7f7f4;border-left:3px solid var(--ink);padding:14px 18px;color:var(--ink2);font-size:14px;line-height:1.8;margin:20px 0}
+.review-note b{color:var(--ink)}
+.review-note a,#meeting-source a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+#meeting-source{margin:24px 0 0}
+#meeting-source li{font-variant-numeric:tabular-nums;line-height:1.8}
+#meeting-source ol{padding-left:1.6em}
+#data-source code{overflow-wrap:anywhere;white-space:normal;font-size:.9em}
+.dots i.missing{background:transparent;border:1px solid #737b80}
+.cells.b i.gap{background:transparent;border:1px dotted #8b9190;height:7px}
+.cells.b i.none{background:transparent}
+#pd .bw i.b1 em{font-size:11px;line-height:1.3}
+#pd .yc small{font-family:var(--font);color:var(--ink2);font-size:11px}
+#pd .pc{grid-template-columns:repeat(5,minmax(0,1fr))}
+#pd .yc{min-width:0}
+@media(max-width:700px){
+  .dots{grid-template-columns:repeat(21,1fr);gap:3px}
+  #pd .pc{gap:2px}
+  #pd .bw i.b1 em{font-size:10px}
+}
 .chat{display:flex;flex-direction:column;gap:20px;max-width:860px;margin-top:40px}
 .chat .bub{filter:none}
 .chat .bub p.q{font-size:clamp(16px,2vw,19px);font-weight:700;line-height:1.9;margin:0;color:var(--ink);max-width:none}
@@ -457,12 +442,20 @@ footer a{color:#fff}
   .bub{padding:12px 14px}
   .bub::before{top:16px}
   .qs a{padding:20px 18px 52px}
-  .thd{padding:16px 14px}
-  .thq{padding:10px 12px}
+
   .rule{padding:16px}
   .pd{padding:16px 14px}
   .col{padding:22px 16px}
   .how blockquote{max-width:92%;padding:12px 16px}
+}
+@media(max-width:520px){
+  .bf{grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr);column-gap:5px}
+  .bf .hd{font-size:12px;line-height:1.5}
+  .bf .av{gap:2px;font-size:12px;white-space:nowrap}
+  .bf .av b{font-size:26px;margin:0 2px}
+  .bf .band{margin-inline:-4px}
+  #exT tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #exT td:first-child{overflow-wrap:anywhere}
 }
 </style>
 </head>
@@ -488,10 +481,14 @@ footer a{color:#fff}
     <p class="lead">とあるドラマで、国の「補正予算」についてこんなセリフがありました。<br>聞き流すには気になる一言です。</p>
     <p class="body">もし本当なら心配です。チェックが軽いなら、ふつうの予算では通りにくい事業を通すための「抜け道」として使われているかもしれません。<br>政府もこの点を課題ととらえ、2026年に「毎年の補正予算を前提にした予算編成との決別」を打ち出しました（<a href="#next">くわしくは最後に</a>）。<br>では見直しが始まる前、実際にはどう運用されていたのでしょうか。政府予算ビューを使い、国の約4,700事業の公開データから次の3つを調べてみました。</p>
     <p class="fnote" style="margin:14px 0 0">※永田町エンジニアチーム エディ個人による分析です。チームみらいの公式見解ではありません。</p>
+    <aside class="review-note" aria-label="編集部からの注記">
+      <b>2026年12月20日　政府予算ビューでの再検証</b><br>
+      原作の問いに沿って、会議録から開議時間を計り直し、行政事業レビューの再取得版で金額を照合しました。旧版と異なる箇所を本文と図に反映し、現在の評価と一致しない個別の指摘は掲載を保留しています。<a href="#data-source">使用データと変更点</a>
+    </aside>
     <div class="qs">
-      <a href="#q1"><span>問い 1</span>本当に精査は軽いのか？<em class="qa"><b>答え</b>新しい事業1つあたりの審議時間は当初予算の約10分の1</em></a>
-      <a href="#q2"><span>問い 2</span>急ぎではない事業が紛れ込んでいないか？<em class="qa"><b>答え</b>73の事業が4年以上、補正予算だけで続いていた</em></a>
-      <a href="#q3"><span>問い 3</span>中身の説明が薄い事業が通っていないか？<em class="qa"><b>答え</b>低い点が付く割合は当初予算の約1.6倍</em></a>
+      <a href="#q1"><span>問い 1</span>本当に精査は軽いのか？<em class="qa"><b>答え</b>開議時間を新設事業数で割ると当初の約6分の1</em></a>
+      <a href="#q2"><span>問い 2</span>急ぎではない事業が紛れ込んでいないか？<em class="qa"><b>答え</b>73事業に5年のうち4年以上、補正予算が付いた</em></a>
+      <a href="#q3"><span>問い 3</span>中身の説明が薄い事業が通っていないか？<em class="qa"><b>答え</b>検証可能性が4点以下の割合は約1.6倍</em></a>
     </div>
   </div>
 </section>
@@ -499,8 +496,8 @@ footer a{color:#fff}
 <section id="q0">
   <div class="wrap">
     <div class="ql q"><b>まず前提</b>補正予算とは？</div>
-    <h2 class="big">緊急の支出に限って<br>年度の途中で追加する予算。</h2>
-    <p class="mean">国の予算は政府が約4か月かけて査定し、国会で約2か月審議して決めるのが基本です。これを「当初予算」と呼びます。<br><strong>災害のように待てない支出に限って年度の途中に追加できるのが「補正予算」です。</strong></p>
+    <h2 class="big">予算が決まったあとで<br>必要に応じて見直す予算。</h2>
+    <p class="mean">年度が始まる前に編成するのが当初予算です。<br><strong>その後、災害への対応などで追加や変更が必要になったときに組むのが補正予算です。</strong></p>
     <div class="fig">
       <h3>予算が決まるまでにかかった時間</h3>
       <p class="fsub">2025年度の当初予算と2024年度の補正予算を、実際の日付で並べました。</p>
@@ -514,16 +511,16 @@ footer a{color:#fff}
       </div>
       <div class="legend"><span><i style="background:var(--ph-gov)"></i>政府の査定</span><span><i style="background:var(--ph-diet)"></i>国会の審議</span><span><i style="background:var(--ph-use)"></i>使える期間</span></div>
     </div>
-    <p class="mean" style="margin:36px 0 0"><strong>法律（財政法29条）は補正予算に載せてよいものを「予算作成後に生じた事由に基づき、特に緊要となった経費」に限っています。</strong></p>
+    <p class="body" style="margin:36px 0 0"><a href="https://laws.e-gov.go.jp/law/322AC0000000034#Mp-At_29">財政法第29条</a>は、予算作成後の事情で特に緊急に必要になった経費などに加え、国の法律上・契約上の義務に必要な経費の不足を補う場合や、予算作成後の事情による追加以外の変更も定めています。</p>
   </div>
 </section>
 
 <section id="q1">
   <div class="wrap">
     <div class="ql q"><b>問い 1</b>本当に精査は軽いのか？</div>
-    <h2 class="big">チェックは実際に軽い。</h2>
-    <p class="mean">新しく始める事業ほど時間をかけて吟味するはずです。<br><strong>ところが補正予算では、新しい事業1つあたりの審議時間が当初予算の<span class="n">約10分の1</span>しかありません。</strong></p>
-    <p class="ast" style="margin:-18px 0 28px">※すべての事業の数で割っても約4割です。下の図で切り替えて比べられます。</p>
+    <h2 class="big">衆議院予算委員会の開議時間を<br>新設事業数で割ると？</h2>
+    <p class="mean">2024年度の予算案を扱った委員会の開議時間は、当初が78時間25分、補正が18時間5分でした。<br><strong>それぞれ新設事業数で割ると約26分と約4分。補正は当初の<span class="n">約6分の1</span>です。</strong></p>
+    <p class="review-note">委員会全体の時間を機械的に割った目安です。個別の事業に費やした時間や、審査の厳しさは測れません。予算の総額で割ると、補正のほうが長くなります。</p>
     <div class="fig">
       <div class="segc" id="mChips" role="group" aria-label="何あたりで比べるか"></div>
       <h3 id="mT"></h3>
@@ -533,74 +530,77 @@ footer a{color:#fff}
     </div>
     <div class="three">
       <div><b>経済対策の決定から約1週間</b>経済対策の決定から補正予算案の決定まで2024年度も2025年度も7日でした。</div>
-      <div><b>補正予算に公聴会の義務なし</b>当初予算では必ず開く公聴会が補正予算では義務づけられていません。</div>
-      <div><b>補正予算の規模は十数兆円</b>2024年度が13.9兆円、2025年度が18.3兆円。セリフの「20兆円規模」に近い額です。</div>
+      <div><b>公聴会の扱い</b><a href="https://www.shugiin.go.jp/Internet/itdb_annai.nsf/html/statics/shiryo/dl-dietlaw.htm">国会法第51条</a>では、総予算と重要な歳入法案について公聴会を義務づけています。</div>
+      <div><b>一般会計の補正の規模</b><a href="https://www.mof.go.jp/public_relations/finance/202502/202502c.html">2024年度は約13.9兆円</a>、<a href="https://www.mof.go.jp/public_relations/finance/202602/202602c.html">2025年度は約18.3兆円</a>の増額です。</div>
     </div>
     <h3 class="voice">国の財政を点検する有識者会議からこんな声も</h3>
     <div class="note-card" style="margin-top:0">
       <svg class="who" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#e9eae7"/><circle cx="32" cy="25" r="10.500" fill="#8f9390"/><path fill="#8f9390" d="M11 66c0-13 9.500-21 21-21s21 8 21 21z"/></svg>
       <div class="bub">
       <p class="q">「補正であると査定が大分甘くなって、それで当初よりは補正のほうが要求しやすい」</p>
-      <p class="src">財政制度等審議会 増田分科会長代理（2026年3月12日の会見。省庁側から見た事情の説明として）</p>
+      <p class="src">財政制度等審議会 増田分科会長代理（<a href="https://www.mof.go.jp/about_mof/councils/fiscal_system_council/sub-of_fiscal_system/proceedings/conference/20260312zaiseia.html">2026年3月12日の会見</a>。省庁側から見た事情の説明として）</p>
       </div>
     </div>
-    <p class="ast">※審議時間は当初予算69時間（<a href="https://www.shugiin.go.jp/internet/itdb_kaigiroku.nsf/html/kaigiroku/000121320240302009.htm" target="_blank" rel="noopener">2024年3月2日の衆議院本会議での発言</a>による）、補正予算約10時間（<a href="https://www.shugiin.go.jp/internet/itdb_gian.nsf/html/gian/keika/1DDDAF2.htm" target="_blank" rel="noopener">2024年12月9〜12日の衆議院での審査</a>の会議記録からの推計）で計算した目安です。予算の総額あたりで比べると差はほぼありません。当初予算の約7割を、社会保障費・国債費・地方交付税のように制度で額がほぼ決まる経費が占めるためです。これを除くと差が出ます（図の「社会保障費などを除く額あたり」）。</p>
+    <details id="meeting-source">
+      <summary>会議録19回分と計算方法を見る</summary>
+      <p>衆議院予算委員会で当該予算を議題にした日を対象に、開議から散会までの分数から会議録に時刻のある休憩を引きました。休憩後に再開しなかった日は休憩開始までです。趣旨説明・採決や他の議事を含み、速記中止の時間は差し引いていません。分科会・公聴会・地方での意見聴取・本会議・参議院の時間は対象外です。</p>
+      <p>初出時の当初69時間・補正約10時間は、双方を同じ基準で計り直した結果に更新しました。日付のリンクから各回の会議録を開けます。</p>
+      <div id="meeting-list"></div>
+      <p>分母の新設事業は、開始年度が2024年度以降で、2024年度の当初予算が正額の183事業（補正のある事業も含む）と、当初が0円か空欄で補正が正額の261事業です。事業数全体では、予算現額が正額のうち当初が正額の4,041事業と、補正が正額の1,435事業を数えます。金額で割るときは財務省の<a href="https://www.mof.go.jp/public_relations/finance/202402/202402d.html">一般会計当初予算</a>と<a href="https://www.mof.go.jp/public_relations/finance/202502/202502c.html">一般会計の補正による増額</a>を使います。</p>
+    </details>
   </div>
 </section>
 
 <section id="q2">
   <div class="wrap">
     <div class="ql q"><b>問い 2</b>急ぎではない事業が紛れ込んでいないか？</div>
-    <h2 class="big">急ぎとは思えない事業が<br>実際に通っている。</h2>
-    <p class="mean">毎年必要な事業なら毎年の当初予算に載せるのが自然です。<br><strong>なのに<span class="n" id="n73"></span>の事業は5年間一度も当初予算に載らず、5年のうち4年以上「緊急の追加」だけで予算が付いています。</strong></p>
+    <h2 class="big">補正予算が何年も続く事業を<br>調べてみた。</h2>
+    <p class="mean">毎年必要な事業なら毎年の当初予算に載せるのが自然です。<br><strong>2021〜2025年度に当初予算の正額を確認できず、4年以上補正予算が付いた事業が、原作の除外条件を適用すると<span class="n" id="n73"></span>件ありました。</strong></p>
     <div class="fig">
-      <h3>補正予算だけで5年間続いている事業</h3>
+      <h3>5年のうち4年以上、補正予算が付いた事業</h3>
       <p class="fsub">1行が1事業。左の5本が当初予算、右の5本が補正予算（2021〜2025年度）。棒が高いほどその事業の中で額が大きい年。</p>
-      <div class="legend" style="margin:0 0 18px"><span><i style="height:2px;border-radius:0;background:#b9bcb8;vertical-align:1px"></i>その年度は予算なし</span><span><i style="background:var(--supp)"></i>その年度に予算あり（棒が高いほどその事業の中で額が大きい）</span><span>21〜25は年度（21＝2021年度）</span></div>
+      <div class="legend"><span>横線は0円</span><span>点線の枠は空欄</span><span>印なしは年度行なし</span><span><i style="background:var(--supp)"></i>補正予算に正額の記載あり</span><span>21〜25は年度（21＝2021年度）</span></div>
       <div class="pd" id="pd" aria-live="polite"></div>
       <div class="mx" id="mx"></div>
       <div class="more mxm"><button type="button" class="btn" id="mxMore">73事業をすべて見る</button></div>
-      <p class="ast" style="margin-top:16px">たとえば「高速道路料金割引」は毎年78億円、「廃炉・汚染水・処理水対策事業」は149〜181億円で額がほとんど変わりません。行を押すと上のグラフがその事業に切り替わります。政府予算ビューの詳細は、グラフの横の「政府予算ビューで見る」から開けます。</p>
+      <p class="ast" style="margin-top:16px">たとえば「高速道路料金割引」の補正予算は毎年約78億円、「廃炉・汚染水・処理水対策事業」は年約149〜181億円でした。行を押すと上のグラフがその事業に切り替わります。政府予算ビューの詳細は、グラフの横の「政府予算ビューで見る」から開けます。</p>
     </div>
-    <p class="ast">※2021〜2025年度に当初予算がゼロで、4年以上補正予算が付いた事業。災害復旧・コロナ関連の12事業は除いています（含めると<span id="n85"></span>事業）。急な対応が要る分野なので外しましたが、同じ対応が何年も続くなら当初予算に載せるべきだという見方もあります。</p>
+    <p class="review-note">73事業の当初予算は、のべ365事業年度のうち0円明記が86、空欄が267、年度行なしが12です。5年とも0円の記載があるのは9月取得版の61事業から、12月の再取得版で4事業になりました。空欄や年度行のない年に予算がなかったとは判断できません。原作と同じく、抽出した<span id="n85"></span>事業から災害復旧などの12事業を除いています。除外したIDは<a href="#data-source">使用データと変更点</a>に記載しました。</p>
 
-    <p class="mean sub2">補正予算の強みは、緊急の支出に対して翌年度の当初予算を待たずに使えることです。<br><strong>なのに<span class="n">6割</span>の事業はその年度のうちに1円も支払われていません。</strong></p>
+    <p class="mean sub2">次に、2024年度の補正予算額がその年度の予算現額と一致した事業を調べました。<br><strong>294事業のうち執行額に0円と記載されているのは<span class="n">95事業</span>。別の86事業は空欄です。</strong></p>
     <div class="fig">
-      <h3>補正予算だけで予算が付いた事業と年度内の支払い</h3>
+      <h3>補正予算額と予算現額が一致した294事業の執行額</h3>
       <p class="fsub" id="dsub"></p>
       <div class="dots" id="dots" aria-hidden="true"></div>
-      <div class="legend"><span><i style="background:var(--supp);border-radius:50%"></i>年度内の支払いゼロ</span><span><i style="background:#d9dad6;border-radius:50%"></i>年度内に支払いあり</span></div>
+      <div class="legend"><span><i style="background:var(--supp);border-radius:50%"></i>0円明記 95件</span><span><i style="border:1px solid #737b80;border-radius:50%"></i>空欄 86件</span><span><i style="background:#d9dad6;border-radius:50%"></i>正額 113件</span></div>
     </div>
-    <p class="body" style="margin-top:22px">成立から年度末までは約3か月半で、支払いが翌年度になること自体は珍しくありません。ただ、それなら4月から使える<strong>翌年度の当初予算でも間に合った</strong>可能性があります。当初予算に載せていれば、ふつうの査定と国会審議を受けていたはずです。</p>
-    <p class="ast">※2024年度に当初予算・前年度繰越がなく、補正予算だけが計上された事業。「支払い」は執行額（その年度に支出した額）です。年度内に契約や交付決定まで進んだかどうかはこのデータでは分かりません。繰り越すこと自体は違法ではありません。会計検査院も2022年度の補正予算だけで新設された科目の翌年度繰越率が54.3%（歳出全体は11.1%）だったと報告しています。</p>
+    <p class="review-note">2026年9月25日取得の2025年版では0円が181事業（補正予算計約5,322億円）でした。同じ2025年版を12月20日に再取得すると、そのうち86事業の執行額は空欄でした。全294事業のうち0円と確認できるのは約32％です。空欄も合わせると約62％ですが、空欄から執行の有無は分かりません。</p>
+    <p class="ast">当初予算・前年度からの繰越し・予備費等が0円か空欄で、補正予算額が正額かつ予算現額と一致する事業を抽出しました。契約や交付決定の時期、緊急性は執行額だけでは分かりません。別の年度を対象にした<a href="https://report.jbaudit.go.jp/org/r05/2023-r05-0546-0.htm">会計検査院の検査報告</a>では、2022年度の補正のみの85科目で翌年度繰越率が54.3％、歳出全体では11.1％でした。</p>
   </div>
 </section>
 
 <section id="q3">
   <div class="wrap">
     <div class="ql q"><b>問い 3</b>中身の説明が薄い事業が通っていないか？</div>
-    <h2 class="big">補正予算で新しく作った事業は<br>説明が薄いものが多い。</h2>
-    <p class="mean">新しく始める事業は何を達成するのかを説明できるはずです。<br><strong>同じAIが同じ基準で採点すると、低い点が付く割合は補正予算で新設した事業のほうが<span class="n">約1.6倍</span>でした。</strong></p>
+    <h2 class="big">成果を第三者が確かめられるか。<br>AIの点数を比べた。</h2>
+    <p class="mean">検証可能性が10点満点で4点以下の事業は、当初のグループで166件中60件、補正のグループで261件中150件。<br><strong>4点以下の割合は、補正のほうが<span class="n">約1.6倍</span>でした。</strong></p>
     <div class="fig">
       <h3>政府予算ビュー「成果を第三者が確かめられるか」の点数の分布</h3>
-      <p class="fsub">2024年度に新設された事業をAIがレビューシートを読んで10点満点で採点。左が当初予算で新設、右が補正予算で新設。棒の長さはそれぞれの中での割合。</p>
+      <p class="fsub">開始年度が2024年度以降の事業の2024年度実績を比較。左は当初が正額で補正の増額なし、右は当初が0円か空欄で補正が正額。小数点以下は切り上げ、0〜1点は1の段にまとめました。棒の長さは各グループ内での割合です。</p>
       <div class="bf" id="bf"></div>
     </div>
-    <h3 class="thh">点が低かった事業の中身を見る</h3>
-    <p class="fsub">2024年度の補正予算で新設された事業から、額が大きく点が低かった6つ。事業を選ぶと、レビューシートに登録されている内容が出ます。</p>
-    <div class="thw"><div class="thl" id="thinL" role="group" aria-label="事業を選ぶ"></div><div class="thd" id="thinD" aria-live="polite"></div></div>
-    <p class="ast">※上の6事業は、AIが低い点を付けた事業の例です。概要と指標は2024年度の行政事業レビューシートに登録された内容で、長いものは途中で切っています。AI評価は公開資料に基づく独自基準の試行で、政府の公式評価でも、事業の良し悪しの結論でもありません。新しい事業は実績がなく点が下がりやすいため、同じ年に新設された事業どうしで比べています。</p>
+    <p class="review-note"><b>評価の読み方</b>　427件のうち201件（当初75件、補正126件）は、成果指標の再確認が必要なため、該当の個別所見を保留しています。集計にはこれらの点数も含みます。再確認中の201件を除くと、4点以下は当初が91件中22件（24％）、補正が135件中60件（44％）です。初出時の6事業の点数と現在の表示が一致しないため、個別の指摘は掲載を保留しました。<a href="/quality?fiscalYear=2024">評価一覧</a>は公開資料に基づく独自の試行です。政府の公式評価ではありません。</p>
   </div>
 </section>
 
 <section class="concl dark">
   <div class="wrap">
     <div class="kl"><b>結論</b><span>「補正予算はほとんど精査されない」って本当？</span></div>
-    <h2 class="big">補正予算は<span class="mk">短い期間</span>で決まり、<br><span class="mk">急ぎとは思えない事業</span>が通っていた。</h2>
+    <h2 class="big">補正予算の委員会は<span class="mk">短期間</span>。<br>精査の程度は、時間だけでは分からない。</h2>
     <ul class="sum">
-      <li><div class="sq"><b>問い 1</b>本当に精査は軽いのか？</div><div class="sa"><b>答え</b><span>補正予算では、新しい事業1つあたりの国会審議時間が当初予算の約10分の1でした。</span></div></li>
-      <li><div class="sq"><b>問い 2</b>急ぎではない事業が紛れ込んでいないか？</div><div class="sa"><b>答え</b><span><i id="n73c"></i>の事業が5年間一度も当初予算に載らず補正予算だけで続いています。補正予算だけで予算が付いた事業の6割は年度内に1円も支払われていません。</span></div></li>
-      <li><div class="sq"><b>問い 3</b>中身の説明が薄い事業が通っていないか？</div><div class="sa"><b>答え</b><span>成果を第三者が確かめにくいとして低い点が付く割合は、補正予算で新設した事業のほうが約1.6倍でした。</span></div></li>
+      <li><div class="sq"><b>問い 1</b>本当に精査は軽いのか？</div><div class="sa"><b>答え</b><span>衆議院予算委員会の開議時間を新設事業数で割ると、補正は当初の約6分の1。予算総額あたりでは逆に約1.9倍です。</span></div></li>
+      <li><div class="sq"><b>問い 2</b>急ぎではない事業が紛れ込んでいないか？</div><div class="sa"><b>答え</b><span>当初予算の正額が確認できず、4年以上補正予算が付いた事業が<i id="n73c"></i>件。別に調べた294事業は、執行額0円が95件、空欄が86件。これだけで緊急性は判断できません。</span></div></li>
+      <li><div class="sq"><b>問い 3</b>中身の説明が薄い事業が通っていないか？</div><div class="sa"><b>答え</b><span>AIの検証可能性が4点以下の割合は補正のグループで約1.6倍。再確認中の評価も含みます。</span></div></li>
     </ul>
   </div>
 </section>
@@ -610,12 +610,12 @@ footer a{color:#fff}
     <div class="ql rz"><b>公平のために</b></div>
     <h2 class="sec">この分析を読むときの注意</h2>
     <div class="fair">
-      <div><h3>規模は補正予算全体の約<span id="sp"></span></h3>5年間ずっと補正予算だけの<span id="n73b"></span>事業に付いた額は2024年度で<span id="s24"></span>。補正予算の大半がおかしいという話ではありません。<div class="scale"><i id="sbar"></i></div><span class="mn" id="scap"></span></div>
+      <div><h3>補正増額分の約<span id="sp"></span></h3>問い2の<span id="n73b"></span>事業に付いた額は2024年度で<span id="s24"></span>。分母はレビュー掲載事業の正の補正額の合計で、減額は含みません。<div class="scale"><i id="sbar"></i></div><span class="mn" id="scap"></span></div>
       <div><h3>意図まではデータから分からない</h3>データが示すのは「通っている」という事実です。このような運用が行われている意図までは分かりません。</div>
-      <div><h3>入札の競争性には差がなかった</h3>競争入札で応札が1者だけだった割合は当初予算の事業が<span id="fa"></span>、補正予算だけの事業が<span id="fb"></span>。発注の段階で補正予算だけ甘いとは言えません。</div>
+      <div><h3>1者応札の割合は近い</h3>2024年度の競争入札で、応札が1者だった明細は当初のグループで8,126件中3,887件（<span id="fa"></span>）、補正のグループで604件中293件（<span id="fb"></span>）です。対象の事業や契約が異なるため、割合だけで競争性は判断できません。</div>
       <div><h3>調べていないこと</h3>ドラマで描かれていた「中抜き」は今回は調べていません。確かめたのは「精査されない」というセリフだけです。</div>
-      <div><h3>補正予算で進めると決めていた事業も含む</h3><span id="n73d"></span>事業には、国土強靱化の5か年加速化対策（2021〜2025年度）やTPP関連の対策のように、政府があらかじめ補正予算で進めると決めていた事業も含まれます。</div>
-      <div><h3>AIの点数は始まった時期の影響を受ける</h3>補正予算で新しく作った事業は年度内に約3か月半しか使えず、実績の欄が空になりやすくなります。点数の差にはこの影響も含まれます。</div>
+      <div><h3>補正予算が続く背景はさまざま</h3><span id="n73d"></span>事業には複数年にわたる対策も含まれます。補正予算が続いた理由を調べるには、個々の事業の計画や予算要求の経緯も確かめる必要があります。</div>
+      <div><h3>AIの点数は始まった時期の影響を受ける</h3>2024年度の補正予算の成立から年度末までは約3か月半です。事業の開始が遅いほど実績を記載できる期間が短く、点数に影響した可能性があります。</div>
       <div style="grid-column:1/-1"><h3>見たのは国会の審議まで</h3>予算のチェックには、省庁での検討、財務省の査定、国会の審議、使ったあとの検証の4つの段階があります。このページが比べたのは主に国会の審議です。省庁や財務省でどれだけ検討されたかは見ていません。</div>
     </div>
   </div>
@@ -630,14 +630,14 @@ footer a{color:#fff}
       <div class="avw d"><svg class="who" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#e9eae7"/><circle cx="32" cy="25" r="10.500" fill="#8f9390"/><path fill="#8f9390" d="M11 66c0-13 9.500-21 21-21s21 8 21 21z"/></svg><span>片山財務大臣</span></div>
       <div class="bub">
       <p class="q">「毎年度補正予算が組まれることを前提としていたような<span class="bt">予算編成とは決別</span>し、補正予算は緊要性の高いものに限定して、恒常的な施策については原則当初予算で措置していく」</p>
-      <p class="src">2026年6月4日 衆議院予算委員会</p>
+      <p class="src"><a href="https://www.shugiin.go.jp/internet/itdb_kaigiroku.nsf/html/kaigiroku/001822120260604014.htm">2026年6月4日 衆議院予算委員会</a></p>
       </div>
     </div>
-    <p class="body" style="margin-top:32px">次に確かめたいのは、補正予算だけで続いてきた73事業が当初予算に移るかどうかです。答えは3つの段階で分かっていきます。</p>
+    <p class="body" style="margin-top:32px">次に確かめたいのは、問い2で取り上げた73事業が当初予算に移るかどうかです。答えは3つの段階で分かっていきます。</p>
     <ol class="steps s3">
-      <li><b>2026年12月下旬</b><span>政府の2027年度予算案が決まります。73事業が当初予算に載ったかどうかが分かります。</span></li>
+      <li><b>2026年12月下旬</b><span>政府の2027年度予算案で、対応する当初予算を確認できるか調べます。</span></li>
       <li><b>2027年の秋</b><span>行政事業レビューのデータが例年この時期に更新されます。事業ごとの当初予算の額を同じ方法で確かめられます。</span></li>
-      <li><b>2027年の秋から冬</b><span>補正予算が組まれるとすればこの時期です。同じ事業がまた補正予算に入らなければ、運用が変わったと言えます。</span></li>
+      <li><b>2027年の秋から冬</b><span>補正予算が組まれるとすればこの時期です。当初と補正の両方を確認し、事業名や区分の変更にも注意します。</span></li>
     </ol>
   </div>
 </section>
@@ -654,21 +654,25 @@ footer a{color:#fff}
         <select id="exS" aria-label="並び順"><option value="s">補正額が大きい順</option><option value="e">執行率が低い順</option><option value="n">補正の年数が多い順</option></select>
       </div>
       <div class="ctrl">
-        <label><input type="checkbox" id="exO"> 補正予算だけ</label>
-        <label><input type="checkbox" id="exZ"> 年度内の執行ゼロ</label>
-        <label><input type="checkbox" id="exN"> 当初予算に載ったことがない</label>
+        <label><input type="checkbox" id="exO"> 補正額＝予算現額（問い2）</label>
+        <label><input type="checkbox" id="exZ"> 執行額が0円と明記</label>
+        <label><input type="checkbox" id="exN"> 当初に正額の記載なし（21〜25年度）</label>
         <span id="exCnt" class="mn" style="margin-left:auto"></span>
       </div>
       <div class="tw"><table id="exT"></table></div>
       <div class="more"><button class="btn" id="exMore">もっと見る</button></div>
     </div>
-    <details>
+    <details id="data-source">
       <summary>このページで使ったデータ</summary>
       <ul class="tight">
-        <li><b>予算と執行</b>は、<a href="https://rssystem.go.jp/download-csv/2025">行政事業レビュー見える化サイト</a>の<a href="https://rssystem.go.jp/files/2025/rs/2-1_RS_2025_%E4%BA%88%E7%AE%97%E3%83%BB%E5%9F%B7%E8%A1%8C_%E3%82%B5%E3%83%9E%E3%83%AA.zip">2025年版「2-1 予算・執行サマリ」（公式ZIP）</a>を使い、当初・補正・繰越・執行額を事業ごとに5年分集計しました。</li>
-        <li><b>事業の概要と開始年度、AI評価の点数と理由、契約方式と応札者数</b>：team-mirai-volunteer/rs-vis の公開データ。</li>
-        <li>対象は行政事業レビューの対象事業（国の予算全体の約27%）。2024年度に予算現額がある4,714事業を主に使いました。</li>
-        <li>当初予算&gt;0で補正なし=「当初予算の事業」、当初が0で補正&gt;0=「補正予算だけの事業」。新設事業は開始年度が2024年度以降の事業です。</li>
+        <li><b>予算と執行</b>は、<a href="https://rssystem.go.jp/download-csv/2025">行政事業レビュー見える化サイト</a>の<a href="https://rssystem.go.jp/files/2025/rs/2-1_RS_2025_%E4%BA%88%E7%AE%97%E3%83%BB%E5%9F%B7%E8%A1%8C_%E3%82%B5%E3%83%9E%E3%83%AA.zip">2025年版「2-1 予算・執行サマリ」（公式ZIP）</a>を使いました。問い2の図と一覧は12月20日の再取得版です。リンク先は同じ年版でも差し替えられることがあります。政府予算ビューの事業詳細では参照版が異なる場合があります。</li>
+        <li>2026年9月25日取得版（初出時の集計を再現）<br>ZIP SHA-256　<code>6540aa6a8902a061656233c4888e164b3596e9592a86cde4df9d1afe6064d1b6</code></li>
+        <li>2026年12月20日再取得版（今回の照合）<br>ZIP SHA-256　<code>b75aa23477677ed30d06b45495e9e269797f628521e78a93765a1206e689a67f</code></li>
+        <li>事業名、開始年度と検証可能性の点数は政府予算ビューの2025年版を参照。点数は2026年12月20日の再集計時点。</li>
+        <li>対象は行政事業レビューシート掲載事業で、国の予算全体とは範囲が異なります。2024年度に予算現額が正額の4,714事業を主に使いました。</li>
+        <li>問い2で原作に合わせて除いた12事業のIDは158、1312、1470、1607、1979、2024、2145、2810、2862、3663、3667、3668です。災害対策や復興支援など、除外範囲には分析者の判断が含まれます。</li>
+        <li>1者応札の比較は開始年度を問わず、予算現額が正の事業が対象です。当初は当初予算が正で補正による増額がない3,096事業、補正は当初が0円か空欄で補正が正の490事業です。後者は繰越しなどを含み、問い2の294事業より広い範囲です。2025年版の契約方式データから、一般・指名競争入札で応札者数が1以上の明細を数えました。同じ事業に複数の明細がある場合があります。</li>
+        <li>問い1の新設事業のうち、当初と補正がともに正額の17事業は問い3の比較から除きました。当初のグループには補正減額の1事業を含みます。</li>
       </ul>
     </details>
   </div>
@@ -678,13 +682,13 @@ footer a{color:#fff}
   <div class="wrap">
     <div class="ql"><b>このページの作り方</b></div>
     <h2 class="sec">このページは「政府予算ビュー」とAIで作りました</h2>
-    <p class="body">政府予算ビューはチームみらいが公開しているオープンデータプラットフォームです。国の約5,000事業と約2万7,000の支出先のデータを人にもAIにも読みやすい形に整えています。</p>
+    <p class="body">政府予算ビューはチームみらいが公開しているオープンデータプラットフォームです。行政事業レビューに載っている事業と支出先のデータを人にもAIにも読みやすい形に整えています。</p>
     <p class="body">このページも、そのデータをAIに読ませて作りました。手順は次の4つです。</p>
     <h3 class="mh">作った手順</h3>
     <ol class="how">
       <li><div><b>データを手元に置いてAIを開く</b><p>政府予算ビューのデータを丸ごと自分のパソコンにダウンロードし、そのフォルダでClaude Code（AIに作業を頼めるツール）を開きました。次のプロンプトはここに貼っています。</p><p style="font-size:13.5px;color:var(--ink3);margin-top:8px">データと準備のしかたは<a href="https://github.com/team-mirai-volunteer/rs-vis" target="_blank" rel="noopener">GitHub</a>で公開しています。</p></div></li>
       <li><div><b>問いをAIと一緒に立てる</b><p>気になったセリフをそのまま伝えて、データで確かめられる問いの候補を出してもらいました。そこから3つに絞っています。</p><blockquote>最近見たドラマで「補正予算はほとんど精査されない」というセリフがあったんだよね。これがどれくらい本当か気になるから、このデータで確かめてみたい。確かめられそうな問いを10個出してくれる？ それぞれ、使うデータと、分かること・分からないことも教えて。</blockquote></div></li>
-      <li><div><b>データで確かめる</b><p>問いごとに集計を頼みました。補正予算だけで予算が付いた事業を全件拾い、当初予算・補正予算・実際に使われた額を5年分並べ、新しく作られた事業の概要とAI評価を読み、契約のやり方を比べています。</p><blockquote>じゃあ2つ目の問いからいこう。2021〜2025年度に当初予算がゼロで、補正予算が4年以上付いた事業を全部拾ってほしい。災害復旧とコロナ関連は分けて数えてね。結果はCSVにも保存しておいて。</blockquote></div></li>
+      <li><div><b>データで確かめる</b><p>問いごとに集計を頼みました。補正予算だけで予算が付いた事業を全件拾い、当初予算・補正予算・実際に使われた額を5年分並べ、新しく作られた事業の概要とAI評価を読み、契約のやり方を比べています。</p><blockquote>じゃあ2つ目の問いからいこう。2021〜2025年度に当初予算の正の額が確認できず、補正予算が4年以上付いた事業を全部拾ってほしい。当初予算は0円、空欄、年度行なしを区別して。災害復旧などを除外する場合は事業IDも残してね。結果はCSVにも保存しておいて。</blockquote></div></li>
       <li><div><b>ページにして見ながら直す</b><p>集計結果をAIに1枚のページにしてもらい、表示を見ながら言葉・図・順番を直しました。</p></div></li>
     </ol>
     <p class="ast" style="margin-top:22px">※国会の審議時間や予算が決まった日付は政府予算ビューにないデータです。分析の途中で、AIが国会の会議録や政府の公表資料から調べて足しています。</p>
@@ -713,11 +717,17 @@ footer a{color:#fff}
 <div id="tip"></div>
 
 <script>
-const D={"pure24":{"n":294,"zero":181,"zeroS":5322.3},"tot24":{"n":4714,"S":136345.5,"nS":1435,"nSupp":490},"dist":{"init":[1,5,25,29,19,2,11,35,31,8],"supp":[8,40,59,43,10,7,21,39,29,5]},"nw":[183,261,0.3614,0.5747],"nI":4041,"regStat":[[85,54969.7,57,22],[73,32474.1,49,20]],"reg24":6115,"reg":[["3649","中小企業生産性革命推進事業","経済産業省",[2001,1979,0.0,3400,3400],2019],["715","デジタル基盤改革支援補助金","総務省",[317,0.0,5163,194,559],2020],["3658","日本政策金融公庫出資金（中小企業者向け）","経済産業省",[1403,663,613,0.0,40],2019],["3265","TPP等関連農業農村整備事業","農林水産省",[382,423,423,381,154],2015],["3279","畜産・酪農収益力強化総合対策基金等事業","農林水産省",[502,324,130,301,448],2015],["3280","産地生産基盤パワーアップ事業","農林水産省",[310,306,310,110,80],2015],["3525","廃炉・汚染水・処理水対策事業","経済産業省",[176,149,175,172,181],2013],["3406","水産業競争力強化緊急事業","水産庁",[102,75,135,152,218],2015],["275","健康・医療分野におけるムーンショット型研究開発等事業","内閣府",[50,80,365,0.0,120],2019],["19919","訪問診療等におけるオンライン資格確認等の導入に係る財政支援","厚生労働省",[null,173,170,196,37],2022],["19916","マイナンバーカードと健康保険証の一体化に伴うシステム改修等","厚生労働省",[null,56,408,47,24],2022],["5999","事業環境変化対応型支援事業","経済産業省",[null,113,112,112,148],2021],["4347","高速道路料金割引","国土交通省",[78,78,78,78,78],2013],["1615","国立研究開発法人理化学研究所施設整備に必要な経費","文部科学省",[36,40,51,111,100],2003],["3136","グローバル産地生産流通基盤強化緊急対策","農林水産省",[4.8,17,74,69,83],2019],["19913","共通算定モジュール開発等事業","厚生労働省",[null,8.8,87,94,42],2022],["3132","新市場開拓プロジェクト事業（令和７年度補正：新市場開拓プロジェクト緊急対策）","農林水産省",[4.0,76,60,64,21],2018],["1585","国立大学・高等専門学校における練習船の整備","文部科学省",[46,39,51,55,29],2004],["3454","農産物等輸出拡大施設整備事業","農林水産省",[48,50,55,55,0.0],2015],["19915","予防接種事務デジタル化等事業","厚生労働省",[null,6.9,49,66,58],2022],["96","戦略的広報経費（国内）","内閣府",[49,31,28,29,30],2013],["1696","国立研究開発法人防災科学技術研究所施設整備に必要な経費","文部科学省",[13,13,33,36,65],2001],["3499","みどりの食料システム戦略緊急対策事業","農林水産省",[25,30,27,38,40],2021],["1325","日・ASEAN統合基金拠出金","外務省",[2.7,111,3.8,3.9,1.5],2005],["1674","国立研究開発法人物質・材料研究機構設備整備費補助","文部科学省",[32,25,21,31,1.1],2012],["3230","担い手確保・経営強化支援事業","農林水産省",[23,23,23,27,8.6],2015],["5531","開発途上国向け医薬品研究開発支援事業","厚生労働省",[4.0,22,27,28,23],2012],["1727","国立研究開発法人日本原子力研究開発機構設備整備費","文部科学省",[0.0,2.4,3.0,5.3,93],2013],["1305","国際連合プロジェクト・サービス機関(UNOPS)拠出金（任意拠出金）","外務省",[9.2,33,16,18,20],2011],["3404","沖縄漁業基金事業","水産庁",[20,15,15,25,22],2013],["1676","国立研究開発法人物質・材料研究機構施設整備に必要な経費","文部科学省",[18,20,6.9,22,29],2001],["3162","畜産物輸出コンソーシアム推進対策事業","農林水産省",[22,22,18,15,14],2020],["1237","国際連合食糧農業機関（ＦＡＯ）拠出金","外務省",[3.3,32,24,16,9.8],1952],["1472","独立行政法人国立青少年教育振興機構施設整備に必要な経費","文部科学省",[45,7.7,5.2,13,9.6],2006],["3421","水産基盤整備事業（TPP対策）","水産庁",[10,4.7,14,13,18],2015],["1776","独立行政法人日本スポーツ振興センター研究施設整備費補助金","スポーツ庁",[15,16,9.3,7.9,11],2011],["3281","加工施設再編等緊急対策事業","農林水産省",[19,9.5,12,14,0.0],2015],["3152","輸出ターゲット国における輸出支援体制の確立緊急対策のうち輸出先国・地域における規…","農林水産省",[null,7.6,11,12,20],2021],["1307","世界保健機関（WHO）拠出金","外務省",[9.2,14,7.4,8.6,8.4],2025],["420","地域企業経営人材マッチング促進事業","金融庁",[19,8.4,7.2,4.3,5.2],2020],["2029","輸出環境整備緊急対策事業","農林水産省",[4.0,9.5,9.6,9.8,11],2020],["1922","国立研究開発法人海洋研究開発機構施設整備費補助","文部科学省",[3.0,25,1.8,2.4,9.1],2004],["1304","国際赤十字・赤新月社連盟拠出金（任意拠出金）","外務省",[7.1,8.6,11,3.2,8.8],1988],["1837","独立行政法人国立科学博物館施設整備に必要な経費","文化庁",[9.8,2.4,8.3,5.8,6.9],2002],["2153","国立研究開発法人日本原子力研究開発機構施設整備に必要な経費","文部科学省",[3.8,3.9,5.2,7.5,11],2005],["1841","独立行政法人国立文化財機構施設整備に必要な経費","文化庁",[12,3.3,4.8,5.3,3.0],2001],["2015","医療施設非常用自家発電装置施設整備事業","厚生労働省",[5.0,4.1,4.1,4.2,7.9],2020],["1843","独立行政法人日本芸術文化振興会施設整備に必要な経費","文化庁",[9.1,2.5,3.1,5.0,3.4],2003],["1876","国連大学の施設整備","文部科学省",[9.2,0.7,2.0,3.1,4.4],2010],["3156","輸出物流構築緊急対策事業","農林水産省",[5.0,5.0,4.5,4.5,0.0],2020],["1326","国際連合工業開発機関（ＵＮＩＤＯ）拠出金","外務省",[2.4,3.2,1.6,8.2,3.6],1987],["97","戦略的広報経費（国際）","内閣府",[1.3,3.5,3.4,3.6,3.6],2013],["3409","漁業担い手確保緊急支援事業","水産庁",[1.2,2.5,2.5,4.5,4.5],2019],["2026","医療施設浸水対策事業","厚生労働省",[2.9,2.9,2.9,2.6,2.6],2020],["3300","園芸産地における事業継続強化対策","農林水産省",[2.6,2.6,2.6,2.6,1.9],2020],["6241","脱炭素移行に向けた二国間クレジット制度（JCM）の推進事業","環境省",[null,4.0,2.0,1.5,1.5],2022],["1239","経済協力開発機構国際エネルギー機関（ＩＥＡ）拠出金","外務省",[2.2,4.0,0.0,0.5,2.0],1975],["1448","独立行政法人教職員支援機構施設整備に必要な経費","文部科学省",[1.3,1.9,1.8,1.6,2.0],2001],["5898","食品産業の国際競争力強化緊急対策事業","農林水産省",[null,4.0,1.3,1.3,1.0],2021],["2012","医療施設給水設備強化等促進事業","厚生労働省",[1.3,1.0,1.0,1.6,1.5],2020],["1320","国際貿易センター(International Trade Centre(ITC))拠出金","外務省",[0.5,1.3,0.5,2.1,1.8],2016],["1182","国際刑事警察機構（ICPO）拠出金","外務省",[0.6,0.9,2.1,0.3,2.2],2016],["6332","国際連合開発計画（UNDP）拠出金","外務省",[null,2.5,1.0,0.8,1.0],2021],["4441","独立行政法人海技教育機構施設整備費補助金","国土交通省",[0.0,1.2,1.6,1.5,0.9],2015],["2598","独立行政法人酒類総合研究所施設整備費補助金","国税庁",[0.0,1.0,1.3,1.3,1.5],2022],["2893","生活保護業務のデジタル化等に向けた調査研究委託事業","厚生労働省",[0.9,0.9,0.9,0.9,0.9],2020],["3058","医療施設ブロック塀整備事業","厚生労働省",[1.9,1.9,0.2,0.2,0.2],2020],["3254","中山間地域所得確保推進事業","農林水産省",[1.0,1.0,0.8,0.8,0.5],2020],["3113","公共サービスメッシュの整備に伴う医療保険者等向け中間サーバーの改修経費","厚生労働省",[1.1,1.2,0.0,0.6,0.8],2024],["5516","地域のデジタル実装に向けたフォローアップ調査事業","内閣府",[null,0.6,1.0,1.1,1.1],2022],["5657","障害福祉システムの標準化に向けた標準仕様書作成・改定事業","厚生労働省",[null,1.1,0.8,0.9,0.9],2021],["121","地方創生臨時交付金効果促進事業","内閣府",[0.6,0.6,0.5,0.3,0.3],2020],["5510","登記事項証明書の添付省略の推進に係る調査事業","デジタル庁",[null,0.9,0.3,0.2,0.2],2022]],"contracts":[0.4783,0.4851],"pj":[["7629","物価高騰対応重点支援地方創生臨時交付金","内閣府",0,17351,34120,21519.5,12306,2023,3,1],["3730","燃料油価格激変緩和対策事業","経済産業省",0,10324,19507,19506.8,0,2021,3,1],["3522","ポスト５Ｇ情報通信システム基盤強化研究開発事業（AI基盤モデル及び先端半導体関連技術開発事業）","経済産業省",0,9902,9902,9901.8,0,2019,5,0],["19958","先端半導体の国内生産拠点の確保","経済産業省",0,4714,4714,4713.9,0,2021,3,1],["3649","中小企業生産性革命推進事業","経済産業省",0,3400,3400,3399.9,0,2019,4,1],["4448","防災・安全交付金","国土交通省",8217,3336,17354,10992.9,6321,2012,5,0],["5389","米軍再編関係経費","防衛省",1702,3307,8348,4760.8,3570,2006,5,0],["7259","電気・ガス価格激変緩和対策等事業","経済産業省",0,3194,11347,9766.5,1352,2022,3,1],["4562","河川等災害復旧事業","国土交通省",462,3141,7839,3804.3,3881,1926,5,0],["1527","公立学校施設整備費","文部科学省",685,2076,4598,2063.7,2343,1958,5,0],["4","情報システムの整備（情報通信技術調達等適正・効率化推進費）","デジタル庁",4803,2054,2694,1760.2,885,2021,5,0],["4032","道路事業（直轄・改築等）","国土交通省",7082,1952,13194,8973.7,4216,1952,5,0],["7116","蓄電池の製造サプライチェーン強靱化支援事業費","経済産業省",2300,1778,4078,4078.0,0,2022,2,0],["21055","子育てグリーン住宅支援事業","国土交通省",0,1750,1750,0.9,1749,2024,1,1],["4479","北海道開発事業","国土交通省",5176,1734,8740,6829.1,1898,1951,5,0],["19935","宇宙戦略基金事業","文部科学省",0,1550,1550,1550.0,0,2023,3,1],["4052","河川改修事業","国土交通省",1917,1430,5399,3316.8,2082,1926,5,0],["4176","道路事業（補助等）","国土交通省",4591,1422,9444,6155.3,3283,1952,5,0],["7153","中堅・中小・スタートアップ企業の賃上げに向けた省力化等の大規模成長投資補助金","経済産業省",0,1400,2400,593.9,1400,2023,3,0],["7463","断熱窓への改修促進等による住宅の省エネ・省CO2加速化支援事業（経済産業省・国土交通省連携事業）","環境省",0,1350,2693,980.7,1349,2022,3,1],["20916","医療施設等経営強化緊急支援事業","厚生労働省",0,1305,1305,0.0,1305,2024,2,1],["7268","クリーンエネルギー自動車導入促進補助金","経済産業省",0,1100,2391,495.5,1100,2022,3,0],["7159","宇宙戦略基金事業","経済産業省",0,1000,1000,1000.0,0,2023,3,1],["20976","鉱物サプライチェーン多角化・安定化事業","経済産業省",0,922,922,918.7,3,2025,2,1],["20891","地域未来交付金","内閣府",0,907,907,0.0,1325,2024,2,0],["20908","介護人材確保・職場環境改善等事業","厚生労働省",0,806,806,0.2,806,2024,1,1],["20987","グローバルサウス未来志向型共創等事業（令和6年度補正）","経済産業省",0,581,581,424.0,157,2024,2,1],["7187","高効率給湯器導入促進による家庭部門の省エネルギー推進事業費補助金","経済産業省",0,580,1158,559.5,580,2022,3,1],["20829","脱炭素志向型住宅の導入支援事業（経済産業省・国土交通省連携事業）","環境省",0,500,500,0.0,500,2024,2,1],["20955","ポスト５Ｇ情報通信システム基盤強化研究開発事業(量子コンピュータの産業化に向けた開発の加速事業)","経済産業省",0,495,495,495.0,495,2024,2,1]]};
+const D={"pure24":{"n":294,"zero":95,"blank":86,"zeroS":3381.80136,"oldZero":181,"oldZeroS":5322.3},"tot24":{"n":4714,"S":136345.53771,"nS":1435,"nSupp":490},"dist":{"init":[1,5,25,29,19,2,11,35,31,8],"supp":[8,40,59,43,10,7,21,39,29,5]},"nw":[183,261,0.3614,0.5747],"nI":4041,"regStat":[[85,54969.7,57,22],[73,32474.1,49,20]],"reg24":6115.12157,"reg":[["3649","中小企業生産性革命推進事業","経済産業省",[2000.59,1978.9,null,3399.86201,3399.99477],2019,["blank","blank","zero","blank","blank"]],["715","デジタル基盤改革支援補助金","総務省",[316.81,null,5163.11515,194.07459,559.38467],2020,["blank","zero","blank","blank","blank"]],["3658","日本政策金融公庫出資金（中小企業者向け）","経済産業省",[1403.0,663.0,613.0,null,40.0],2019,["blank","blank","blank","blank","blank"]],["3265","TPP等関連農業農村整備事業","農林水産省",[382.44,422.67,423.19,381.08,153.89],2015,["blank","blank","blank","blank","blank"]],["3279","畜産・酪農収益力強化総合対策基金等事業","農林水産省",[502.06,324.07,130.0,301.0,448.15],2015,["blank","blank","blank","blank","blank"]],["3280","産地生産基盤パワーアップ事業","農林水産省",[310.0,306.0,310.0,110.0,80.0],2015,["blank","blank","blank","blank","blank"]],["3525","廃炉・汚染水・処理水対策事業","経済産業省",[176.19,149.1,174.98,171.47769,180.85192],2013,["zero","zero","zero","blank","blank"]],["3406","水産業競争力強化緊急事業","水産庁",[101.88,74.99,135.0,151.967,217.8],2015,["blank","blank","blank","blank","blank"]],["275","健康・医療分野におけるムーンショット型研究開発等事業","内閣府",[50.0,80.0,365.0,null,119.92544869],2019,["zero","blank","zero","zero","blank"]],["19919","訪問診療等におけるオンライン資格確認等の導入に係る財政支援","厚生労働省",[null,173.2736,169.8411,196.51408,36.773],2022,["rowMissing","blank","blank","blank","blank"]],["19916","マイナンバーカードと健康保険証の一体化に伴うシステム改修等","厚生労働省",[null,55.7577,408.26165,46.78909,24.39615],2022,["rowMissing","blank","zero","blank","blank"]],["5999","事業環境変化対応型支援事業","経済産業省",[null,112.85,112.05,111.99825,148.18759],2021,["rowMissing","blank","blank","blank","blank"]],["4347","高速道路料金割引","国土交通省",[77.59,77.59,77.588,77.571,77.786],2013,["blank","blank","blank","blank","blank"]],["1615","国立研究開発法人理化学研究所施設整備に必要な経費","文部科学省",[35.7527,40.2152,51.2,110.9,99.7584],2003,["zero","zero","zero","zero","blank"]],["3136","グローバル産地生産流通基盤強化緊急対策","農林水産省",[4.8,16.69,74.03,69.33098,83.13137],2019,["blank","blank","blank","blank","blank"]],["19913","共通算定モジュール開発等事業","厚生労働省",[null,8.85,87.44,94.31914,41.86487],2022,["rowMissing","blank","blank","blank","blank"]],["3132","新市場開拓プロジェクト事業（令和７年度補正：新市場開拓プロジェクト緊急対策）","農林水産省",[4.0,76.0,60.0,63.48639,21.105],2018,["blank","blank","blank","blank","blank"]],["1585","国立大学・高等専門学校における練習船の整備","文部科学省",[45.47333,39.25706,51.05692,55.24768,28.56562],2004,["blank","blank","blank","blank","blank"]],["3454","農産物等輸出拡大施設整備事業","農林水産省",[48.0,50.0,55.0,55.0,null],2015,["blank","blank","blank","blank","blank"]],["19915","予防接種事務デジタル化等事業","厚生労働省",[null,6.93896,49.38725,65.97031,57.89039],2022,["rowMissing","blank","blank","blank","blank"]],["96","戦略的広報経費（国内）","内閣府",[49.36,30.69,28.08,28.92972,30.07352],2013,["blank","blank","blank","blank","blank"]],["1696","国立研究開発法人防災科学技術研究所施設整備に必要な経費","文部科学省",[12.60173,13.16255,33.25671,36.52802,65.3022],2001,["zero","zero","zero","blank","blank"]],["3499","みどりの食料システム戦略緊急対策事業","農林水産省",[25.175,30.0,27.0642,38.27673,40.0],2021,["zero","blank","blank","blank","blank"]],["1325","日・ASEAN統合基金拠出金","外務省",[2.73,111.0,3.81,3.86936,1.5],2005,["blank","blank","blank","blank","zero"]],["1674","国立研究開発法人物質・材料研究機構設備整備費補助","文部科学省",[31.7185,25.19128,21.001,30.8,1.06],2012,["blank","blank","blank","blank","blank"]],["3230","担い手確保・経営強化支援事業","農林水産省",[23.0,23.0,23.0,27.06688,8.625],2015,["blank","blank","blank","blank","blank"]],["5531","開発途上国向け医薬品研究開発支援事業","厚生労働省",[4.0,21.6,27.4,27.8,23.2],2012,["zero","zero","zero","zero","blank"]],["1727","国立研究開発法人日本原子力研究開発機構設備整備費","文部科学省",[null,2.42,3.0,5.291,92.62684],2013,["blank","blank","blank","blank","blank"]],["1305","国際連合プロジェクト・サービス機関(UNOPS)拠出金（任意拠出金）","外務省",[9.23,33.0,16.33553438,18.33364,20.49],2011,["blank","zero","blank","blank","blank"]],["3404","沖縄漁業基金事業","水産庁",[20.0,15.0,15.0,25.0,22.0],2013,["zero","zero","zero","zero","blank"]],["1676","国立研究開発法人物質・材料研究機構施設整備に必要な経費","文部科学省",[18.39475,20.30121,6.891,21.99,28.83792],2001,["blank","blank","blank","blank","blank"]],["3162","畜産物輸出コンソーシアム推進対策事業","農林水産省",[22.02,22.18,17.98,15.0,14.0],2020,["blank","blank","blank","blank","blank"]],["1237","国際連合食糧農業機関（ＦＡＯ）拠出金","外務省",[3.32,31.77,23.5866,16.5321,9.85],1952,["zero","blank","blank","blank","blank"]],["1472","独立行政法人国立青少年教育振興機構施設整備に必要な経費","文部科学省",[45.049,7.694,5.1942,12.66761,9.62981],2006,["zero","zero","zero","zero","zero"]],["3421","水産基盤整備事業（TPP対策）","水産庁",[10.19,4.71,14.38,12.81,18.08],2015,["blank","blank","blank","blank","blank"]],["1776","独立行政法人日本スポーツ振興センター研究施設整備費補助金","スポーツ庁",[15.413,15.939,9.3,7.94587,10.73087],2011,["zero","zero","zero","zero","zero"]],["3281","加工施設再編等緊急対策事業","農林水産省",[19.45,9.5,11.5,14.54,null],2015,["blank","blank","blank","blank","blank"]],["3152","輸出ターゲット国における輸出支援体制の確立緊急対策のうち輸出先国・地域における規…","農林水産省",[null,7.61,11.0042,12.08,20.44],2021,["rowMissing","blank","blank","blank","blank"]],["1307","世界保健機関（WHO）拠出金","外務省",[9.17,14.05,7.38,8.59096,8.3825],2025,["blank","blank","blank","blank","blank"]],["420","地域企業経営人材マッチング促進事業","金融庁",[19.31046,8.374,7.2,4.2937,5.15855],2020,["blank","blank","blank","blank","zero"]],["2029","輸出環境整備緊急対策事業","農林水産省",[4.05,9.48,9.6,9.75,10.626],2020,["blank","blank","blank","blank","blank"]],["1922","国立研究開発法人海洋研究開発機構施設整備費補助","文部科学省",[3.01939,24.95009,1.81,2.37,9.1118],2004,["blank","blank","blank","zero","blank"]],["1304","国際赤十字・赤新月社連盟拠出金（任意拠出金）","外務省",[7.08,8.64,11.09062,3.24953,8.768],1988,["blank","blank","blank","blank","blank"]],["1837","独立行政法人国立科学博物館施設整備に必要な経費","文化庁",[9.76,2.38,8.29,5.83742,6.93025],2002,["zero","blank","blank","blank","blank"]],["2153","国立研究開発法人日本原子力研究開発機構施設整備に必要な経費","文部科学省",[3.80061,3.92554,5.169,7.50851,10.67818],2005,["blank","zero","zero","zero","zero"]],["1841","独立行政法人国立文化財機構施設整備に必要な経費","文化庁",[11.76,3.3,4.77362,5.2954,3.01044],2001,["zero","blank","zero","zero","blank"]],["2015","医療施設非常用自家発電装置施設整備事業","厚生労働省",[4.95926,4.13272,4.13272,4.24521,7.8593],2020,["blank","blank","blank","blank","blank"]],["1843","独立行政法人日本芸術文化振興会施設整備に必要な経費","文化庁",[9.06,2.55,3.09646,5.03285,3.44121],2003,["zero","blank","blank","blank","blank"]],["1876","国連大学の施設整備","文部科学省",[9.1588,0.69885,1.9635,3.12232,4.3639],2010,["zero","zero","zero","zero","zero"]],["3156","輸出物流構築緊急対策事業","農林水産省",[4.99955,5.0,4.4996,4.5,null],2020,["blank","blank","blank","blank","blank"]],["1326","国際連合工業開発機関（ＵＮＩＤＯ）拠出金","外務省",[2.36,3.24,1.56,8.2288,3.56],1987,["blank","blank","blank","blank","blank"]],["97","戦略的広報経費（国際）","内閣府",[1.29,3.5,3.41,3.6234,3.6234],2013,["blank","blank","blank","blank","blank"]],["3409","漁業担い手確保緊急支援事業","水産庁",[1.16,2.5,2.5,4.50426,4.50426],2019,["blank","blank","blank","blank","blank"]],["2026","医療施設浸水対策事業","厚生労働省",[2.85046,2.85046,2.85046,2.62354,2.62354],2020,["blank","blank","blank","blank","blank"]],["3300","園芸産地における事業継続強化対策","農林水産省",[2.60012,2.60012,2.60012,2.60012,1.93643],2020,["blank","blank","blank","blank","blank"]],["6241","脱炭素移行に向けた二国間クレジット制度（JCM）の推進事業","環境省",[null,4.0,2.0,1.5,1.5],2022,["rowMissing","zero","zero","zero","blank"]],["1239","経済協力開発機構国際エネルギー機関（ＩＥＡ）拠出金","外務省",[2.21,4.0,null,0.5,2.0],1975,["blank","zero","zero","zero","blank"]],["1448","独立行政法人教職員支援機構施設整備に必要な経費","文部科学省",[1.27005,1.8565,1.84592,1.5679,1.98507],2001,["zero","zero","zero","zero","zero"]],["5898","食品産業の国際競争力強化緊急対策事業","農林水産省",[null,3.96,1.3,1.27907,1.0],2021,["rowMissing","blank","blank","blank","blank"]],["2012","医療施設給水設備強化等促進事業","厚生労働省",[1.34334,1.04482,1.04482,1.62616,1.52772],2020,["blank","blank","blank","blank","blank"]],["1320","国際貿易センター(International Trade Centre(ITC))拠出金","外務省",[0.52,1.31,0.50005,2.14673,1.84],2016,["blank","blank","blank","blank","blank"]],["1182","国際刑事警察機構（ICPO）拠出金","外務省",[0.62,0.94,2.09,0.298,2.1516],2016,["blank","blank","blank","blank","blank"]],["6332","国際連合開発計画（UNDP）拠出金","外務省",[null,2.5,1.0,0.83333,1.0],2021,["rowMissing","blank","blank","blank","blank"]],["4441","独立行政法人海技教育機構施設整備費補助金","国土交通省",[null,1.2,1.6,1.5,0.88754],2015,["blank","zero","zero","zero","blank"]],["2598","独立行政法人酒類総合研究所施設整備費補助金","国税庁",[null,1.03289,1.3,1.33397,1.45978],2022,["blank","blank","blank","blank","blank"]],["2893","生活保護業務のデジタル化等に向けた調査研究委託事業","厚生労働省",[0.93737,0.93737,0.93737,0.93737,0.93737],2020,["zero","zero","blank","zero","blank"]],["3058","医療施設ブロック塀整備事業","厚生労働省",[1.88267,1.88266,0.18827,0.18827,0.18827],2020,["blank","blank","zero","blank","blank"]],["3254","中山間地域所得確保推進事業","農林水産省",[1.0,1.0,0.8,0.8,0.5],2020,["blank","blank","blank","blank","blank"]],["3113","公共サービスメッシュの整備に伴う医療保険者等向け中間サーバーの改修経費","厚生労働省",[1.1088,1.24739,null,0.6072,0.83058],2024,["zero","zero","blank","blank","blank"]],["5516","地域のデジタル実装に向けたフォローアップ調査事業","内閣府",[null,0.6,0.98,1.11968,1.13283],2022,["rowMissing","zero","zero","zero","blank"]],["5657","障害福祉システムの標準化に向けた標準仕様書作成・改定事業","厚生労働省",[null,1.10076,0.83595,0.88875,0.91515],2021,["rowMissing","zero","zero","zero","zero"]],["121","地方創生臨時交付金効果促進事業","内閣府",[0.6,0.6,0.45,0.35,0.35],2020,["blank","blank","zero","zero","blank"]],["5510","登記事項証明書の添付省略の推進に係る調査事業","デジタル庁",[null,0.88,0.32,0.21998,0.23537],2022,["rowMissing","blank","zero","zero","zero"]]],"contracts":[0.4783,0.4851],"pj":[["7629","物価高騰対応重点支援地方創生臨時交付金","内閣府",null,17351.4237,34119.66050993,21519.4997,12306,2023,3,1,false],["3730","燃料油価格激変緩和対策事業","経済産業省",null,10324.24075,19506.77545,19506.77545,0,2021,3,1,false],["3522","ポスト５Ｇ情報通信システム基盤強化研究開発事業（AI基盤モデル及び先端半導体関連技術開発事業）","経済産業省",null,9901.78535,9901.78535,9901.78535,0,2019,5,0,true],["19958","先端半導体の国内生産拠点の確保","経済産業省",null,4713.91197,4713.91197,4713.91197,0,2021,3,1,true],["3649","中小企業生産性革命推進事業","経済産業省",null,3399.86201,3399.86201,3399.86201,0,2019,4,1,true],["4448","防災・安全交付金","国土交通省",8216.94,3335.93416,17353.5356083,10992.86851,6321,2012,5,0,false],["5389","米軍再編関係経費","防衛省",1702.3269,3307.18995,8348.14091,4760.78412,3570,2006,5,0,false],["7259","電気・ガス価格激変緩和対策等事業","経済産業省",null,3193.57187,11347.28851909,9766.49041211,1352,2022,3,1,false],["4562","河川等災害復旧事業","国土交通省",462.04526,3140.62403,7838.99457,3804.30709,3881,1926,5,0,false],["1527","公立学校施設整備費","文部科学省",685.02747,2075.65821,4597.46541,2063.70803,2343,1958,5,0,false],["4","情報システムの整備（情報通信技術調達等適正・効率化推進費）","デジタル庁",4803.27293,2054.12304,2694.3204305,1760.20514575,885,2021,5,0,false],["4032","道路事業（直轄・改築等）","国土交通省",7082.35,1951.563,13194.38420763,8973.69998817,4216,1952,5,0,false],["7116","蓄電池の製造サプライチェーン強靱化支援事業費","経済産業省",2300.0,1778.0,4078.0,4078.0,0,2022,2,0,false],["21055","子育てグリーン住宅支援事業","国土交通省",null,1750.0,1750.0,0.92,1749,2024,1,1,true],["4479","北海道開発事業","国土交通省",5176.03047,1733.90456,8739.73463,6829.11396,1898,1951,5,0,false],["19935","宇宙戦略基金事業","文部科学省",0.0,1550.0,1550.0,1550.0,0,2023,3,1,true],["4052","河川改修事業","国土交通省",1916.87907,1430.06218,5398.6081,3316.75554,2082,1926,5,0,false],["4176","道路事業（補助等）","国土交通省",4591.26,1422.46285,9443.45065613,6155.28659763,3283,1952,5,0,false],["7153","中堅・中小・スタートアップ企業の賃上げに向けた省力化等の大規模成長投資補助金","経済産業省",null,1399.55999,2399.55999,593.92972,1400,2023,3,0,false],["7463","断熱窓への改修促進等による住宅の省エネ・省CO2加速化支援事業（経済産業省・国土交通省連携事業）","環境省",null,1350.0,2693.01984,980.72302369,1349,2022,3,1,false],["20916","医療施設等経営強化緊急支援事業","厚生労働省",null,1304.64239,1304.64239,0.0,1305,2024,2,1,true],["7268","クリーンエネルギー自動車導入促進補助金","経済産業省",null,1099.99908,2390.98317,495.53522,1100,2022,3,0,false],["7159","宇宙戦略基金事業","経済産業省",null,1000.0,1000.0,1000.0,0,2023,3,1,true],["20976","鉱物サプライチェーン多角化・安定化事業","経済産業省",null,921.655,921.655,918.655,3,2025,2,1,true],["20891","地域未来交付金","内閣府",null,907.0,907.0,null,1325,2024,2,0,true],["20908","介護人材確保・職場環境改善等事業","厚生労働省",null,805.64281,805.64281,0.1633745,806,2024,1,1,true],["20987","グローバルサウス未来志向型共創等事業（令和6年度補正）","経済産業省",null,580.9929,580.9929,424.0,157,2024,2,1,true],["7187","高効率給湯器導入促進による家庭部門の省エネルギー推進事業費補助金","経済産業省",null,579.99998,1157.73057,559.53327,580,2022,3,1,false],["20829","脱炭素志向型住宅の導入支援事業（経済産業省・国土交通省連携事業）","環境省",null,500.0,500.0,0.0,500,2024,2,1,true],["20955","ポスト５Ｇ情報通信システム基盤強化研究開発事業(量子コンピュータの産業化に向けた開発の加速事業)","経済産業省",null,494.98197,494.98197,494.98197,495,2024,2,1,true]],"minutes":{"initial":[["20240202",2,18,[990,1008]],["20240205",3,421,[597,737,780,1061]],["20240206",4,425,[538,722,780,1021]],["20240207",5,427,[540,723,780,1024]],["20240208",6,424,[540,723,780,1021]],["20240209",7,432,[540,728,780,1024]],["20240213",8,185,[540,725]],["20240214",9,427,[538,724,780,1021]],["20240215",10,185,[540,725]],["20240219",11,182,[540,722]],["20240221",12,249,[780,1029]],["20240222",13,422,[540,720,780,1022]],["20240226",14,428,[537,721,780,1024]],["20240301",15,134,[1051,1185]],["20240302",16,346,[540,886]]],"supplementary":[["20241209",2,8,[1170,1178]],["20241210",3,422,[537,720,780,1019]],["20241211",4,424,[538,721,780,1021]],["20241212",5,231,[537,768]]]},"source":{"checked":"2026-12-20","archive":"6540aa6a8902a061656233c4888e164b3596e9592a86cde4df9d1afe6064d1b6","linked":"b75aa23477677ed30d06b45495e9e269797f628521e78a93765a1206e689a67f"},"review":[75,126]};
 const $=s=>document.querySelector(s);
 const pct=(v,d=0)=>(v*100).toFixed(d)+'%';
 const oku=v=>{if(v==null)return '–';if(Math.abs(v)>=10000)return (v/10000).toFixed(v>=100000?1:2)+'兆円';if(Math.abs(v)>=100)return Math.round(v).toLocaleString()+'億円';return (Math.round(v*10)/10)+'億円';};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function showSource(){
+  if(location.hash==='#data-source') document.getElementById('data-source').open=true;
+}
+window.addEventListener('hashchange',showSource);
+document.querySelectorAll('a[href="#data-source"]').forEach(a=>a.addEventListener('click',()=>{document.getElementById('data-source').open=true}));
+showSource();
 const url=pid=>`/quality?fiscalYear=2024&detail=${pid}`;
 const ico='<svg class="xl" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.500H2.500v7h7V7M7 2h3v3M10 2L5.500 6.500"/></svg>';
 /* hero: plain red paper slips drifting down (decorative). Each slip is a bent sheet drawn as one smooth shape on a canvas. */
@@ -782,41 +792,62 @@ if(matchMedia('(max-width:700px)').matches){
 const tip=$('#tip');
 document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');if(t){tip.textContent=t.dataset.tip;tip.style.display='block';tip.style.left=Math.max(8,Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=(e.clientY-38)+'px';}else tip.style.display='none';});
 
-/* Q1 unit chart: 4 ways to divide the deliberation hours (from v3) */
-const H0=69,H1=10;
+/* 本委員会の会議録。日付、号数、開議分数、各区間の開始・終了（0時からの分数）。 */
+const duration=mins=>Math.floor(mins/60)+'時間'+mins%60+'分';
+const clockText=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+function renderMeetings(rows,session,title){
+  const total=rows.reduce((sum,row)=>sum+row[2],0);
+  $('#meeting-list').insertAdjacentHTML('beforeend','<h3>'+title+'　'+duration(total)+'</h3><ol>'+rows.map(([date,no,minutes,intervals])=>{
+    const href='https://www.shugiin.go.jp/internet/itdb_kaigiroku.nsf/html/kaigiroku/0018'+session+date+String(no).padStart(3,'0')+'.htm';
+    const spans=intervals.flatMap((start,i)=>i%2?[]:[clockText(start)+'〜'+clockText(intervals[i+1])]);
+    return '<li><a href="'+href+'">'+Number(date.slice(4,6))+'月'+Number(date.slice(6))+'日 第'+no+'号</a>　'+spans.join('、')+'（'+minutes+'分）</li>';
+  }).join('')+'</ol>');
+  return total;
+}
+const M0=renderMeetings(D.minutes.initial,213,'当初予算'),M1=renderMeetings(D.minutes.supplementary,216,'補正予算');
+const H0=M0/60,H1=M1/60;
 const MET={
- nw:{chip:'新しい事業あたり',t:'新しい事業1つあたりの国会審議時間',s:'衆議院予算委員会の審議時間をその予算で新しく始まった事業の数で割ったもの（2024年度）。四角1つが1分。',a:D.nw[0],b:D.nw[1],la:`新設${D.nw[0]}事業`,lb:`新設${D.nw[1]}事業`,blk:60,msg:'補正予算は当初予算の約10分の1。新しく始める事業で比べると差がいちばん大きくなります。'},
- pol:{chip:'社会保障費などを除く額あたり',t:'社会保障費などを除いた予算1兆円あたりの国会審議時間',s:'審議時間を予算の額で割ったもの（2024年度）。当初予算は社会保障費・国債費・地方交付税を除いた約30兆円で計算。四角1つが10分。',a:30.1,b:13.9,la:'30.1兆円',lb:'13.9兆円',blk:600,msg:'補正予算は当初予算の約3分の1。当初予算112.6兆円から社会保障費・国債費・地方交付税を除いた約30兆円で割っています。制度で額がほぼ決まる経費を外した、その年の判断で中身を決める部分にあたります。補正予算13.9兆円はそのまま比べています。'},
- prj:{chip:'事業数あたり',t:'事業1つあたりの国会審議時間',s:'審議時間をその予算が付いた事業の数で割ったもの（2024年度、行政事業レビューの対象事業）。四角1つが6秒。',a:D.nI,b:D.tot24.nS,la:`${D.nI.toLocaleString()}事業`,lb:`${D.tot24.nS.toLocaleString()}事業`,blk:6,msg:'補正予算は当初予算の約4割。'},
- amt:{chip:'予算額あたり',t:'予算1兆円あたりの国会審議時間',s:'審議時間を予算の総額で割ったもの（2024年度）。四角1つが5分。',a:112.6,b:13.9,la:'112.6兆円',lb:'13.9兆円',blk:300,msg:'総額で割るとほぼ同じに見えます。ただし当初予算112.6兆円のうち約82兆円は、社会保障費・国債費・地方交付税のように制度で額がほぼ決まる経費です。これを除いて比べると、補正予算は当初予算の約3分の1になります。'}};
+ nw:{chip:'新しい事業あたり',t:'新しい事業1つあたりの委員会の開議時間',s:'衆議院予算委員会の開議時間をその予算で新しく始まった事業の数で割ったもの（2024年度）。四角1つが1分。',a:D.nw[0],b:D.nw[1],la:`新設${D.nw[0]}事業`,lb:`新設${D.nw[1]}事業`,blk:60,msg:'1事業あたりの目安は当初が約26分、補正が約4分。審議が特定の事業に集中していたかどうかは分かりません。'},
+ pol:{chip:'社会保障費などを除く額あたり',t:'社会保障費などを除いた予算1兆円あたりの委員会の開議時間',s:'開議時間を予算の額で割ったもの（2024年度）。当初予算は社会保障費・国債費・地方交付税を除いた約30兆円で計算。四角1つが10分。',a:30.1,b:13.9,la:'30.1兆円',lb:'13.9兆円',blk:600,msg:'当初予算側だけ社会保障関係費・国債費・地方交付税交付金等を除いた参考比較です。補正の1兆円あたりの開議時間は当初の約半分です。'},
+ prj:{chip:'事業数あたり',t:'事業1つあたりの委員会の開議時間',s:'開議時間をその予算が付いた事業の数で割ったもの（2024年度、行政事業レビューの対象事業）。四角1つが6秒。',a:D.nI,b:D.tot24.nS,la:`${D.nI.toLocaleString()}事業`,lb:`${D.tot24.nS.toLocaleString()}事業`,blk:6,msg:'当初は約70秒、補正は約45秒。対象の事業数で割ると補正は当初の約65％です。'},
+ amt:{chip:'予算額あたり',t:'予算1兆円あたりの委員会の開議時間',s:'開議時間を一般会計の当初総額・補正増額で割ったもの（2024年度）。四角1つが5分。',a:112.6,b:13.9,la:'112.6兆円',lb:'13.9兆円',blk:300,msg:'一般会計の当初予算総額と補正による増額を分母にすると、1兆円あたりの開議時間は補正が当初の約1.9倍です。分母によって見え方が変わります。'}};
 const dur=s=>s>=5400?`約${(s/3600).toFixed(1)}時間`:s>=90?`約${Math.round(s/60)}分`:`約${Math.round(s)}秒`;
 const blk=(n,c)=>Array.from({length:Math.round(n)},()=>`<i style="background:${c}"></i>`).join('');
 function drawM(k){
   const x=MET[k],sa=H0*3600/x.a,sb=H1*3600/x.b;
   $('#mT').textContent=x.t;$('#mS').textContent=x.s;$('#mMsg').textContent=x.msg;
-  $('#unit').innerHTML=`<div class="nm">当初予算<small>${x.la}・約${H0}時間</small></div><div class="blocks">${blk(sa/x.blk,'var(--init)')}<b>${dur(sa)}</b></div><div class="nm">補正予算<small>${x.lb}・約${H1}時間</small></div><div class="blocks">${blk(sb/x.blk,'var(--supp)')}<b>${dur(sb)}</b></div>`;
+  $('#unit').innerHTML=`<div class="nm">当初予算<small>${x.la}・${duration(M0)}</small></div><div class="blocks">${blk(sa/x.blk,'var(--init)')}<b>${dur(sa)}</b></div><div class="nm">補正予算<small>${x.lb}・${duration(M1)}</small></div><div class="blocks">${blk(sb/x.blk,'var(--supp)')}<b>${dur(sb)}</b></div>`;
   document.querySelectorAll('#mChips button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
 }
 $('#mChips').innerHTML=['nw','prj','pol','amt'].map(k=>`<button type="button" data-k="${k}">${MET[k].chip}</button>`).join('');
 $('#mChips').addEventListener('click',e=>{const b=e.target.closest('button');if(b)drawM(b.dataset.k)});
 drawM('nw');
 
-/* Q2 matrix: [pid,name,min,S[5],start] */
+/* Q2 matrix: [pid,name,min,S[5],start,initialStatus[5]] */
 const n73=D.regStat[1][0];
 $('#n73').textContent=n73;$('#n73d').textContent=n73;$('#n73c').textContent=n73;$('#n73b').textContent=n73;$('#n85').textContent=D.regStat[0][0];
 const hd=`<div class="row hd"><span></span><span class="hc"><b>当初予算</b><span class="yr"><i>21</i><i>22</i><i>23</i><i>24</i><i>25</i></span></span><span class="hc s"><b>補正予算</b><span class="yr"><i>21</i><i>22</i><i>23</i><i>24</i><i>25</i></span></span></div>`;
-const rowH=r=>{const mx=Math.max(...r[3].map(v=>v||0));
-  const t=`${r[1]}（${r[2]}・${r[4]}年度開始）補正：`+r[3].map((v,i)=>(21+i)+'年度 '+(v>0?oku(v):'なし')).join('／');
-  return `<div class="row" data-i="${D.reg.indexOf(r)}"><div class="rw"><button type="button" class="rn">${esc(r[1])}</button></div><div class="cells b"><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i></div><div class="cells b">${r[3].map(v=>v>0?`<i style="height:${Math.max(v/mx*100,14).toFixed(0)}%"></i>`:'<i class="z"></i>').join('')}</div></div>`};
+const initText=state=>state==='rowMissing'?'行なし':state==='blank'?'空欄':'0円';
+const rowH=r=>{
+  const mx=Math.max(...r[3].map(v=>v||0));
+  const tip=r[3].map((v,i)=>(2021+i)+'年度 当初 '+initText(r[5][i])+'、補正 '+(r[5][i]==='rowMissing'?'行なし':v==null?'空欄':oku(v))).join('／');
+  const cell=(state,v)=>state==='rowMissing'?'<i class="none"></i>':v==null?'<i class="gap"></i>':v===0?'<i class="z"></i>':'<i style="height:'+Math.max(v/mx*100,14).toFixed(0)+'%"></i>';
+  const a=r[5].map(s=>cell(s,s==='zero'?0:null)).join('');
+  const b=r[3].map((v,i)=>cell(r[5][i],v)).join('');
+  return '<div class="row" data-i="'+D.reg.indexOf(r)+'"><div class="rw"><button type="button" class="rn" aria-label="'+esc(r[1]+' '+tip)+'">'+esc(r[1])+'</button></div><div class="cells b">'+a+'</div><div class="cells b">'+b+'</div></div>';
+};
 const half=Math.ceil(D.reg.length/2);
 $('#mx').innerHTML=[D.reg.slice(0,half),D.reg.slice(half)].map(a=>`<div>${hd}${a.map(rowH).join('')}</div>`).join('');
 /* Q2 detail: one project's five years */
 function drawPD(i){
   const r=D.reg[i],S=r[3],mx=Math.max(...S.map(v=>v||0)),sum=S.reduce((a,v)=>a+(v||0),0),n=S.filter(v=>v>0).length;
-  const cols=S.map((v,k)=>v==null
-    ?`<div class="yc"><div class="bw"><i class="b0" style="height:0;min-height:0"><em>事業なし</em></i></div><span>${2021+k}</span></div>`
-    :`<div class="yc"><div class="bw"><i class="b0" data-tip="${2021+k}年度 当初予算：なし"><em>0円</em></i><i class="b1" style="height:${v>0?Math.max(v/mx*100,2):0}%" data-tip="${2021+k}年度 補正予算：${v>0?oku(v):'なし'}"><em>${v>0?oku(v):'0'}</em></i></div><span>${2021+k}</span></div>`).join('');
-  $('#pd').innerHTML=`<div><div class="pk">選んだ事業</div><h4>${esc(r[1])}</h4><p class="pm">${esc(r[2])}・${r[4]}年度開始</p><p class="ps">当初予算は5年間<b>ゼロ</b>。補正予算は<b>${n}</b>回、計<b>${oku(sum)}</b>。</p><a class="go" href="${url(r[0])}" target="_blank" rel="noopener">政府予算ビューで見る${ico}</a></div><div><div class="pc">${cols}</div><div class="legend"><span><i style="background:var(--ink)"></i>当初予算</span><span><i style="background:var(--supp)"></i>補正予算</span><span>年度</span></div></div>`;
+  const cols=S.map((v,k)=>{
+    const state=r[5][k],init=initText(state),paid=v==null?'空欄':oku(v);
+    if(state==='rowMissing')return '<div class="yc"><div class="bw"></div><span>'+(2021+k)+'</span><small>行なし</small></div>';
+    const h=v>0?Math.max(v/mx*100,2):0;
+    return '<div class="yc"><div class="bw"><i class="b1" style="height:'+h+'%;min-height:0" data-tip="'+(2021+k)+'年度 補正予算 '+paid+'"><em>'+paid+'</em></i></div><span>'+(2021+k)+'</span><small data-tip="'+(2021+k)+'年度 当初予算 '+init+'">'+init+'</small></div>';
+  }).join('');
+  $('#pd').innerHTML=`<div><div class="pk">選んだ事業</div><h4>${esc(r[1])}</h4><p class="pm">${esc(r[2])}・${r[4]}年度開始</p><p class="ps">当初予算は${["zero","blank","rowMissing"].map(s=>[s,r[5].filter(v=>v===s).length]).filter(([,count])=>count).map(([s,count])=>(s==="zero"?"0円明記":initText(s))+"が"+count+"年").join("、")}。補正予算は<b>${n}</b>回、計<b>${oku(sum)}</b>。</p><a class="go" href="${url(r[0])}" target="_blank" rel="noopener">政府予算ビューで見る${ico}</a></div><div><div class="pc">${cols}</div><div class="legend"><span><i style="background:var(--supp)"></i>補正予算</span><span>年度の下は当初予算の記載</span></div></div>`;
   document.querySelectorAll('#mx .row[data-i]').forEach(e=>e.classList.toggle('sel',+e.dataset.i===i));
 }
 $('#mxMore').addEventListener('click',()=>{const o=$('#mx').classList.toggle('open');$('#mxMore').textContent=o?'たたむ':`${n73}事業をすべて見る`;if(!o)$('#mx').scrollIntoView({block:'start'})});$('#mxMore').textContent=`${n73}事業をすべて見る`;
@@ -825,50 +856,36 @@ drawPD(Math.max(0,D.reg.findIndex(r=>r[0]==='4347')));
 
 /* Q2 dots */
 const p=D.pure24;
-$('#dsub').textContent=`点1つが1事業。2024年度に補正予算だけで予算が付いた${p.n}事業のうち${p.zero}事業（${oku(p.zeroS)}）は年度内の支払いがゼロでした。`;
-$('#dots').innerHTML=Array.from({length:p.n},(_,i)=>`<i${i<p.zero?' class="z"':''}></i>`).join('');
+$('#dsub').textContent=`点1つが1事業。0円明記は${p.zero}事業（補正予算計${oku(p.zeroS)}）、空欄は${p.blank}事業、執行額が正額の事業は${p.n-p.zero-p.blank}事業でした。`;
+$('#dots').innerHTML=Array.from({length:p.n},(_,i)=>'<i class="'+(i<p.zero?'z':i<p.zero+p.blank?'missing':'paid')+'"></i>').join('');
 
 /* Q3 butterfly */
-const AVG=[5.93,4.70]; /* mean score of projects newly started in FY2024: initial-only vs supplementary-only (from v3 data) */
+const AVG=[5.93,4.70]; /* 2025年版の検証可能性の平均。再確認中を含む。 */
 const dI=D.dist.init,dS=D.dist.supp,tI=dI.reduce((a,b)=>a+b),tS=dS.reduce((a,b)=>a+b),bm=Math.max(...dI.map(v=>v/tI),...dS.map(v=>v/tS));
-let bf=`<div class="band"></div><div class="l hd" style="grid-row:1">当初予算で新設（${tI}事業）</div><div class="sc mn" style="grid-row:1">点数</div><div class="r hd" style="grid-row:1">補正予算で新設（${tS}事業）</div><div class="l av" style="grid-row:2">平均<b>${AVG[0].toFixed(1)}</b>点</div><div class="r av s" style="grid-row:2">平均<b>${AVG[1].toFixed(1)}</b>点</div>`;
+let bf=`<div class="band"></div><div class="l hd" style="grid-row:1">当初・増額なし<br>（${tI}事業）</div><div class="sc mn" style="grid-row:1">点数</div><div class="r hd" style="grid-row:1">補正・当初正額なし<br>（${tS}事業）</div><div class="l av" style="grid-row:2">平均<b>${AVG[0].toFixed(1)}</b>点</div><div class="r av s" style="grid-row:2">平均<b>${AVG[1].toFixed(1)}</b>点</div>`;
 for(let k=9;k>=0;k--){const a=dI[k]/tI,b=dS[k]/tS,gr=` style="grid-row:${12-k}"`;
-  bf+=`<div class="l"${gr} data-tip="当初で新設：${k+1}点 ${dI[k]}事業（${pct(a,1)}）"><span class="v">${pct(a)}</span><i style="width:${a/bm*78}%;background:var(--init)"></i></div><div class="sc"${gr}>${k+1}</div><div class="r"${gr} data-tip="補正で新設：${k+1}点 ${dS[k]}事業（${pct(b,1)}）"><i style="width:${b/bm*78}%;background:var(--supp)"></i><span class="v">${pct(b)}</span></div>`;}
-bf+=`<div class="zone" style="grid-row:13"><i></i>色の付いたエリアが低い点のグループ（4点以下）：当初予算で新設 ${pct(D.nw[2])}・補正予算で新設 ${pct(D.nw[3])}</div>`;
+  bf+=`<div class="l"${gr} data-tip="当初：${k===0?"0〜1点":k+"点超〜"+(k+1)+"点"} ${dI[k]}事業（${pct(a,1)}）"><span class="v">${pct(a)}</span><i style="width:${a/bm*78}%;background:var(--init)"></i></div><div class="sc"${gr}>${k+1}</div><div class="r"${gr} data-tip="補正：${k===0?"0〜1点":k+"点超〜"+(k+1)+"点"} ${dS[k]}事業（${pct(b,1)}）"><i style="width:${b/bm*78}%;background:var(--supp)"></i><span class="v">${pct(b)}</span></div>`;}
+bf+=`<div class="zone" style="grid-row:13"><i></i>色の付いたエリアが低い点のグループ（4点以下）：当初 ${pct(D.nw[2])}・補正 ${pct(D.nw[3])}</div>`;
 $('#bf').innerHTML=bf;
 
-/* Q3 thin examples: what the review sheet actually registers (rs-vis public data) */
-const TH=[{"pid":"20916","name":"医療施設等経営強化緊急支援事業","min":"厚生労働省","amt":1305,"er":2.0,"why":"登録は活動指標のみで実績なく概要にも成果数値なし","ov":"・設備導入や生産性向上の取組を進める医療機関等(ベースアップ評価料算定機関)を支援し、生産性の向上及び賃上げを図る。／・患者減少等により経営状況の急変に直面している医療機関への支援を実施するとともに、現下の物価高騰を含む経済状況の変化により施設整備等が困難な病院等への支援を実施する。／・急激な分娩減…","ind":[["活動","生産性向上・職場環境整備等に取り組む医療機関等に支援を行う。","2024年度 120000",""],["活動","病床数の適正化に取り組む医療機関等に支援を行う。","2024年度 7000",""],["活動","国庫補助事業の対象となる施設整備に取り組む医療機関等に支援を行う。","2024年度 39",""],["活動","分娩に取り組む医療機関等に支援を行う。","2024年度 690",""],["活動","地域の拠点としての小児医療に取り組む医療機関等に支援を行う。","2024年度 120",""]]},{"pid":"20908","name":"介護人材確保・職場環境改善等事業","min":"厚生労働省","amt":806,"er":2.67,"why":"登録は活動・成果指標とも実績なし、出典のみ","ov":"以下の箇条書きのとおり、介護職員等の賃金改善等を行う介護サービス事業所に対して、当該賃金改善等のために必要な費用を補助するとともに、介護人材確保・職場環境改善等事業の実施に必要な経費について支援を行う。／・介護職員等処遇改善加算(※1)を取得している事業所のうち、生産性を向上し、更なる業務効率化や職…","ind":[["活動","介護職員等処遇改善加算を取得している事業所のうち、生産性を向上し、更なる業務効率化や職場環境の改善を図り、介護人材確保・定着の基…","2024年度 47",""],["成果","介護職員の離職率（訪問介護員、介護職員を合わせた2職種）の低下","2024年度 13.1％",""]]},{"pid":"20829","name":"脱炭素志向型住宅の導入支援事業(経済産業省・国土交通省連携事業)","min":"環境省","amt":500,"er":2.67,"why":"活動指標のみで実績・出典なし","ov":"家庭部門のCO2排出量削減を進め、くらし関連分野のGXの実現に向けて、2050年ストック平均でZEH基準の水準の省エネルギー性能の確保を目指す牽引役として、ZEH基準の水準を大きく上回る性能を有する省エネ住宅の早期普及を図るため、GX志向型住宅の導入に対して支援を行う。","ind":[["活動","ZEH基準の水準を大きく上回る性能を有する省エネ住宅（GX志向型住宅）の新築に対する補助","2030年度 620",""]]},{"pid":"20955","name":"ポスト5G情報通信システム基盤強化研究開発事業(量子コンピュータの産業化に向けた開発の加速事業)","min":"経済産業省","amt":495,"er":1.67,"why":"活動指標のみで実績・成果の裏付けが無い","ov":"本事業では、ポスト5G情報通信システム基盤強化研究開発事業(1)ポスト5G情報通信システムの開発(委託・補助)において、量子コンピュータの産業化に向けた各方式での量子コンピュータシステム、部素材ならびにミドルウェアの開発等に関する支援を実施する。","ind":[["活動","ポスト５Ｇ情報通信システムの開発を民間企業・研究機関・大学等に、先端半導体設計・製造技術の開発を民間企業・研究機関・大学等に委託…","2030年度 50",""]]},{"pid":"20735","name":"有人与圧ローバの開発","min":"文部科学省","amt":201,"er":1.33,"why":"活動指標のみで実績・概要の成果裏付けなし","ov":"アルテミス計画における持続的な有人月面探査活動に向けた必須システムとして、月面における居住機能と移動機能を併せ持ち、有人の月面探査範囲を飛躍的に拡大させる、世界初の月面システムである有人与圧ローバを開発する。【補助率:定額】","ind":[["活動","有人与圧ローバによるアルテミス計画への貢献を通じた日本の国際プレゼンスの発揮","",""]]},{"pid":"20495","name":"地域社会DX推進パッケージ事業","min":"総務省","amt":74,"er":1.33,"why":"登録は活動指標のみで実績なし、概要にも成果数値なし","ov":"デジタル人材／体制の確保支援、AI・自動運転等の先進的ソリューションや先進無線システムの実証、地域の通信インフラ整備の補助等の総合的な施策を実施。","ind":[["活動","デジタル人材／体制の確保支援、AI・自動運転等の先進的ソリューションや先進無線システムの実証、地域の通信インフラ整備の補助等の総…","2025年度 10、2026年度 20、2027年度 40",""]]}];
-function drawTH(i){
-  const x=TH[i],nA=x.ind.filter(r=>r[0]==='活動').length,nO=x.ind.length-nA,nR=x.ind.filter(r=>r[3]).length;
-  $('#thinD').innerHTML=`<div class="tht"><div><h4>${esc(x.name)}</h4><p class="pm">${esc(x.min)}・補正${oku(x.amt)}</p></div><div class="sco"><b>${x.er.toFixed(1)}</b><span>/ 10<br>成果を確かめる材料</span></div></div>
-<p class="thq"><span>AIの指摘</span>${esc(x.why)}</p>
-<h5>事業の概要</h5><p class="tho">${esc(x.ov)}</p>
-<h5>登録されている指標（${x.ind.length}件）</h5>
-<table class="tht2"><tr><th>種類</th><th>指標</th><th>目標</th><th>実績</th></tr>${x.ind.map(r=>`<tr><td><span class="kd${r[0]==='成果'?' o':''}">${r[0]}</span></td><td>${esc(r[1])}</td><td>${r[2]?esc(r[2]):'<em>なし</em>'}</td><td>${r[3]?esc(r[3]):'<em>なし</em>'}</td></tr>`).join('')}</table>
-<p class="ths">活動の指標（何をするか）が<b>${nA}</b>件、成果の指標（何が良くなるか）が<b>${nO}</b>件。実績が入っているのは<b>${nR}</b>件。</p>
-<a class="go" href="${url(x.pid)}" target="_blank" rel="noopener">政府予算ビューで見る${ico}</a>`;
-  document.querySelectorAll('#thinL button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
-}
-$('#thinL').innerHTML=TH.map((x,i)=>`<button type="button" data-i="${i}"><b>${esc(x.name)}</b><span>${esc(x.min)}・補正${oku(x.amt)}</span><i>${x.er.toFixed(1)}</i></button>`).join('');
-$('#thinL').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;drawTH(+b.dataset.i);if(matchMedia('(max-width:820px)').matches)$('#thinD').scrollIntoView({behavior:'smooth',block:'start'})});
-drawTH(0);
+
 
 /* fairness */
 const sp=D.reg24/D.tot24.S;
 $('#sp').textContent=pct(sp,1);$('#s24').textContent=oku(D.reg24);$('#sbar').style.width=pct(sp,1);
-$('#scap').textContent=`2024年度の補正予算 ${oku(D.tot24.S)}（行政事業レビュー対象分）のうち ${oku(D.reg24)}`;
+$('#scap').textContent=`2024年度の補正増額分 ${oku(D.tot24.S)}（行政事業レビュー対象分、減額を除く）のうち ${oku(D.reg24)}`;
 $('#fa').textContent=pct(D.contracts[0],1);$('#fb').textContent=pct(D.contracts[1],1);
 
 /* explorer: [pid,name,min,I,S,T,E,N,start,nS,noInit] */
-let exN=8;$('#exLead').textContent=`2024年度に補正予算が付いた${D.tot24.nS.toLocaleString()}事業のうち${D.pj.length<D.tot24.nS?'補正額が大きい'+D.pj.length+'事業を収録。':'全事業を収録。'}事業名を押すと政府予算ビューの詳細ページが開きます。`;
+let exN=8;$('#exLead').textContent=`2024年度に補正予算が付いた${D.tot24.nS.toLocaleString()}事業のうち${D.pj.length<D.tot24.nS?'作例で選んだ'+D.pj.length+'事業を収録。':'全事業を収録。'}事業名を押すと政府予算ビューの詳細ページが開きます。`;
 $('#exM').innerHTML='<option value="">すべての省庁</option>'+[...new Set(D.pj.map(x=>x[2]))].sort().map(m=>`<option>${esc(m)}</option>`).join('');
 function drawEx(){
   const q=$('#exQ').value.trim(),m=$('#exM').value,s=$('#exS').value;
-  let r=D.pj.filter(x=>(!q||x[1].includes(q))&&(!m||x[2]===m)&&(!$('#exO').checked||x[3]<=0)&&(!$('#exZ').checked||x[6]<=0)&&(!$('#exN').checked||x[10]));
-  if(s==='e')r=[...r].sort((a,b)=>a[6]/a[5]-b[6]/b[5]||b[4]-a[4]);else if(s==='n')r=[...r].sort((a,b)=>b[9]-a[9]||b[4]-a[4]);
+  let r=D.pj.filter(x=>(!q||x[1].includes(q))&&(!m||x[2]===m)&&(!$('#exO').checked||x[11])&&(!$('#exZ').checked||x[6]===0)&&(!$('#exN').checked||x[10]));
+  const rate=x=>x[6]==null||!(x[5]>0)?null:x[6]/x[5];
+  if(s==='e')r=[...r].sort((a,b)=>(rate(a)??Infinity)-(rate(b)??Infinity)||b[4]-a[4]);else if(s==='n')r=[...r].sort((a,b)=>b[9]-a[9]||b[4]-a[4]);else r=[...r].sort((a,b)=>b[4]-a[4]);
   $('#exCnt').textContent=`${r.length.toLocaleString()}事業・補正額 計${oku(r.reduce((a,x)=>a+x[4],0))}`;
-  $('#exT').innerHTML='<tr><th>事業</th><th class="r">補正</th><th class="r">当初</th><th class="r">年度内執行率</th><th class="r">補正の年数<br>(21〜25)</th></tr>'+r.slice(0,exN).map(x=>`<tr><td><a href="${url(x[0])}" target="_blank" rel="noopener">${esc(x[1])}${ico}</a> ${x[10]?'<span class="pill">当初に載ったことなし</span>':''}<div class="mn">${esc(x[2])}${x[8]?'・'+x[8]+'年度開始':''}</div></td><td class="r" data-l="補正">${oku(x[4])}</td><td class="r" data-l="当初">${x[3]>0?oku(x[3]):'–'}</td><td class="r" data-l="年度内執行率">${pct(x[6]/x[5])}</td><td class="r" data-l="補正の年数">${x[9]}年</td></tr>`).join('')||'<tr><td>条件に合う事業がありません。条件をゆるめてください。</td></tr>';
+  $('#exT').innerHTML='<tr><th>事業</th><th class="r">補正</th><th class="r">当初</th><th class="r">年度内執行率</th><th class="r">補正の年数<br>(21〜25)</th></tr>'+r.slice(0,exN).map(x=>`<tr><td><a href="${url(x[0])}" target="_blank" rel="noopener">${esc(x[1])}${ico}</a> ${x[10]?'<span class="pill">当初に正額の記載なし</span>':''}<div class="mn">${esc(x[2])}${x[8]?'・'+x[8]+'年度開始':''}</div></td><td class="r" data-l="補正">${oku(x[4])}</td><td class="r" data-l="当初">${x[3]==null?'空欄':oku(x[3])}</td><td class="r" data-l="年度内執行率">${rate(x)==null?'未記載':rate(x)>0&&rate(x)<0.01?'1％未満':pct(rate(x))}</td><td class="r" data-l="補正の年数">${x[9]}年</td></tr>`).join('')||'<tr><td colspan="5">条件に合う事業がありません。条件をゆるめてください。</td></tr>';
   $('#exMore').style.display=exN>=r.length?'none':'';
 }
 ['exQ','exM','exS','exO','exZ','exN'].forEach(id=>$('#'+id).addEventListener('input',()=>{exN=8;drawEx()}));

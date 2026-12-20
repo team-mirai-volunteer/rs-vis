@@ -7,6 +7,7 @@ import { loadBudgetHistory, projectBudgetHistory } from '../app/lib/api/budget-h
 import { comparisonRate, comparisonYen, comparisonYenPair } from '../client/lib/formatBudgetChange';
 import { formatScoreBudget } from '../client/components/quality/score-format';
 import { loadQualityScores } from '../app/lib/api/quality-scores-loader';
+import { RS_SHEET_YEARS } from '../app/lib/rs-fiscal-year';
 import type { ProjectBudgetHistoryData, ProjectBudgetHistoryPoint, ProjectBudgetHistoryResponse } from '../types/project-budget-history';
 
 const oku = 100_000_000;
@@ -15,6 +16,37 @@ const point = (fiscalYear: number, initialBudget: number | null, executedAmount:
     totalBudget: 999 * oku, executedAmount, carryoverToNext: null, nextYearRequest });
 const sheet = (...points: ProjectBudgetHistoryPoint[]): ProjectBudgetHistoryResponse =>
   ({ projectId: 1, projectName: '事業', sheetYear: 2026, hasCarryoverToNextColumn: false, sourceUrl: '', retrievedAt: '', sourceSha256: '', points });
+
+test('全収録事業の予算推移を記録が残る最も新しい1版だけから返す', () => {
+  const editions = RS_SHEET_YEARS.map(year => loadBudgetHistory(year));
+  const pids = new Set(editions.flatMap(edition => Object.keys(edition.projects)));
+  for (const pid of pids) {
+    const expected = editions.find(edition => edition.projects[pid]?.length);
+    if (!expected) continue;
+    const current = projectBudgetHistory(pid);
+    assert.equal(current.sheetYear, editions[0].sheetYear, pid);
+    if (expected === editions[0]) assert.equal(current.previousEdition, undefined, pid);
+    else assert.deepEqual(current.points, [], pid);
+    const actual = current.previousEdition ?? current;
+    assert.equal(actual.sheetYear, expected.sheetYear, pid);
+    assert.equal(actual.projectName, expected.projectNames[pid] ?? null, pid);
+    assert.equal(actual.sourceSha256, expected.sourceSha256, pid);
+    assert.deepEqual(actual.points, expected.projects[pid], pid);
+  }
+  const absent = projectBudgetHistory('99999999');
+  assert.deepEqual(absent.points, []);
+  assert.equal(absent.previousEdition, undefined);
+});
+
+test('2024年版だけに残る事業42は2021・2022年度も出典付きで読める', () => {
+  const history = projectBudgetHistory('42');
+  const edition = comparisonEdition(history, 2023);
+  assert.equal(edition.sheetYear, 2024);
+  assert.equal(edition.projectId, 42);
+  assert.deepEqual(edition.points.slice(0, 2).map(p => [p.fiscalYear, p.totalBudget]),
+    [[2021, 1_275_000_000], [2022, 1_073_000_000]]);
+  assert.equal(comparisonEdition(history, 2024), history);
+});
 
 test('最新版に事業がなく、旧版で同一ID・同一指標の2年分を比較できるときだけ旧版を使う', () => {
   const data = projectBudgetHistory('18');

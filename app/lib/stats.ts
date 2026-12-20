@@ -45,6 +45,8 @@ export interface StatsFiscalYearRow extends ProjectBudgetAmounts {
   key: string;
   label: string;
   fiscalYear: number;
+  /** この行の事業検索・金額の両方に使ったシート年版 */
+  sheetYear: number;
   /** その年度の金額（翌年度要求額を除く）が一つでも記載されている事業の数 */
   projectCount: number;
 }
@@ -119,37 +121,58 @@ export function aggregateByGroup(items: readonly QualityScoreItem[], by: 'minist
   );
 }
 
-/** 年度別の集計（project-budget-history の値を事業ごとに足す）。年度の古い順 */
-export function aggregateByFiscalYear(
-  pids: readonly string[],
-  history: Readonly<Record<string, readonly ProjectBudgetHistoryPoint[]>>,
-): StatsFiscalYearRow[] {
+interface StatsEdition {
+  sheetYear: number;
+  pids: readonly string[];
+  projects: Readonly<Record<string, readonly ProjectBudgetHistoryPoint[]>>;
+}
+
+/**
+ * 各年度の実績を最初に収録する版を使う。最古の版はそれ以前の記録も、最新の版は当年度予算も担当する。
+ * 検索結果や行の有無で採用する版を変えない。改称・統合前後の事業や改訂前後の金額を重ねないため。
+ */
+export function aggregateByFiscalYear(editions: readonly StatsEdition[]) {
+  const ordered = [...editions].sort((a, b) => a.sheetYear - b.sheetYear);
   const rows = new Map<number, StatsFiscalYearRow>();
-  for (const pid of pids) {
-    for (const p of history[pid] ?? []) {
-      if (!BUDGET_AMOUNT_KEYS.some(key => p[key] != null)) continue;
-      let row = rows.get(p.fiscalYear);
-      if (!row) {
-        row = {
-          key: String(p.fiscalYear),
-          label: `${p.fiscalYear}年度`,
-          fiscalYear: p.fiscalYear,
-          initialBudget: null,
-          supplementaryBudget: null,
-          carryoverFromPrevious: null,
-          reserveFund: null,
-          totalBudget: null,
-          executedAmount: null,
-          carryoverToNext: null,
-          projectCount: 0,
-        };
-        rows.set(p.fiscalYear, row);
+  const matched = new Set<string>();
+  const reported = new Set<string>();
+  for (const [index, { sheetYear, pids, projects }] of ordered.entries()) {
+    const first = ordered[index - 1]?.sheetYear ?? -Infinity;
+    const last = index === ordered.length - 1 ? sheetYear : sheetYear - 1;
+    for (const pid of new Set(pids)) {
+      matched.add(pid);
+      for (const p of projects[pid] ?? []) {
+        if (p.fiscalYear < first || p.fiscalYear > last) continue;
+        if (!BUDGET_AMOUNT_KEYS.some(key => p[key] != null)) continue;
+        reported.add(pid);
+        let row = rows.get(p.fiscalYear);
+        if (!row) {
+          row = {
+            key: String(p.fiscalYear),
+            label: `${p.fiscalYear}年度`,
+            fiscalYear: p.fiscalYear,
+            sheetYear,
+            initialBudget: null,
+            supplementaryBudget: null,
+            carryoverFromPrevious: null,
+            reserveFund: null,
+            totalBudget: null,
+            executedAmount: null,
+            carryoverToNext: null,
+            projectCount: 0,
+          };
+          rows.set(p.fiscalYear, row);
+        }
+        for (const key of BUDGET_AMOUNT_KEYS) row[key] = addAmount(row[key], p[key]);
+        row.projectCount += 1;
       }
-      for (const key of BUDGET_AMOUNT_KEYS) row[key] = addAmount(row[key], p[key]);
-      row.projectCount += 1;
     }
   }
-  return [...rows.values()].sort((a, b) => a.fiscalYear - b.fiscalYear);
+  return {
+    rows: [...rows.values()].sort((a, b) => a.fiscalYear - b.fiscalYear),
+    matchedProjects: matched.size,
+    projectsWithHistory: reported.size,
+  };
 }
 
 /** 府省別・分野別の合計（割合の分母に使う） */
@@ -177,10 +200,12 @@ export function statsDescription(params: StatsParams, historySheetYear: Supporte
   if (params.by === 'fiscal_year') {
     return {
       ...common,
-      yearMeaning: `行は予算の年度（〇〇年度）ごとの推移です。値は ${historySheetYear} 年版シートの事業ごとの推移（/api/project-budget-history と同じ）を足したもので、year パラメータにかかわらず ${historySheetYear} 年版シートを使います。`,
-      survivorship: `${historySheetYear} 年版シートに推移のある事業（projectsWithHistory）だけの合計です。掲載のない事業は含まれず、古い年度ほど合計・事業数が小さく出る場合があります。年度間の増減を「国全体の増減」と読まないでください。`,
-      amountNote: '列ごとに原票の記載額を合計し、記載が1件もない列は null とします。年度をまたいで足すと繰越額を重複して数える場合があります。',
+      yearMeaning: `year の指定によらず、各予算年度の翌年版を使います。初期の年度には最古の収録版、当年度の予算には最新版を使います。meta.year は最新の${historySheetYear}年版を指し、各行の出典は sheetYear と meta.sources で確認できます。`,
+      survivorship: '事業名・説明文は各行の年版で検索します。当時の掲載事業には終了事業も含まれます。最古の収録版より前に掲載が終わった事業や、改称で一致しない事業は含まれません。',
+      deduplication: '1年度につき1年版だけを採用します。matchedProjects はいずれかの版で検索に一致した事業ID数、projectsWithHistory は実際に集計した事業ID数です。年版間で同じIDは1件と数えます。',
+      amountNote: '列ごとに記載額を合計し、全件未記載は null です。年度をまたぐ合算では繰越額が重複する場合があります。meta.hasCarryoverToNextColumn は最新版の情報です。各年版の列の有無は meta.sources にあります。',
       columns: {
+        sheetYear: '事業と金額を参照したレビューシートの年版',
         ...BUDGET_AMOUNT_FIELDS,
         projectCount: 'その年度に値のある事業の数',
       },

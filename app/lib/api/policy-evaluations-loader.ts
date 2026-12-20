@@ -8,7 +8,7 @@ import { priorBudgetHistory } from './prior-budget-history';
  * （/quality がクライアント側で /api/execution-history と突き合わせているのと同じ導出）。
  */
 
-import { buildPolicyEvaluations, type PolicyEvaluation } from '@/app/lib/policy-evaluation';
+import { buildPolicyEvaluations, policyScoreSummary, type PolicyEvaluation } from '@/app/lib/policy-evaluation';
 import { loadQualityScores } from './quality-scores-loader';
 import { type QualityYear } from './quality-year';
 
@@ -28,4 +28,9 @@ export function loadPolicyEvaluations(year: QualityYear): Map<string, PolicyEval
   const index = new Map(rows.map(row => [row.pid, row]));
   evalCache.set(year, index);
   return index;
+}
+
+/** 個別照会の policy=1 と MCP 用。品質指標 totalScore と評価一覧の総合点を区別する。 */
+export function policyScoreFields(year: QualityYear, pid: string) {
+  return policyScoreSummary(loadPolicyEvaluations(year).get(pid));
 }

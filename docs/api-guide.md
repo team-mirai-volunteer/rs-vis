@@ -1,94 +1,35 @@
 # API Guide
 
-全 API エンドポイントの仕様。
+公開データを取得する主な HTTP API と、MCP で使えるツールの仕様。サイト内の画面専用 API は一部のみ掲載する。
 
 ### 事業検索・集計の対象と年度
 
-行政事業レビューシートに掲載された事業を対象とする。基礎年金給付（事業2826）も含む。掲載事業の合計は国の予算総額とは異なる。
+行政事業レビューシートに掲載された事業を対象とする。基礎年金給付（事業2826）も含む。掲載事業の合計は国の予算総額とは異なる。金額と記載状態はサイトの取得時点に基づく。公開元が同じ年版のZIPを更新することがあるので、再集計時は `/api/stats?by=fiscal_year` の `meta.sources` にある取得日時と SHA-256 を確認する。[集計範囲と年版の対応](rs-data-scope.md)
 
-画面の初期表示と同じ2025年度実績を取得するには、事業検索・府省別集計・分野別集計で `year=2026` を指定する。MCP では `"year": "2026"` を渡す。既存の利用者との互換性のため、これらの検索・集計で年度を省略した場合は2024年版（2023年度実績）を返す。年度別推移の `by=fiscal_year` は常に最新年版を使う。
+画面の初期表示と同じ2025年度実績を取得するには、事業検索・府省別集計・分野別集計で `year=2026` を指定する。MCP では `"year": "2026"` を渡す。既存の利用者との互換性のため、これらの検索・集計で年度を省略した場合は2024年版（2023年度実績）を返す。年度別推移の `by=fiscal_year` は予算年度ごとに参照する年版を選ぶ。
 
 事業検索の `/api/search/projects` に `format=ids` を付けると、照合用に全件の事業IDを `pids` として返す。表示順、ページサイズ、オフセットの指定は適用しない。評価一覧では `scope=details&only=details&format=ids` により、事業名に一致せず目的・概要・現状の課題のどれかに一致した事業を通常の結果に加える。初期設定では説明文を検索しない。
 
 ---
 
-## GET /api/sankey
+## 事業・支出先からお金の流れを調べる
 
-動的に Sankey データを生成して返す。
+| 調べること | 取得例 |
+|---|---|
+| 事業名と事業ID | `GET /api/search/projects?q=花粉&year=2026` |
+| 事業概要 | `GET /api/project-details/20868?year=2026` |
+| 事業の支出先と再委託 | `GET /api/subcontracts/20868?year=2026` |
+| 支出先の検索と詳細 | `GET /api/search/recipients?q=協議会&year=2025` で得た `key` を URL エンコードし、`GET /api/recipients/{key}?year=2025` に渡す |
+| 契約概要や役割の検索 | `GET /api/search/spending?q=調査研究&year=2025` |
+| 条件に合う事業ID | [POST /api/sankey/matches](#post-apisankeymatches) |
 
-### クエリパラメータ
+条件に合う件数・金額・上位の事業は MCP の `run_sankey_query` で取得できる。財務省の予算全体図には次の API を使う。
 
-| パラメータ | 型 | デフォルト | 説明 |
-|-----------|-----|----------|------|
-| `offset` | number | 0 | 府省庁ページネーション（グローバルビューのみ） |
-| `limit` | number | 3 | 表示する府省庁数（TopN） |
-| `projectLimit` | number | 3 | 府省庁ごとの事業数（TopN） |
-| `spendingLimit` | number | 3 | 事業ごとの支出先数（TopN） |
-| `ministryName` | string | — | 府省庁ビュー：絞り込む府省庁名 |
-| `projectName` | string | — | 事業ビュー：絞り込む事業名 |
-| `recipientName` | string | — | 支出先ビュー：絞り込む支出先名 |
+## GET /api/budget-requests
 
-### ビュータイプの判定ロジック
+2027年度の概算要求を探す。`q` でキーワード、`ministry` で府省を指定する。`records` は省略時に掲載順。`sort=request` では検索結果全体を要求額の大きい順に並べ、同額は掲載順を保ち、金額未定の事項要求は末尾に置く。並べ替えてから `page`（1始まり）と `limit`（既定50、最大100）を適用する。`/api/budget-requests?fy=2027&q=教育&sort=request&limit=10` は MCP の `search_budget_requests` と同じ要求額順の上位10件を返す。
 
-```
-recipientName あり → presetType: 'spending'
-projectName あり   → presetType: 'project'
-ministryName あり  → presetType: 'ministry'
-それ以外           → presetType: 'global'
-```
-
-### レスポンス（RS2024PresetData）
-
-```typescript
-{
-  metadata: {
-    generatedAt: string          // ISO8601
-    fiscalYear: 2024
-    presetType: 'global' | 'ministry' | 'project' | 'spending'
-    filterSettings: {
-      topMinistries: number
-      topProjects: number
-      topSpendings: number
-      sortBy: string
-    }
-    summary: {
-      totalMinistries: number    // 全府省庁数
-      totalProjects: number      // 全事業数
-      totalSpendings: number     // 全支出先数
-      selectedMinistries: number // 選択された府省庁数
-      selectedProjects: number   // 選択された事業数
-      selectedSpendings: number  // 選択された支出先数
-      totalBudget: number        // 全体予算（1円単位）
-      selectedBudget: number     // 選択範囲の予算（1円単位）
-      coverageRate: number       // カバレッジ率（%）
-    }
-  },
-  sankey: {
-    nodes: SankeyNode[]
-    links: SankeyLink[]
-  }
-}
-```
-
-### サーバー側処理（sankey-generator.ts）
-
-1. `rs2024-structured.json` を読み込み（メモリキャッシュ）
-2. ビュータイプとフィルタに基づいてデータを選択
-3. Sankey ノードとリンクを構築
-4. カバレッジ統計を含むメタデータを生成
-5. JSON で返却
-
-### URLとビューの対応
-
-| URL | ビュータイプ |
-|-----|-------------|
-| `/api/sankey` | global（全府省庁 Top3） |
-| `/api/sankey?offset=3` | global（次の府省庁ページ） |
-| `/api/sankey?ministryName=厚生労働省&limit=5` | ministry |
-| `/api/sankey?ministryName=厚生労働省&projectName=事業名` | project |
-| `/api/sankey?recipientName=支出先名` | spending |
-
----
+空欄の見出しと直下行は `headings` に分けて掲載順で返す。`pagination.matchingRecords` は金額行と事項要求の件数。見出しの件数は `matchingHeadings` で確認する。小計・総計や資料間の重複を含むため合算しない。原資料のURLとページは `provenance` にある。
 
 ## GET /api/sankey/mof-overview
 
@@ -116,6 +57,7 @@ ministryName あり  → presetType: 'ministry'
 
 全件取得は `items` と `summary`、複数事業の軽量版は `items` と `metadata` を返す。`/api/quality-scores/{pid}` は `score` に軽量版を返し、`full=1` で全項目を取得できる。
 
+- 個別と `pids` 指定時は `policy=1` を付けると同じ年版の評価一覧の総合点 `overallScore` と5軸、推奨判断 `recommendation` も返す。例は `/api/quality-scores?sheetYear=2026&pids=11,20105&policy=1`。`totalScore` は報告書の品質指標。全事業の評価一覧には `/api/policy-summary?sheetYear=2026` の `items[pid].o` を使う。
 - 実績では `budgetAmountStatus` と `execAmountStatus` がそれぞれ予算現額・執行額の記載状況を表す。`reported` は金額の記載あり、`blank` は合計欄が空欄、`no-row` は対象年度の行なし、`unverified` は未確認。金額下限や上限の判定には `reported` の値だけを使う。
 - 要求額が未記載なら `requestAmountMissing` は `true`。例として `?year=r2027&pids=11,773` の `budgetAmount` は両事業とも0だが、未記載は11だけで、773は明記された0円。要求年度の `execAmount` は `null`。
 - `spendTotal` は再委託を含む支出先合計、`spendNetTotal` は担当組織から直接受け取った支出先の合計。両者を足すと重複する。それぞれ `spendTotalStatus`、`spendNetTotalStatus` が `reported` の場合だけ金額を集計する。合計額の記載がなければ `blank`、直接支出の経路を確認できなければ `no-route`、照合状況が不明なら `unverified` となる。要求年度の支出先は参照元の実績を使う。
@@ -179,7 +121,7 @@ ministryName あり  → presetType: 'ministry'
 
 例として `/api/project-budget-history/20868` の2026年版で2024年度を見ると、当初欄は空欄、補正は5,634,710,000円、前年度からの繰越しは5,996,829,580円、予備費等は0円。予算現額は11,631,539,580円。
 
-最新版に事業の掲載がなく、直前の版にある場合は、`points` を空のままにして `previousEdition` に直前の版の出典・事業ID・事業名・推移をまとめて返す。画面では同じ事業IDの連続する2年度で当初予算または執行額がそろうときだけ、この版を使う。たとえば `/api/project-budget-history/18` は2025年版の中で2023・2024年度を比較できる。 参照元の版や欠落理由は `notes`、AI 向け案内の URL と版は `docs`・`docsVersion` で確認できる。
+最新年版に推移がなく旧版にある場合は、`points` を空のままにして `previousEdition` に記録が残る最も新しい版の出典・事業ID・事業名・推移をまとめて返す。年版をまたいで欠けた年度を補わない。画面では同じ事業IDの連続する2年度で当初予算または執行額がそろうときだけ、この版を使う。たとえば `/api/project-budget-history/18` は2025年版の中で2023・2024年度を比較できる。`/api/project-budget-history/42` には2024年版の2021〜2024年度の記録が付く。参照元の版や欠落理由は `notes`、AI 向け案内の URL と版は `docs`・`docsVersion` で確認できる。
 
 ---
 
@@ -210,7 +152,7 @@ ministryName あり  → presetType: 'ministry'
 | `a2` | 個別支出額（null=空欄） |
 | `r` | ルートブロック（直接支出）か |
 | `chain` | ブロック委託チェーン（例: `"組織→A→B"`） |
-| `d` | 委託深度 |
+| `d` | 支出先行の深さ（直接支出が 0）。`get_subcontract_chain` の `maxDepth` は階層数で、直接支出のみが 1 |
 | `role` | 事業を行う上での役割 |
 | `cc` | 契約概要 |
 
@@ -246,53 +188,9 @@ ministryName あり  → presetType: 'ministry'
 
 **データソース**: `public/data/subcontracts-{year}.json`
 
-**レスポンス**: `SubcontractGraph`（ブロックノード・エッジ・支出先情報）
+**レスポンス** は `SubcontractGraph`（ブロックノード・エッジ・支出先情報）と金額の記載状態、出典、関連リンク。
 
----
-
-## GET /api/entities
-
-支出先エンティティ一覧（法人番号・NTA照合情報付き）を返す。
-
-**クエリパラメータ**: なし
-
-**データソース**: `rs2024-structured.json`、`entity-normalization.json`、`houjin-lookup.json`
-
-**レスポンス**: `EntitiesResponse`（`EntityListItem[]` + サマリー）
-
----
-
-## GET /api/entities-v2
-
-エンティティ一覧（`entity-labels-csv.json` の L1/L2 ラベル付き）を返す。
-
-**クエリパラメータ**: なし
-
-**データソース**: `rs2024-structured.json`、`entity-normalization.json`、`houjin-lookup.json`、`entity-labels-csv.json`
-
-**レスポンス**: `EntitiesV2Response`（`EntityListItemV2[]` + L1/L2別サマリー）
-
----
-
-## GET /api/entity-labels-csv
-
-支出先エンティティのラベル一覧（CSV出力用）を返す。
-
-**クエリパラメータ**: なし
-
-**データソース**: `entity-labels-csv.json`
-
-**レスポンス**: `EntityLabelsCsvResponse`（`EntityLabelItem[]` + ラベル別サマリー）
-
----
-
-## GET /api/map/globe, /api/map/circuit, /api/map/treemap
-
-地図・回路図・ツリーマップ用のデータを返す（`/map` ページ用）。
-
-**クエリパラメータ**: なし（各エンドポイントにより異なる）
-
-**データソース**: `rs2024-structured.json`（インメモリ加工）
+`budget`・`execution` は図との互換性のため、未記載でも数値の 0 を返す。予算は `budgetAmountStatus`、執行は `execAmountStatus` が `reported` のときだけ記載額として扱う。`blank` は空欄、`no-row` は該当行なし、`unverified` は未確認。たとえば `/api/subcontracts/11?year=2026` は予算が空欄で、執行額の記載がある。
 
 ---
 
@@ -303,7 +201,10 @@ ministryName あり  → presetType: 'ministry'
 - パラメータ: `by`（必須。`ministry` / `category` / `fiscal_year`）、`year`（シート年度 `2024` / `2025` / `2026`。省略時 `2024`）、`q`（任意。`/api/search/projects` と同じ一致で事業を絞る）、`scope`（`name` / `details`）
 - `by=ministry` / `category`: `rows[] = { key, label, budgetAmount, execAmount, projectCount }`（予算額の大きい順）と合計 `total`。出典は `project-quality-scores-{year}.json`（1事業1行）。`category` は同ファイルの `policyCategory`（`/api/policy-summary` と同じ32分類、未分類は `uncategorized`）。金額は記載分だけを合計し、列全体が未記載なら行や合計にも `null` を返す。`projectCount` は未記載も含む。
 - `by=fiscal_year` は年度の古い順に `key`、`label`、`fiscalYear`、上記の予算推移と同じ7つの金額（`initialBudget`、`supplementaryBudget`、`carryoverFromPrevious`、`reserveFund`、`totalBudget`、`executedAmount`、`carryoverToNext`）、`projectCount` を返す。各列の記載額を事業単位で合計し、全件未記載の列は `null`。翌年度要求額は集計しない。
-- 推移は `year` にかかわらず最新年版を使う。`meta.matchedProjects` は検索該当数、`meta.projectsWithHistory` はそのうち推移のある事業数。旧版からの補完はしない。年度間の予算現額の合算では繰越額が重複しうる。
+- 年度別では終了事業を含めるため、`year` の指定にかかわらず、予算年度の翌年版で検索し、同じ版の金額だけを集計する。2021〜2023年度は2024年版、2024年度は2025年版、2025〜2026年度は2026年版を使う。最古の収録版から既に消えていた事業は拾えない。2026年度の執行額は未確定。年度間で予算現額を足すと繰越額が重複しうる。
+- 年度別の各行は `sheetYear`（参照した年版）を含む。`meta.sources` に年版別の出典URL、取得日時、元ZIPのSHA-256、翌年度繰越列の有無、検索該当数がある。公表後に原資料が更新される場合がある。`meta.year` と `meta.hasCarryoverToNextColumn` は最新年版の情報で、各行の出典には `sheetYear` を使う。
+- `meta.matchedProjects` はいずれかの年版で検索に一致した事業ID数、`meta.projectsWithHistory` は採用年度に金額の記載がある事業ID数。いずれも同じIDを1回だけ数える。年度ごとの件数は各行の `projectCount` を使う。該当事業のない年度は行を返さない。改称や掲載範囲の違い、後年の金額訂正により、最新年版の個別事業の推移を合計した値とは異なる場合がある。
+- 例として `/api/stats?by=fiscal_year&q=花粉` では、2024年度で終了した「花粉発生源対策推進事業」（3352）の2021年度1億700万円、2022年度1億900万円も含む。
 - 実装: `app/api/stats/route.ts` → `app/lib/api/stats-loader.ts`（読み込み・q 絞り込み）→ `app/lib/stats.ts`（Pure 集計）。q の一致は `app/lib/search/project-search.ts` の `matchProjects` を共用
 - MCP の `get_stats` も同じ集計
 
@@ -312,7 +213,9 @@ ministryName あり  → presetType: 'ministry'
 外部の AI（Claude Code・claude.ai・その他の MCP クライアント）が、このサイトのデータをツールとして引くための入口。
 Streamable HTTP（ステートレス・セッション無し）。認証なし（公開データのみ）。LLM は呼ばないので従量課金は発生しない。
 
-- `app/lib/ai/mcp-tools.ts` でチャットのデータ取得ツールに `year` を加え、MCP 専用の `get_stats` と `get_project_budget_history` を登録する。
+「自分で分析する」の「ChatGPTで試す」は `/ai` の案内を使って公開 API を読む依頼文を渡す。MCP の登録は行わない。`robots.txt` の `OAI-SearchBot` は [ChatGPT 検索用](https://developers.openai.com/api/docs/bots)で、MCP の接続可否は制御しない。
+
+- `app/lib/ai/mcp-tools.ts` で RS の年版を選べるツールに `year` を加え、MCP 専用の `get_stats` と `get_project_budget_history` を登録する。
 - 実行時は集計と予算推移が REST と共通のローダを呼ぶ。ほかのツールは `app/lib/ai/chat-core.ts` の `executeToolCall` で引数を検証し、`app/lib/ai/tool-executor-server.ts` がデータを読む。
 - ルート: `app/api/mcp/route.ts`（`mcp-handler` + `@modelcontextprotocol/server`）
 
@@ -321,12 +224,12 @@ Streamable HTTP（ステートレス・セッション無し）。認証なし�
 | ツール | 主な引数 | 返すもの |
 |---|---|---|
 | `search_projects` | `q`、`scope`（`name` / `details`） | 事業名（または概要）に一致する事業の上位 10 件と総件数 |
-| `search_recipients` | `q` | 支出先名に一致する支出先 |
+| `search_recipients` | `q` | 支出先名に一致する支出先。法人番号の有無にかかわらず、返された `key` を同じ年版の `get_recipient_detail` に渡す |
 | `search_spending` | `q`（2 文字以上） | 支出の役割・契約概要の全文検索 |
-| `get_project_detail` | `pid` | 事業の概要・予算・執行・AI 評価・上位の支出先 |
+| `get_project_detail` | `pid` | 事業の概要・予算・執行・支出合計・総合点。支出先別の明細には `get_project_recipients` を使う |
 | `get_project_budget_history` | `pid`（数字の文字列） | 事業名、年度別の予算内訳・執行・翌年度要求、出典と項目定義。最新年版を使い、`year` は指定しない |
 | `get_project_indicators` | `pid`、任意の `offset` | レビューシート3-1の成果目標、指標名、単位、出典、年度別の目標・実績・達成率、定性的な実績。アウトカム、アウトプット、アクティビティの順 |
-| `get_quality_scores` | `pids`（最大 10 件） | AI 評価（試行）の内訳 |
+| `get_quality_scores` | `pids`（最大 10 件） | AI 評価（試行）の内訳。`remainingPids` が返ったら同じ年版の `pids` に渡して続きを取得する |
 | `get_recipient_detail` | `key` | 支出先の受注事業一覧 |
 | `get_subcontract_chain` | `pid` | 再委託の連鎖（ブロック構造） |
 | `get_highlights` | `metric`（`spendingChange` `otherRatio` `concentration` `lowScoreHighBudget` `execBudgetGap` `subcontractDepth`） | 指標ごとの注目事業 |
@@ -337,13 +240,35 @@ Streamable HTTP（ステートレス・セッション無し）。認証なし�
 | `get_fund` | `key` | 基金 1 件の詳細（年度別の残高・収支・保有割合、造成の経緯、必要性・点検の記載、関連事業） |
 | `get_vendor` | `q` または `key` | 事業者の検索（上位 10 件）／ 1 件の詳細（年度別の受注額、1 者応札の件数、主な府省、1 者応札が続く事業） |
 | `get_budget_request` | `pid` | 来年度（2027 年度）概算要求。レビューシートの要求額と財務省明細表の 目 ごとの額の突き合わせ |
-| `search_budget_requests` | `q`、`ministry` | 概算要求明細の検索（上位 10 件。要求額・要望額・前年度額・関連 RS 事業） |
+| `search_budget_requests` | `q`、`ministry` | 金額行は要求額順に上位 10 件。空欄の見出し（`headings`）と直下行はそれぞれ先頭 3 件まで別に返す。小計を含むため合算しない |
 | `search_tax_expenditures` | `q`、`year` | 法人税の租税特別措置の検索（上位 10 件。適用件数・適用額（千円）・AI 評価・関連 RS 事業） |
+| `search_rs_policies` | `q`、`ministry` | 府省の政策・施策とその事業数、予算・執行、総合点の加重平均。複数施策で事業が重なるため施策間の金額は合算しない |
+| `get_rs_policy` | `policyId` | 同じ年版の `search_rs_policies` で取得した政策・施策等の集計と上位20事業 |
 | `get_stats` | `by`（`ministry` / `category` / `fiscal_year`）、`q`、`scope` | 府省別・分野別・年度別の集計（`/api/stats` と同じ） |
-| `estimate_tax_burden` | `income`、`household`、`age`、`share`、`includeConsumption` | 家計の所得税・住民税・保険料・給付・純負担率の試算（2025 年度制度のモデル計算。`year` は無関係） |
+| `estimate_tax_burden` | `income`、`household`、`age`、`share`、`includeConsumption` | 家計の所得税・住民税・保険料・給付・純負担率の試算（2025 年度制度のモデル計算） |
 
-すべてのツールに `year`（RS シート年度 `"2024"` / `"2025"` / `"2026"`。省略時 `"2024"`）がある。シート年度 N には N-1 年度の執行・支出先が載る。
-サーバーの `instructions` でデータの約束事（金額は 1 円単位、「その他」と「その他の支出先」の違い、AI 評価は試行、出典の明記）を渡している。
+RS の検索・集計では `year` にシート年度を文字列で渡す（`"2024"` / `"2025"` / `"2026"`。省略時 `"2024"`）。シート年度 N には N-1 年度の執行・支出先が載る。事業 ID も文字列で渡す。`get_project_budget_history`、`get_fund`、`search_funds`、`get_vendor`、`get_budget_request`、`search_budget_requests`、`estimate_tax_burden` に `year` は渡さない。`compare_years` は `baseYear` と `compareYear` を指定し、`query` の中にも `year` を入れない。
+
+`search_tax_expenditures` は `year` に適用年度を使う（`"2022"` / `"2023"` / `"2024"`。省略時 `"2024"`）。`amountThousandYen` は千円単位。RS の金額は 1 円単位。
+サーバーの `instructions` には金額や年度の読み方、支出先の「その他」と「その他の支出先」の違い、AI 評価は試行であること、出典の明記を記載している。
+
+### 評価の点数を確認する
+
+`get_quality_scores` と `get_project_detail` は評価一覧と同じ総合点 `overallScore`、成果設計 `designClarityScore`、検証可能性 `evidenceScore`、執行透明性 `executionTransparency`、費用対内容 `proportionalityScore`、代替困難性 `necessityScore` を返す。`totalScore` は報告書の品質指標。`scoredFindingWithheld` があれば、点数に含まれる所見の一部を保留している。`recommendation` はサイト独自の試行による参考情報で、公式の評価とは区別する。
+
+### 予算と支出先の条件
+
+`run_sankey_query` の入力例。2025年度実績の予算現額が0円と明記された事業を検索する。
+
+```json
+{"year":"2026","query":{"filter":{"budget":{"min":0,"max":0}}}}
+```
+
+- `year` は外側か `query.year` のどちらかに指定する。異なる年版を同時に指定するとエラーになる。
+- `budget` は事業の予算現額で、金額条件を付けると未記載を除く。支出先の指定がなければ、支出先明細のない事業も数える。`summary.projects.budgetTotal` は記載分の合計で、該当事業がすべて未記載なら `null`。未記載の件数は `budgetMissingCount`、該当事業がないときの合計は 0。
+- `spending` は支出先の全事業にわたる受領額。`spending.min` が 0 でも、対象の支出先につながる事業に限定される。図は資金の流れを描ける範囲に限られる。
+- `projectName` と `recipientName` は通常、全角・半角、英字の大小、空白を区別せず部分一致で探す。`regex: true` では元の表記に正規表現を適用する。`recipientName` は直接の支出先だけを調べ、`includeSubcontract: true` で再委託先にも広げる。後者の支出額にはその事業の他の支出先も含まれる。
+- 2026年版で `NTTデータ` を検索すると、直接の支出先に一致する事業は140件、再委託先を含めると220件。事業数を数えており、同名の一法人に支払われた総額を示すものではない。
 
 ### 成果指標を取得する
 
@@ -354,6 +279,12 @@ Streamable HTTP（ステートレス・セッション無し）。認証なし�
 指標の取得結果は、JSONにしたときに4,000文字以内となるよう指標単位で分けて返す。1件でも収まらない場合は文章を短縮し、その指標に `truncated: true` を付ける。年度別の値は短縮しない。文章を短縮しても収まらない場合は `INDICATOR_TOO_LARGE` を返す。`nextOffset` が数値なら次の指標から取得できる。
 
 ### 接続
+
+[Web 版 ChatGPT の接続手順](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)に従い、プラグインに `https://rs-vis.team-mir.ai/mcp` を認証なしで登録する。`/mcp` は `/api/mcp` と同じ接続先。ブラウザで直接開くと GET は 405 になる。接続確認には POST で `tools/list` を使う。
+
+新しいチャットで「@」から登録したプラグインを選び、「search_projects で事業名に花粉を含む事業を探して」と試す。ツールが表示されないときは、利用権限と登録済みのツール一覧を確認する。ワークスペースに公開済みの設定は、管理者がツール一覧を更新する必要がある場合がある。
+
+Claude では[カスタムコネクタの追加](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)から同じ接続先を登録する。ZIPの登録手順は[スキルの使い方](https://support.claude.com/en/articles/12512180-use-skills-in-claude)を参照。
 
 ```bash
 # Claude Code
@@ -382,7 +313,7 @@ curl -s -X POST http://localhost:3000/api/mcp \
 
 ## POST /api/sankey/matches
 
-SankeyQuery の条件に合う事業 ID（pid）の一覧だけを返す。AI ナビの結果を評価一覧・委託構造・バブル図に当てるとき、一覧の行に無い条件（支出先名・支出額・再委託・会計区分）をサーバー側でサンキー図のグラフに対して評価するために使う。判定は `/budget-sankey`・AI ツールと同じ `buildFilterExcludedIds`。LLM は呼ばない。
+SankeyQuery の条件に合う事業 ID（pid）の一覧だけを返す。AI ナビの結果を評価一覧・委託構造・バブル図に当てるとき、一覧の行に無い条件（支出先名・支出額・再委託・会計区分）をサーバー側でサンキー図のグラフに対して評価するために使う。条件判定には AI ツールと同じ `buildFilterExcludedIds` を使う。LLM は呼ばない。
 
 - body: `{ "query": SankeyQuery }`（`year` 省略時は既定年度）
 - 200: `{ year, count, projectIds: string[] }` ／ 400: 条件が不正

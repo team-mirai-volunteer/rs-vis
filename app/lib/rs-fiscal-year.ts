@@ -15,6 +15,9 @@ export const LATEST_ACTUAL_FISCAL_YEAR = LATEST_SHEET_YEAR - 1;
 /** 事業を集計する API、MCP、チャットと外部 AI の案内で共有する。 */
 export const RS_COVERAGE_NOTE =
   '集計対象は行政事業レビューシートに掲載された事業です。掲載例に基礎年金給付があります。掲載事業の合計は国の予算総額とは異なります。';
+export const RS_EDITION_NOTE =
+  '予算・執行の金額と記載状態はサイト取得時点のものです。公式CSVの更新で金額や0円・空欄の扱いが変わる場合があります。年度別集計の meta.sources に取得日時と元ZIPのSHA-256があります。';
+
 /**
  * 要求年度（予算年度、新しい順）。最新シートには前年度の行と当年度の行があり、
  * それぞれの「翌年度要求額」が当年度・翌年度の要求額になる。

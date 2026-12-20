@@ -35,7 +35,7 @@ export interface ProjectBudgetEdition extends ProjectBudgetHistorySource {
 }
 
 export interface ProjectBudgetHistoryResponse extends ProjectBudgetEdition {
-  /** 最新版に事業自体がないときだけ返す。年度をまたいでつぎはぎしない。 */
+  /** 最新版に推移がないとき、記録が残る最も新しい旧版だけを返す。版をまたいで補完しない。 */
   previousEdition?: ProjectBudgetEdition;
 }
 

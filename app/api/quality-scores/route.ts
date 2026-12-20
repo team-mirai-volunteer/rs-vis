@@ -4,6 +4,7 @@ import {
   getQualityScore,
   toQualityScoreProjection,
 } from '@/app/lib/api/quality-scores-loader';
+import { policyScoreFields } from '@/app/lib/api/policy-evaluations-loader';
 import { buildMetadata, QUALITY_SCORE_NOTES, API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes';
 import { parseQualityApiYear, QUALITY_API_YEAR_ERROR, qualitySourceYear } from '@/app/lib/api/quality-year';
 import { projectLinks } from '@/app/lib/api/links';
@@ -35,6 +36,7 @@ export async function GET(req: Request) {
       const found = pids
         .map(pid => getQualityScore(year, pid))
         .filter((i): i is NonNullable<typeof i> => i != null);
+      const includePolicy = url.searchParams.get('policy') === '1';
       const foundPids = new Set(found.map(i => i.pid));
       const body = {
         metadata: buildMetadata(qualitySourceYear(year), {
@@ -44,6 +46,7 @@ export async function GET(req: Request) {
         }, QUALITY_SCORE_NOTES),
         items: found.map(i => ({
           ...toQualityScoreProjection(i),
+          ...(includePolicy ? policyScoreFields(year, i.pid) : {}),
           links: projectLinks(i.pid, qualitySourceYear(year)),
         })),
       };

@@ -156,6 +156,28 @@ async function openPage(page: Page, query = 'year=2024'): Promise<string[]> {
   return pageErrors;
 }
 
+test('決算の事業額と金額条件には目からの流入額を使わずシートの執行額を使う', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const errors = await openPage(page, 'year=2024&b=settlement&cols=mi,pr,ps,re&fpid=1&fbmin=10395000&fbmax=10395000&sel=project-budget-1');
+  const panel = page.getByTestId('unified-side-panel');
+  await expect(panel).toContainText('内閣人事局経費');
+  await expect(panel).toContainText('執行額');
+  await expect(panel).toContainText('10,395,000円');
+  await expect(panel).toContainText('予算書の目から対応づけた額');
+  expect(errors).toEqual([]);
+});
+
+test('金額の記載状態だけが取得できない時にも図を表示し、再読み込みで復旧する', async ({ page }) => {
+  await page.route('**/rs2025-amount-status.json', route => route.fulfill({ status: 503 }), { times: 1 });
+  const errors = await openPage(page, 'year=2024&b=ministry&cols=mi,pr,ps,re');
+  const notice = page.getByRole('status').filter({ hasText: '0円と未記載' });
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: '再読み込み' }).click();
+  await expect(page.getByTestId('unified-node').first()).toBeAttached({ timeout: RENDER_TIMEOUT });
+  await expect(notice).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 /** 列見出し（`事業_2024` のような `<text>`）。tspan の測定量は含めずに前方一致で探す */
 function columnHeader(page: Page, label: string) {
   return page.locator(`${CANVAS} text`).filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
@@ -987,5 +1009,16 @@ test('スマホでも落札者を検索でき、前年度の契約から推定�
   await page.getByRole('button', { name: /^落札（/ }).click();
   await match.click();
   await expect(details).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('支出先名の共有URLを2025年度実績で開くと半角のNTTデータでも原表記の会社が残る', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const errors = await openPage(page, 'year=2025&b=ministry&cols=mi,pr,ps,re&frq=NTTデータ&fnrs=0');
+  const recipients = page.locator('[data-testid="unified-node"][data-column="recipient"]');
+  await expect(recipients.filter({ hasText: 'ＮＴＴデータ' }).first()).toBeAttached();
+  const names = await recipients.allTextContents();
+  expect(names.length).toBeGreaterThan(0);
+  expect(names.every(name => name.normalize('NFKC').includes('NTTデータ'))).toBe(true);
   expect(errors).toEqual([]);
 });

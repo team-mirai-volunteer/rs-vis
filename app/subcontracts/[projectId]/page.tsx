@@ -42,6 +42,7 @@ import type {
   FlowOrigin,
 } from '@/types/subcontract';
 import type { BudgetBreakdownItem, BudgetSummary } from '@/types/sankey-svg';
+import { subcontractAmount } from '@/app/lib/rs-amount-status';
 import { BudgetExecutionSection } from '@/client/components/BudgetExecutionSection';
 import { ProjectOverviewSection } from '@/client/components/subcontract/ProjectOverviewSection';
 import { BlockBalance } from '@/client/components/subcontract/BlockBalance';
@@ -411,6 +412,15 @@ type SubcontractGraphWithBudget = SubcontractGraph & {
   budgetSummary?: BudgetSummary | null;
 };
 
+function amountLabel(graph: SubcontractGraph, key: 'budget' | 'execution') {
+  const amount = subcontractAmount(graph, key);
+  if (amount != null) return amount === 0 ? '0円' : formatYen(amount);
+  const status = key === 'budget' ? graph.budgetAmountStatus : graph.execAmountStatus;
+  if (status === 'blank') return '合計欄が空欄';
+  if (status === 'no-row') return '年度行なし';
+  return '未確認';
+}
+
 interface DetailUrlState {
   sel: string;
   tab: PaneTab;
@@ -607,21 +617,21 @@ function SidePane({
             <div className="break-all font-bold leading-[1.4] tracking-normal text-mirai-text" style={{ fontSize: PANEL_TITLE_FONT_PX }}>
               {graph.projectName}
             </div>
-            {/* 予算額 / 支出額（メイン画面と同じ2列＋1円単位のサブ表記。予算vs支出で用語統一） */}
+            {/* 2-1 の予算現額と執行額。5-1 の直接支出合計とは分けて示す。 */}
             <div className="mt-[5px] flex flex-wrap items-start gap-x-3 gap-y-1">
-              {([[budgetBasis.totalLabel, graph.budget], ['支出額', graph.execution]] as [string, number][]).map(([label, value]) => (
+              {([[budgetBasis.totalLabel, 'budget'], ['執行額', 'execution']] as const).map(([label, key]) => (
                 <div key={label} className="min-w-0" style={{ flex: `1 1 ${scaleFont(112)}px` }}>
                   <span className="mb-px block font-normal text-mirai-text-placeholder" style={{ fontSize: PANEL_META_FONT_PX }}>{label}</span>
                   <span className="block whitespace-nowrap font-bold text-mirai-text" style={{ fontSize: PANEL_PRIMARY_VALUE_FONT_PX }}>
-                    {value > 0 ? formatYen(value) : '—'}
+                    {amountLabel(graph, key)}
                   </span>
                   <span className="mt-px block whitespace-nowrap text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }}>
-                    {value > 0 ? `${Math.round(value).toLocaleString()}円` : ''}
+                    {graph[key] > 0 ? `${Math.round(graph[key]).toLocaleString()}円` : ''}
                   </span>
                 </div>
               ))}
             </div>
-            {budgetBasis.differs && (
+            {budgetBasis.differs && subcontractAmount(graph, 'budget') != null && (
               <div className="mt-1 text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }}>
                 図の予算は{budgetBasis.drawnLabel} {formatYen(budgetBasis.drawnTotal)}（予算内訳のうち金額がプラスの行の合計）。
                 {budgetBasis.adjustments.length > 0
@@ -660,8 +670,8 @@ function SidePane({
           projectName: graph.projectName,
           ministry: graph.ministry,
           detail: projectDetail,
-          budget: graph.budget,
-          execution: graph.execution,
+          budget: subcontractAmount(graph, 'budget'),
+          execution: subcontractAmount(graph, 'execution'),
         }}
         scaleFont={scaleFont}
       />
@@ -2167,8 +2177,8 @@ function SubcontractDetailPageInner() {
                 fill={COLOR_CONTEXT_BODY_SUBTLE}
                 style={{ userSelect: 'none' }}
               >
-                <tspan x={safeLayout.root.x + safeLayout.root.w - 14}>{budgetBasis?.differs ? '予算現額' : '予算'} {graph.budget > 0 ? formatYen(graph.budget) : '—'}</tspan>
-                <tspan x={safeLayout.root.x + safeLayout.root.w - 14} dy={scaleFont(12)}>支出 {graph.execution > 0 ? formatYen(graph.execution) : '—'}</tspan>
+                <tspan x={safeLayout.root.x + safeLayout.root.w - 14}>{budgetBasis?.differs ? '予算現額' : '予算'} {amountLabel(graph, 'budget')}</tspan>
+                <tspan x={safeLayout.root.x + safeLayout.root.w - 14} dy={scaleFont(12)}>執行 {amountLabel(graph, 'execution')}</tspan>
               </text>
             </g>
 
@@ -2355,8 +2365,8 @@ function SubcontractDetailPageInner() {
               cols.push({
                 key: 'root', label: '事業',
                 amountText: L.root.budgetH != null
-                  ? `${formatYen(L.root.budgetAmount ?? 0)} / ${formatYen(L.root.spendingAmount ?? graph.execution)}`
-                  : formatYen(graph.execution),
+                  ? `${formatYen(L.root.budgetAmount ?? 0)} / ${amountLabel(graph, 'execution')}`
+                  : amountLabel(graph, 'execution'),
                 x: L.root.x,
               });
               // 深度1列は間接経費ノード（ブロックではない）を含めた合計を見出しに出す。
@@ -2579,7 +2589,7 @@ function SubcontractDetailPageInner() {
                   <div style={{ fontSize: ribbonLabelFont(9), fontWeight: 700, color: 'var(--mirai-text-muted)' }}>事業 / PID {graph.projectId}</div>
                   <div style={{ fontSize: ribbonLabelFont(11), fontWeight: 700, color: 'var(--mirai-text)', lineHeight: `${ribbonLabelFont(13)}px`, marginTop: 2, ...CLAMP_2_LINES }}>
                     {graph.projectName}
-                    <span style={{ fontWeight: 500, color: 'var(--mirai-text-muted)' }}> （支出 {graph.execution > 0 ? formatYen(graph.execution) : '—'}）</span>
+                    <span style={{ fontWeight: 500, color: 'var(--mirai-text-muted)' }}> （執行 {amountLabel(graph, 'execution')}）</span>
                   </div>
                 </div>
               </foreignObject>
@@ -2818,7 +2828,7 @@ function SubcontractDetailPageInner() {
                   <>
                     <div>PID {graph.projectId} ・ {graph.ministry}</div>
                     {visibleOrgChain.length > 0 && <div>{visibleOrgChain.join(' / ')}</div>}
-                    <div>{budgetBasis?.differs ? '予算現額' : '予算'} <b className="text-mirai-text">{graph.budget > 0 ? formatYen(graph.budget) : '—'}</b>{budgetBasis?.differs && <>（図は{budgetBasis.drawnLabel} {formatYen(budgetBasis.drawnTotal)}）</>} ・ 支出 <b className="text-mirai-text">{graph.execution > 0 ? formatYen(graph.execution) : '—'}</b></div>
+                    <div>{budgetBasis?.differs ? '予算現額' : '予算'} <b className="text-mirai-text">{amountLabel(graph, 'budget')}</b>{budgetBasis?.differs && <>（図は{budgetBasis.drawnLabel} {formatYen(budgetBasis.drawnTotal)}）</>} ・ 執行 <b className="text-mirai-text">{amountLabel(graph, 'execution')}</b></div>
                   </>
                 ) : isIndirect ? (
                   <>

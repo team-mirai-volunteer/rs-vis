@@ -11,8 +11,9 @@
  * - 会計〜目〜事業区分の流量は MOF目の `basisBudgetType`（既定: 当初予算）の金額。補正予算の目は
  *   「改予算額」で当初と識別子が一致しない目が多く（2024年度: 843件）、単純合算すると二重計上になる
  *   ため予算種別は1つに固定する。
- * - RS事業ノードの値は歳出予算現額（/sankey-svg と同じ）。目からの流入との差分（補正・繰越・予備費・
- *   未突合・2-1と2-2の差）は擬似ノード `outside` からの流入で釣り合わせる。
+ * - RS事業ノードの value は図の流入額。目からの流入がシート額より少ないときは擬似ノード
+ *   `outside` から差額を流す。流入が上回る場合もあるため、表示・絞り込みには基準ごとに
+ *   budgetSummary から取り出す金額を使う。府省庁基準は rsCurrentBudget を使う。
  * - 事業(支出)・支出先は sankey-svg-{RSシート年度}-graph.json をそのまま引き継ぐ（執行年度のみ）。
  */
 
@@ -133,7 +134,7 @@ export interface UnifiedNode {
   /**
    * RS事業の歳出予算現額（当初＋補正＋繰越＋予備費。旧 /sankey-svg が表示していた値）。
    * 基準に依存しないので、当初予算 0 円（補正・繰越のみ）の事業もここには値が入る。
-   * 府省庁基準（RSの基準）はこの値を使う。value は基準ごとの測定量なので別物
+   * 府省庁基準（RSの基準）はこの値を使う。value は基準ごとの流入額。
    */
   rsCurrentBudget?: number;
   accountCategory?: 'general' | 'special' | 'both';
@@ -312,7 +313,7 @@ export interface UnifiedGraphMetadata {
     net: number;
     /** 事業列のうちRS事業ノードに流れた額（目→事業） */
     rsLinked: number;
-    /** RS事業ノードの値の合計（歳出予算現額。/sankey-svg の totalBudget と一致するはず） */
+    /** 描画用のRS事業ノードの流入合計。事業の金額合計には表示ノードを使う */
     rsProgram: number;
     /** 擬似ノード outside からの流入合計 */
     outside: number;

@@ -5,9 +5,10 @@
  * 一覧の行は「事業名・府省庁・予算額・pid」しか持たないので、当てられるのは
  * 事業名（部分一致・正規表現）・府省庁・予算額の範囲・AI が選んだ事業 ID の 4 条件。
  * 支出先名・支出額・再委託・会計区分はサンキー図の行データでしか判定できないので「このページでは適用できない条件」として返し、
- * UI で「サンキー図で見る」へ誘導する。純粋関数。
+ * UI で「サンキー図で見る」へ誘導する。
  */
 import type { ResolvedSankeyQuery } from '@/types/sankey-query';
+import { literalNameMatcher } from '@/app/lib/search/project-search';
 import type { SankeyChatResult } from '@/types/sankey-ai-chat';
 import { applySankeyQueryToUnifiedFilter } from '@/client/lib/unified-ai-filter';
 import { UNIFIED_FILTER_DEFAULT } from '@/types/unified-budget-view';
@@ -18,7 +19,7 @@ export interface AiListFilter {
   summary: string;
   /** このページでは適用できなかった条件の名前（空なら全部適用できた） */
   unsupported: string[];
-  /** 事業名の判定器（正規表現が不正なら部分一致に落とす） */
+  /** 事業名の部分一致、またはサンキー図と同じ正規表現で判定する。 */
   matchName: ((name: string) => boolean) | null;
   /**
    * 一覧では判定できない条件をサーバー（/api/sankey/matches）で評価した結果の事業 ID 集合。
@@ -50,23 +51,21 @@ export interface AiListItem {
   budget: number | null;
 }
 
-function buildNameMatcher(filter: ResolvedSankeyQuery['filter']['projectName']): AiListFilter['matchName'] {
-  if (!filter || !filter.query) return null;
-  if (filter.regex) {
-    try {
-      const re = new RegExp(filter.query, 'i');
-      return (name: string) => re.test(name);
-    } catch {
-      // 不正な正規表現は部分一致に落とす
-    }
-  }
-  const q = filter.query.toLowerCase();
-  return (name: string) => name.toLowerCase().includes(q);
-}
-
-export function aiListFilterFrom(result: SankeyChatResult): AiListFilter {
+export async function aiListFilterFrom(result: SankeyChatResult): Promise<AiListFilter> {
   const f = result.query.filter;
   const unsupported: string[] = [];
+  let matchName: AiListFilter['matchName'] = null;
+  if (f.projectName?.regex) {
+    // 一覧を開いただけで正規表現エンジンを読み込まない。取得失敗時はほかの条件と同様にサーバーで判定する。
+    try {
+      const { compileSearchPattern } = await import('@/app/lib/search-pattern');
+      matchName = compileSearchPattern(f.projectName.query);
+    } catch {
+      unsupported.push('事業名の正規表現');
+    }
+  } else if (f.projectName) {
+    matchName = literalNameMatcher(f.projectName.query);
+  }
   if (f.recipientName) unsupported.push(`支出先「${f.recipientName.query}」`);
   if (f.spending.min !== null || f.spending.max !== null) unsupported.push('支出額の範囲');
   if (f.subcontract.hasRedelegation) unsupported.push('再委託の有無');
@@ -80,7 +79,7 @@ export function aiListFilterFrom(result: SankeyChatResult): AiListFilter {
     query: result.query,
     summary: applySankeyQueryToUnifiedFilter(UNIFIED_FILTER_DEFAULT, result.query).summary,
     unsupported,
-    matchName: buildNameMatcher(f.projectName),
+    matchName,
   };
 }
 

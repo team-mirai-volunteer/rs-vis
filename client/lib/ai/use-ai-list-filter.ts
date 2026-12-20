@@ -18,7 +18,8 @@ export function useAiListFilter(label: '図' | '一覧' = '一覧'): { aiFilter:
 
   const apply = useCallback(async (result: SankeyChatResult) => {
     const seq = ++latest.current;
-    const base = aiListFilterFrom(result);
+    const base = await aiListFilterFrom(result);
+    if (seq !== latest.current) return;
     if (base.unsupported.length === 0) { setAiFilter(base); return; }
     setAiFilter({ ...base, resolving: true });
     const pids = await resolveAiListFilterPids(result.query);

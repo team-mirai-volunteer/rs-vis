@@ -13,7 +13,8 @@ import { applySankeyQueryToUnifiedFilter } from '@/client/lib/unified-ai-filter'
 
 /** 結果の条件をそのまま絞り込みに写した状態でサンキー図（RS のみの列）を開く URL */
 export function sankeyUrlForQuery(query: ResolvedSankeyQuery, sheetYear: number | string): string {
-  const params = new URLSearchParams({ year: String(sheetYearToBudgetYear(sheetYear)), cols: UNIFIED_RS_COLS, fnrs: '0' });
+  // RS の歳出予算現額と同じ基準で開く。絞り込みで明示された年版を優先する。
+  const params = new URLSearchParams({ year: String(sheetYearToBudgetYear(query.year ?? sheetYear)), b: 'ministry', cols: UNIFIED_RS_COLS, fnrs: '0' });
   serializeFilter(params, applySankeyQueryToUnifiedFilter(UNIFIED_FILTER_DEFAULT, query).filter);
   params.set('ffp', '1');
   return `/budget-sankey?${params.toString()}`;

@@ -1,9 +1,9 @@
 /**
  * 事業の予算推移（rs{シート年度}-project-budget-history.json。scripts/generate-project-budget-history.py）。
- * 最新版を優先する。事業の掲載がない場合だけ、年度比較用に直前の版を分けて返す。
+ * 最新版を優先する。推移がない場合だけ、記録が残る最も新しい旧版を分けて返す。
  */
 import { readDataJson } from '@/app/lib/api/data-file';
-import { LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
+import { LATEST_SHEET_YEAR, RS_SHEET_YEARS } from '@/app/lib/rs-fiscal-year';
 import { BUDGET_AMOUNT_FIELDS } from '@/app/lib/project-budget-fields';
 import type { ProjectBudgetEdition, ProjectBudgetHistoryData, ProjectBudgetHistoryReport, ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
 
@@ -23,8 +23,12 @@ function projectEdition(projectId: string, sheetYear: number): ProjectBudgetEdit
 export function projectBudgetHistory(projectId: string): ProjectBudgetHistoryResponse {
   const current: ProjectBudgetHistoryResponse = projectEdition(projectId, LATEST_SHEET_YEAR);
   if (!current.points.length) {
-    const previous = projectEdition(projectId, current.sheetYear - 1);
-    if (previous.points.length) current.previousEdition = previous;
+    for (const year of RS_SHEET_YEARS.slice(1)) {
+      const previous = projectEdition(projectId, year);
+      if (!previous.points.length) continue;
+      current.previousEdition = previous;
+      break;
+    }
   }
   return current;
 }

@@ -9,6 +9,9 @@ import { loadBudgetRequests } from '../app/lib/api/budget-requests-loader';
 import { buildBudgetRequestExport } from '../app/lib/budget-request-export';
 import { REQUEST_DOWNLOAD_PATH } from '../app/lib/budget-requests';
 import { buildSubcontractList } from '../app/lib/subcontracts/list';
+import { tryReadDataJson } from '../app/lib/api/data-file';
+import { browserAmountStatus, type RsAmountStatus } from '../app/lib/rs-amount-status';
+import type { ProjectBudgetHistoryData } from '../types/project-budget-history';
 import { SUPPORTED_YEARS } from '../types/rs-year';
 import type { SubcontractIndex } from '../types/subcontract';
 
@@ -24,6 +27,13 @@ for (const file of readdirSync(directory)) {
 }
 
 for (const year of SUPPORTED_YEARS) {
+  // ブラウザ内での AI 集計にも、サーバーと同じ原票の記載状態を渡す。
+  const status = tryReadDataJson<RsAmountStatus>(`rs${year}-quality-amount-status.json`);
+  const statusPath = join(directory, `rs${year}-amount-status.json`);
+  if (status) {
+    const history = tryReadDataJson<ProjectBudgetHistoryData>(`rs${year}-project-budget-history.json`);
+    writeFileSync(statusPath, JSON.stringify(browserAmountStatus(status, history)));
+  } else if (existsSync(statusPath)) unlinkSync(statusPath);
   const source = join(directory, `subcontracts-${year}.json`);
   const dest = join(directory, `subcontracts-list-${year}.json`);
   if (!existsSync(source)) {
@@ -31,7 +41,7 @@ for (const year of SUPPORTED_YEARS) {
     if (existsSync(dest)) unlinkSync(dest);
     continue;
   }
-  const rows = buildSubcontractList(JSON.parse(readFileSync(source, 'utf8')) as SubcontractIndex);
+  const rows = buildSubcontractList(JSON.parse(readFileSync(source, 'utf8')) as SubcontractIndex, status ?? undefined);
   writeFileSync(dest, JSON.stringify(rows));
   console.log(`subcontracts-list-${year}.json  ${rows.length}事業`);
 }

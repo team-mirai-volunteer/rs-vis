@@ -130,6 +130,21 @@ export interface PolicyEvaluation {
   provisionalReason: string;
 }
 
+/** 評価一覧の総合点と5軸。報告書の品質を表す totalScore とは別に返す。 */
+export function policyScoreSummary(row: Partial<PolicyEvaluation> | null | undefined) {
+  return {
+    overallScore: row?.overallScore ?? null,
+    designClarityScore: row?.designClarityScore ?? null,
+    evidenceScore: row?.evidenceScore ?? null,
+    executionTransparency: row?.executionTransparency ?? null,
+    proportionalityScore: row?.proportionalityScore ?? null,
+    necessityScore: row?.necessityScore ?? null,
+    recommendation: row?.recommendation ?? null,
+    ...(row?.scoredFindingWithheld ? { scoredFindingWithheld: true } : {}),
+    ...(row?.outcomeReview ? { outcomeReview: row.outcomeReview } : {}),
+  };
+}
+
 /**
  * 政策類型。tests/fixtures/policy-taxonomy.json と対応する（採点時に AI が id を付与）。
  * グループは選択UIの見出し用で、比較の単位はカテゴリ。

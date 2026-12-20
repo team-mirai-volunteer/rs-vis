@@ -22,7 +22,7 @@
     "generate-tax-burden-stats": "python scripts/generate-tax-burden-stats.py",
     "test:tax-burden": "tsx --test tests/tax-burden.test.ts tests/tax-burden-api.test.ts",
     "test:unified-budget": "tsx --test tests/unified-budget-sort.test.ts tests/unified-budget-policy-aggregate.test.ts tests/unified-budget-links.test.ts tests/unified-budget-filter.test.ts tests/unified-budget-ministry.test.ts",
-    "predev": "npm run build:browser-data",
+    "predev": "npm run build:browser-data && node scripts/build-skill-zip.mjs",
     "dev": "next dev --turbopack",
     "build:browser-data": "node --import tsx tools/build-browser-data.ts",
     "prebuild": "bash scripts/decompress-data.sh && npm run build:browser-data && node scripts/build-skill-zip.mjs",
