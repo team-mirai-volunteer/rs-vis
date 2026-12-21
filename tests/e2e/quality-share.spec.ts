@@ -6,6 +6,27 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
+test('複数ブロックの事業では委託構造から支出先を絞り込み、解除して全件に戻れる', async ({ page }) => {
+  await page.goto('/quality?fiscalYear=2025&detail=1503');
+  const section = page.locator('#pd-recipients');
+  const first = section.getByRole('tab').first();
+  await expect(first).toHaveText('ブロック・再委託');
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+  await section.getByRole('button', { name: /^B.*支出先/ }).click();
+  await expect(section.getByRole('tab', { name: /支出先一覧/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(section).toContainText('仙台市');
+  await expect(section).not.toContainText('岡山県');
+  await section.getByRole('button', { name: /^すべて/ }).click();
+  await expect(section).toContainText('岡山県');
+});
+
+test('再委託のない単一ブロックの事業は支出先一覧から開く', async ({ page }) => {
+  await page.goto('/quality?fiscalYear=2025&detail=100');
+  const section = page.locator('#pd-recipients');
+  await expect(section.getByRole('tab', { name: /支出先一覧/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(section.getByRole('textbox', { name: '支出先名で検索' })).toBeVisible();
+});
+
 test('opening, copying, reloading and navigating history preserve the selected detail', async ({ page, context, browserName }) => {
   // WebKit はクリック時に書き込めるが clipboard-write の権限指定は受け付けない。
   await context.grantPermissions(browserName === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);

@@ -19,16 +19,19 @@ const normalizeName = (s: string) => s.normalize('NFKC').toLowerCase();
  * 「支出先と委託構造」節。支出先一覧とブロック（再委託）をタブで切り替える。
  * ブロックを選ぶと支出先一覧をそのブロックで絞り込む。
  */
-export function RecipientsSection({ id, item, recipients, recipientsError, recipientsAvailable, year, sourceYear }: {
+export function RecipientsSection({ id, item, recipients, recipientsError, recipientsAvailable, openList, year, sourceYear }: {
   id: string;
   item: QualityScoreItem;
   recipients: RecipientRow[] | null;
   recipientsError: boolean;
   recipientsAvailable: boolean;
+  /** 支出先を指定したリンクからは、すぐに検索できるよう一覧を開く。 */
+  openList: boolean;
   year: string;
   sourceYear: string;
 }) {
-  const [tab, setTab] = useState<Tab>('recipients');
+  const blocksFirst = recipientsAvailable && !openList && (item.blockCount > 1 || item.hasRedelegation);
+  const [tab, setTab] = useState<Tab>(blocksFirst ? 'blocks' : 'recipients');
   const [blockFilter, setBlockFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<RecipientSort>('amount');
@@ -66,7 +69,7 @@ export function RecipientsSection({ id, item, recipients, recipientsError, recip
       <p className="text-xs lg:text-sm text-mirai-text-secondary tabular-nums">{facts.join(' / ')}</p>
 
       <div role="tablist" aria-label="支出先と委託構造" className="mt-3 flex max-w-4xl items-end gap-1 border-b border-mirai-border">
-        {([['recipients', '支出先一覧'], ['blocks', 'ブロック・再委託']] as const).map(([key, label]) => (
+        {([['blocks', 'ブロック・再委託'], ['recipients', '支出先一覧']] as const).map(([key, label]) => (
           <Button key={key} variant="ghost" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`h-auto rounded-none border-b-2 px-2 py-1.5 lg:px-3 lg:py-2 text-xs lg:text-sm font-bold hover:bg-transparent ${tab === key ? 'border-primary text-primary-accent' : 'border-transparent text-mirai-text-muted hover:text-mirai-text-subtle'}`}>
             {label}
