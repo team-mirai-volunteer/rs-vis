@@ -9,7 +9,7 @@ import { API_CACHE_CONTROL, serverErrorResponse } from '@/app/lib/api/api-notes'
 import { loadPolicyEvaluations } from '@/app/lib/api/policy-evaluations-loader';
 import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
 import { loadOutcomeCounts } from '@/app/lib/api/outcome-counts';
-import { parseQualityYear, qualitySourceYear, QUALITY_YEAR_ERROR, type QualityYear } from '@/app/lib/api/quality-year';
+import { parseQualityApiYear, qualitySourceYear, QUALITY_API_YEAR_ERROR, type QualityYear, qualityYearValue, type QualityYearValue } from '@/app/lib/api/quality-year';
 
 /**
  * Sankey 図に重ねるための、事業ごとの政策評価サマリ。
@@ -30,9 +30,13 @@ export interface PolicySummaryEntry {
   t: number | null;
   /** 費用対内容 */
   x: number | null;
+  /** 費用対内容の原票照合で所見を保留し、点数は総合点に残っている場合のみ。 */
+  held?: true;
+  /** 取り込み修正前の成果指標に基づく所見の保留 */
+  outcomeReview?: PolicyEvaluation['outcomeReview'];
   /** 必要性 */
   n: number | null;
-  /** 継続年数（対象年度 − 開始年度 + 1）。開始年度が無い事業は null。項別の集計（quality-sections）には無い */
+  /** 継続年数。開始前や年数不明は null。項別の集計（quality-sections）には無い */
   y?: number | null;
   /** 成果指標: アウトカム指標の数（oi）と、うち実績値のある数（oa）。指標が無い事業は省略（= 0） */
   oi?: number;
@@ -47,14 +51,16 @@ export interface PolicySummaryEntry {
 
 /** `?pid=` 指定時の応答。1事業の完全な政策評価を返す */
 export interface PolicyEvaluationResponse {
-  year: number;
+  /** シート年度は数値、要求年度は 'r2027' などのキー */
+  year: QualityYearValue;
   /** 政策類型 id → 表示名 */
   categories: Record<string, string>;
   evaluation: PolicyEvaluation;
 }
 
 export interface PolicySummaryResponse {
-  year: number;
+  /** シート年度は数値、要求年度は 'r2027' などのキー */
+  year: QualityYearValue;
   /** 番号 → ラベル の対応表。クライアントで文字列を復元するために同梱する */
   recommendations: Record<number, string>;
   actions: Record<number, string>;
@@ -99,6 +105,8 @@ function build(year: QualityYear): PolicySummaryResponse {
       e: row.evidenceScore,
       t: row.executionTransparency,
       x: row.proportionalityScore,
+      ...(row.scoredFindingWithheld ? { held: true } : {}),
+      ...(row.outcomeReview ? { outcomeReview: row.outcomeReview } : {}),
       n: row.necessityScore,
       r: row.recommendation ? (RECOMMENDATION_ORDER[row.recommendation] ?? 0) : 0,
       a: row.improvementAction ? (IMPROVEMENT_ACTION_ORDER[row.improvementAction] ?? 0) : 0,
@@ -107,7 +115,7 @@ function build(year: QualityYear): PolicySummaryResponse {
   }
 
   const result: PolicySummaryResponse = {
-    year: Number(year),
+    year: qualityYearValue(year),
     recommendations: invert(RECOMMENDATION_ORDER),
     actions: invert(IMPROVEMENT_ACTION_ORDER),
     categories: POLICY_CATEGORY_LABELS,
@@ -120,9 +128,9 @@ function build(year: QualityYear): PolicySummaryResponse {
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    const year = parseQualityYear(url.searchParams.get('year'));
+    const year = parseQualityApiYear(url.searchParams);
     if (year === null) {
-      return NextResponse.json({ error: QUALITY_YEAR_ERROR }, { status: 400 });
+      return NextResponse.json({ error: QUALITY_API_YEAR_ERROR }, { status: 400 });
     }
     // pid 指定は「サイドパネル等から1事業だけ引きたい」用途。サマリの圧縮形では
     // 判定理由（recommendationReason・findings）まで返せないため、完全な
@@ -135,7 +143,7 @@ export async function GET(req: Request) {
       }
       return NextResponse.json(
         {
-          year: Number(year),
+          year: qualityYearValue(year),
           categories: POLICY_CATEGORY_LABELS,
           evaluation,
         } satisfies PolicyEvaluationResponse,

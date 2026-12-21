@@ -13,6 +13,18 @@ const node = (id: string, column: UnifiedViewNode['details']['column'], value: n
 });
 const link = (source: string, target: string, value: number) => ({ source, target, value });
 
+test('図の0円検索で空欄を除外する。支出先の受領額と事業の支出額は別の条件', () => {
+  const view = sample();
+  for (const n of view.nodes) if (n.details.column === 'program') n.details.rsCurrentBudget = 0;
+  view.nodes.find(n => n.id === 'r-X')!.details.recipientTotal = 200;
+  const g = toRsMinistryGraph(view, { budget: { '1': 'blank', '2': 'reported', '3': 'no-row' }, execution: {} });
+  const ids = (filter: Partial<typeof UNIFIED_FILTER_DEFAULT>) => applyFilter(g, { ...UNIFIED_FILTER_DEFAULT, ...filter })
+    .nodes.filter(n => n.details.column === 'program').map(n => n.details.projectId);
+  assert.deepEqual(ids({ budgetMin: '0', budgetMax: '0' }), [2]);
+  assert.deepEqual(ids({ recipientMin: '150' }), [1]);
+  assert.deepEqual(ids({ spendingMin: '150' }), []);
+});
+
 /**
  * MOF 所管「内閣府及び厚生労働省」の目から、RS 府省庁が「厚生労働省」「内閣府」の事業へ流れる小さな統合グラフ。
  * 事業3 は目に対応せず outside からだけ流入。国債費（非事業）も混ぜる

@@ -1,7 +1,8 @@
 'use client';
 
 import LoadingSpinner from '@/client/components/LoadingSpinner';
-import { fiscalYear, fiscalYearLabel, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
+import { DURATION_HELP } from '@/app/lib/project-period';
+import { fiscalYear, fiscalYearLabel, RS_SHEET_YEARS, sheetYearFromParams } from '@/app/lib/rs-fiscal-year';
 import { useAiListFilter } from '@/client/lib/ai/use-ai-list-filter';
 import { matchesAiListFilter } from '@/client/lib/ai/list-filter';
 import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
@@ -9,18 +10,19 @@ import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isImeKey } from '@/client/lib/ime';
 import { cn } from '@/lib/utils';
 import { BubbleCanvas } from '@/client/components/ProjectMap/BubbleCanvas';
 import { ProjectDetailPanel } from '@/client/components/ProjectMap/ProjectDetailPanel';
 import { RecipientDetailPanel } from '@/client/components/ProjectMap/RecipientDetailPanel';
 import { HeaderHelp } from '@/client/components/HeaderHelp';
-import { RecipientHoverCard, type RecipientHover } from '@/client/components/RecipientHoverCard';
+import { RecipientHoverLayer, type RecipientHoverHandle } from '@/client/components/RecipientHoverCard';
 import { MultiSelectDropdown } from '@/components/filters/MultiSelectDropdown';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { YearSelect } from '@/components/navigation/YearSelect';
 import {
   BLOCK_DIFF_METRICS, BLOCK_DIFF_NOTE, COLOR_MODE_LABELS, SIZE_METRIC_LABELS, SPENDING_COLORS,
-  buildColorLookup, buildLegend, buildSizeScale, categoryLabel, spendingColor, spendingStepLabel,
+  bubbleSizeCaption, buildColorLookup, buildLegend, buildSizeScale, categoryLabel, spendingColor, spendingStepLabel,
   formatYenShort, legendKeyOf as resolveLegendKey,
   type ColorMode, type LegendEntry, type SizeMetric,
 } from '@/app/lib/project-map-view';
@@ -34,8 +36,8 @@ import { useFloatPosition } from '@/client/hooks/useFloatPosition';
 import { useProjectSortMetrics } from '@/client/hooks/useProjectSortMetrics';
 import type { ProjectSortMetric } from '@/app/lib/project-sort-metrics';
 
-type Year = '2024' | '2025';
-const YEARS: Year[] = ['2025', '2024'];
+type Year = `${typeof RS_SHEET_YEARS[number]}`;
+const YEARS = RS_SHEET_YEARS.map(String) as Year[];
 
 /** ビュー。spending = 支出先を重畳し、支出先経由で事業同士を結ぶ（既定） / map = 事業バブルのみ */
 type View = 'map' | 'spending';
@@ -80,16 +82,18 @@ const MAX_RADIUS = 12;
 const DARK = false;
 
 export default function ProjectMapPage() {
-  const [year, setYear] = useState<Year>('2025');
+  const [year, setYear] = useState<Year>(YEARS[0]);
   const [data, setData] = useState<ProjectMapResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [notGenerated, setNotGenerated] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // 支出つながりビュー。データは切り替えたときに初めて取りに行く
+  // 事業と支出先の通信は年度を変えるときにまとめて中止する。
+  const yearRequests = useRef<{ controller: AbortController; spendingStarted: boolean } | null>(null);
   const [view, setView] = useState<View>('spending');
   const [spendData, setSpendData] = useState<ProjectMapSpendingResponse | null>(null);
   const [spendError, setSpendError] = useState<string | null>(null);
+  const [spendAttempt, setSpendAttempt] = useState(0);
   const [spendLimit, setSpendLimit] = useState<SpendLimit>(DEFAULT_SPEND_LIMIT);
   const [spendMinDegree, setSpendMinDegree] = useState<SpendMinDegree>(DEFAULT_SPEND_MIN_DEGREE);
   const [spendQuery, setSpendQuery] = useState('');
@@ -211,8 +215,7 @@ export default function ProjectMapPage() {
   }, [urlHydrated, year, view, spendLimit, spendMinDegree, spendQuery, spendKind, lockedRecipientId, colorMode, sizeMetric, showRegions, showClusterLabels, showTable,
       ministries, recommendations, scoreFilter, yearsFilter, budgetFilter, query, legendLock, selected]);
 
-  // URLの pid / hl はデータが来てから解決する（pid は点オブジェクトが要り、
-  // hl は年度フェッチ側のリセットより後に適用する必要がある）
+  // URLの pid / hl は指定年度の事業データが来てから解決する。
   useEffect(() => {
     if (!data) return;
     const pid = pendingPidRef.current;
@@ -226,47 +229,77 @@ export default function ProjectMapPage() {
     if (hl) setLegendLock(hl);
   }, [data]);
 
-  useEffect(() => {
+  // 年度を移る操作で、前の選択・読込中のURL指定を次の年度へ持ち込まない。
+  const changeYear = (nextYear: string) => {
+    if (nextYear === year) return;
+    yearRequests.current?.controller.abort();
+    pendingPidRef.current = null;
+    pendingHlRef.current = null;
+    pendingRcRef.current = null;
+    setYear(nextYear as Year);
     setData(null);
     setLoading(true);
     setError(null);
     setNotGenerated(false);
     setSelected(null);
+    setHover(null);
     setLegendLock(null);
+    setLegendHover(null);
     setSpendData(null);
     setSpendError(null);
+    setHoverRecipient(null);
     setLockedRecipientId(null);
-    fetch(`/api/project-map?year=${year}`)
-      .then(async res => {
-        if (res.status === 404) { setNotGenerated(true); return null; }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<ProjectMapResponse>;
-      })
-      .then(json => { if (json) setData(json); })
-      .catch(e => setError(String(e)))
-      .finally(() => setLoading(false));
-  }, [year]);
+  };
 
-  // 支出つながりは初めて切り替えたときに取る。年度が変わったら上の effect が捨てる
   useEffect(() => {
-    if (view !== 'spending' || spendData || spendError || !data) return;
-    let cancelled = false;
-    fetch(`/api/project-map/spending?year=${year}`)
+    // URLの年度が確定するまでは既定年度のデータを取りに行かない。
+    if (!urlHydrated) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    yearRequests.current = { controller, spendingStarted: false };
+    fetch(`/api/project-map?year=${year}`, { signal })
+      .then(async res => {
+        if (signal.aborted) return;
+        if (res.status === 404) { setNotGenerated(true); return; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json: ProjectMapResponse = await res.json();
+        if (json.year !== Number(year)) throw new Error('選択した年度と事業のデータが一致しません');
+        if (!signal.aborted) setData(json);
+      })
+      .catch(e => { if (!signal.aborted) setError(String(e)); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => {
+      controller.abort();
+      yearRequests.current = null;
+    };
+  }, [urlHydrated, year]);
+
+  // 事業のみで開いたときは支出先を取得しない。同じ年度の表示切替では通信を共有する。
+  useEffect(() => {
+    const requests = yearRequests.current;
+    if (view !== 'spending' || !data || !requests || requests.spendingStarted) return;
+    requests.spendingStarted = true;
+    setSpendError(null);
+    const { signal } = requests.controller;
+    fetch(`/api/project-map/spending?year=${year}`, { signal })
       .then(async res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<ProjectMapSpendingResponse>;
-      })
-      .then(json => {
-        if (cancelled) return;
+        const json: ProjectMapSpendingResponse = await res.json();
+        if (signal.aborted) return;
+        if (json.year !== Number(year)) throw new Error('選択した年度と支出先のデータが一致しません');
         setSpendData(json);
         // URL の rc は、支出先データが来てから（存在するものだけ）適用する
         const rc = pendingRcRef.current;
         pendingRcRef.current = null;
         if (rc && [...json.recipients, ...json.placeholders].some(r => r.id === rc)) setLockedRecipientId(rc);
       })
-      .catch(e => { if (!cancelled) setSpendError(String(e)); });
-    return () => { cancelled = true; };
-  }, [view, year, data, spendData, spendError]);
+      .catch(e => {
+        if (signal.aborted) return;
+        // 失敗した通信だけを解除する。明示的な再試行か、このビューに戻った時に再取得。
+        requests.spendingStarted = false;
+        setSpendError(String(e));
+      });
+  }, [view, year, data, spendAttempt]);
 
   // 空配列を毎レンダー作り直すと、下流の useMemo が全部無効化されて5,794点を毎回引き直す
   const EMPTY: ProjectMapPoint[] = useMemo(() => [], []);
@@ -368,6 +401,9 @@ export default function ProjectMapPage() {
     () => buildSizeScale(allPoints, sizeMetric, MAX_RADIUS, sortMetrics),
     [allPoints, sizeMetric, sortMetrics],
   );
+  const sizeCaption = blockDiffMetric && !sortMetrics
+    ? `${SIZE_METRIC_LABELS[sizeMetric]}を${sortMetrics === null ? '取得できませんでした' : '読み込み中…'}`
+    : bubbleSizeCaption(sizeMetric, sizeScale.ticks.length > 0);
 
   const clusterById = useMemo(
     () => new Map((data?.clusters ?? []).map(c => [c.id, c])),
@@ -484,17 +520,20 @@ export default function ProjectMapPage() {
 
   /** 事業の選択。支出つながりでは事業を選び直したら支出先の固定を外す（注目の主語を事業に戻す） */
   const selectPoint = useCallback((p: ProjectMapPoint | null) => {
+    pendingRcRef.current = null;
     setSelected(p);
     setLockedRecipientId(null);
   }, []);
 
   const changeSpendKind = (k: SpendKind) => {
+    pendingRcRef.current = null;
     setSpendKind(k);
     setHoverRecipient(null);
     setLockedRecipientId(null);
   };
 
   const changeView = (v: View) => {
+    pendingRcRef.current = null;
     setView(v);
     setHover(null);
     setHoverRecipient(null);
@@ -504,6 +543,22 @@ export default function ProjectMapPage() {
   const hasFilter = aiFilter !== null || ministries.length > 0 || recommendations.length > 0 || query.trim() !== ''
     || scoreFilter.min || scoreFilter.max || yearsFilter.min || yearsFilter.max
     || budgetFilter.min || budgetFilter.max;
+
+  const spendingControls = isSpending && (
+    <SpendingControls
+      data={spendData}
+      shown={visibleRecipients.length}
+      matched={matchedRecipients}
+      query={spendQuery}
+      onQuery={setSpendQuery}
+      minDegree={spendMinDegree}
+      onMinDegree={setSpendMinDegree}
+      limit={spendLimit}
+      onLimit={setSpendLimit}
+      kind={spendKind}
+      onKind={changeSpendKind}
+    />
+  );
 
   const clearFilters = () => {
     clearAiFilter();
@@ -517,7 +572,7 @@ export default function ProjectMapPage() {
 
   return (
     // サンキー図と同じく画面全体を図に使う。UIはすべてフロートで重ねる（ヘッダー分だけ上を空ける）
-    <div className="flex h-dvh flex-col bg-background text-mirai-text">
+    <div data-search-panel className="flex h-[var(--visible-bottom,100dvh)] flex-col bg-background text-mirai-text">
     <AppHeader fiscalYear={fiscalYear(year)} position="static" current="/project-bubble">
       <HeaderHelp id="bubble-help" label="このチャートの説明">
         <h2 className="mb-2 text-[13px] font-bold">このチャートの読み方</h2>
@@ -548,7 +603,7 @@ export default function ProjectMapPage() {
         </p>
       </HeaderHelp>
       <ViewSelect value={view} onChange={changeView} />
-      <YearSelect labelForYear={fiscalYearLabel} value={year} onChange={y => setYear(y as Year)} years={YEARS} />
+      <YearSelect labelForYear={fiscalYearLabel} value={year} onChange={changeYear} years={YEARS} />
     </AppHeader>
     <div className="relative min-h-0 w-full flex-1 overflow-hidden">
       {/* 視覚上のタイトルは廃止した（フロートUIの面積を図に譲る）。ページ名はメニューと文書タイトルが担う */}
@@ -593,8 +648,9 @@ export default function ProjectMapPage() {
               </div>
             )}
             {isSpending && spendError && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-border bg-card px-3 py-1 text-[11px] text-destructive shadow-xs">
-                支出先の読み込みに失敗しました: {spendError}
+              <div role="alert" className="absolute bottom-3 left-1/2 z-10 flex w-max max-w-[95%] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 rounded-xl border border-border bg-card px-3 py-2 text-xs text-destructive shadow-xs">
+                <span className="break-words">支出先の読み込みに失敗しました（{spendError}）</span>
+                <Button variant="outline" size="sm" onClick={() => setSpendAttempt(n => n + 1)}>支出先を再試行</Button>
               </div>
             )}
             {hover && (
@@ -637,7 +693,8 @@ export default function ProjectMapPage() {
       <div
         className={cn(
           'pointer-events-none absolute z-30 flex-col gap-2 overflow-y-auto [&>*]:pointer-events-auto',
-          'inset-x-3 bottom-3 max-h-[calc(100dvh-var(--app-header-h)-24px)]',
+          'inset-x-3 bottom-3',
+          mobilePanelOpen ? 'max-h-[calc(100%-76px)] overscroll-contain max-lg:pointer-events-auto' : 'max-h-[calc(100%-24px)]',
           'lg:bottom-auto lg:left-3 lg:right-auto lg:top-3 lg:flex lg:max-h-[calc(100%-24px)] lg:w-[360px]',
           selected || lockedRecipient ? 'xl:grid xl:w-[660px] xl:grid-cols-[268px_384px] xl:items-start xl:overflow-visible' : 'xl:w-[268px]',
           mobilePanelOpen || selected || lockedRecipient ? 'flex' : 'hidden'
@@ -654,8 +711,15 @@ export default function ProjectMapPage() {
                 type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !isImeKey(e.nativeEvent) && mobilePanelOpen) {
+                    e.currentTarget.blur();
+                    setMobilePanelOpen(false);
+                  }
+                }}
+                enterKeyHint="search"
                 placeholder="事業名・事業IDで検索"
-                className="h-7 w-full rounded-md border border-mirai-border bg-card px-2 text-xs text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40"
+                className="h-10 w-full rounded-md border border-mirai-border bg-card px-2 text-base lg:h-7 lg:text-xs text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40"
               />
               <MultiSelectDropdown
                 options={ministryOptions}
@@ -699,10 +763,11 @@ export default function ProjectMapPage() {
           </div>
       )}
 
-      {/* 表示切替（色・大きさ）。sm 未満で事業・支出先の詳細を開いたときは、絞り込みと同じく詳細だけを出す */}
+      {mobilePanelOpen && isSpending && <div className="shrink-0 lg:hidden">{spendingControls}</div>}
+      {/* 表示切替（色・大きさ） */}
       <div className={cn("shrink-0 rounded-xl border border-mirai-border bg-card shadow-soft", (selected || lockedRecipient) && !mobilePanelOpen && "max-lg:hidden")}>
         <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 px-3 py-2 text-xs">
-          <span className="text-mirai-text-subtle">色</span>
+          <span className="text-mirai-text-subtle">丸の色</span>
           <select
             value={colorMode}
             onChange={e => { setColorMode(e.target.value as ColorMode); setLegendLock(null); }}
@@ -762,10 +827,13 @@ export default function ProjectMapPage() {
           </label>
         </div>
 
+        {data && !loading && (!blockDiffMetric || sortMetrics) && sizeMetric !== 'uniform' && (
+          <p className="border-t border-border px-3 pt-2 text-xs leading-relaxed text-mirai-text-secondary">{sizeCaption}</p>
+        )}
         {/* 大きさの目盛り。選択と同じカードに置き、必ず1行に収める
             （SVGは円の実寸ぶんだけ確保し、余白を作らない） */}
         {sizeScale.ticks.length > 0 && (
-          <div className="flex flex-nowrap items-center justify-between overflow-hidden border-t border-border px-3 py-1.5 text-mirai-text-muted">
+          <div className="flex flex-nowrap items-center justify-between overflow-hidden px-3 py-1.5 text-mirai-text-muted">
             {sizeScale.ticks.map(t => (
               <span key={t.label} className="flex items-center gap-0.5 whitespace-nowrap">
                 <svg
@@ -805,38 +873,43 @@ export default function ProjectMapPage() {
       )}
       </div>
 
-      {/* ── 左上: 絞り込みの開閉（sm 未満のみ。PC では左フロート列が常に出ている） ── */}
-      {/* 詳細のシート（z-30）やホバーカード（z-50）より下に置く。シートが上まで伸びたときはボタンが隠れてよい（シートの × で閉じる） */}
-      <div className="absolute left-3 top-3 z-20 lg:hidden">
+      {/* 開いている間はシートの上に開閉ボタンの領域を確保する。 */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start gap-2 sm:right-[308px] lg:hidden">
         <Button
           variant="outline"
-          size="icon"
-          aria-label="絞り込みと表示切替"
+          size="sm"
+          aria-label={mobilePanelOpen ? '絞り込みと表示切替を閉じる' : '絞り込みと表示切替'}
           aria-expanded={mobilePanelOpen}
-          onClick={() => setMobilePanelOpen(v => !v)}
-          className={cn('border-mirai-border', mobilePanelOpen ? 'bg-mirai-surface text-mirai-text' : 'text-mirai-text-subtle')}
+          onClick={() => {
+            setSelected(null);
+            setLockedRecipientId(null);
+            setMobilePanelOpen(v => !v);
+          }}
+          className={cn('pointer-events-auto h-11 shrink-0 gap-1.5 rounded-full border-mirai-border px-3', mobilePanelOpen || hasFilter ? 'bg-mirai-surface-teal text-primary-accent' : 'text-mirai-text-subtle')}
         >
           <SlidersHorizontal className="size-[18px]" aria-hidden="true" />
+          <span className={hasFilter && !mobilePanelOpen && data && !loading ? 'max-sm:sr-only' : undefined}>
+            {mobilePanelOpen ? '閉じる' : '絞り込み'}
+          </span>
+          {data && !loading && (mobilePanelOpen || hasFilter) && <span className="tabular-nums">{filtered.length.toLocaleString('ja-JP')}事業</span>}
         </Button>
+        {data && !loading && !mobilePanelOpen && !selected && !lockedRecipient && !showTable && (
+          <div role="note" aria-label="図の読み方" className="min-w-0 rounded-lg bg-background/90 px-1 text-xs leading-[1.45] text-mirai-text-secondary">
+            <p><span className="font-bold">丸は事業</span>、色は{COLOR_MODE_LABELS[colorMode]}</p>
+            <p>{sizeCaption}</p>
+            {isSpending && spendData && <p className="sm:hidden">
+              <span className="font-bold">{isPlaceholderKind ? '菱形は匿名・集約表記' : '菱形は支出先'}</span>
+              {isPlaceholderKind ? '。濃さは合計額（円）' : '、線は支出。濃さは受取額（円）'}
+            </p>}
+          </div>
+        )}
       </div>
 
       {/* ── 右フロート: 凡例（右下はズーム操作に空ける。134px = 上端12 + ズーム操作98 + 下端12 + 間隔12）。sm 未満では図を塞ぐので出さない。lg 未満でシートを開いている間も隠す（シートと重なるため） ── */}
       {/* 低い画面では操作カードを縮めず、下の詳細カードの一覧だけを縮めてスクロールさせる（列全体に縦スクロールを出さない） */}
       {data && !loading && isSpending && (
         <aside className={cn("pointer-events-none absolute right-3 top-3 z-30 hidden max-h-[calc(100%-134px)] w-72 flex-col gap-2 overflow-y-auto [&>*]:pointer-events-auto sm:flex", (mobilePanelOpen || selected || lockedRecipient) && "max-lg:!hidden")}>
-          <SpendingControls
-            data={spendData}
-            shown={visibleRecipients.length}
-            matched={matchedRecipients}
-            query={spendQuery}
-            onQuery={setSpendQuery}
-            minDegree={spendMinDegree}
-            onMinDegree={setSpendMinDegree}
-            limit={spendLimit}
-            onLimit={setSpendLimit}
-            kind={spendKind}
-            onKind={changeSpendKind}
-          />
+          {spendingControls}
           {lockedRecipient ? (
             <RecipientPanel
               recipient={lockedRecipient}
@@ -876,7 +949,7 @@ export default function ProjectMapPage() {
 
       {/* ── 表ビュー（図と同じ内容の、色に依存しない読み方）。下から重ねる ── */}
       {data && !loading && showTable && (
-        <div className="absolute inset-x-3 bottom-3 z-30 lg:right-[308px]">
+        <div className={cn("absolute inset-x-3 bottom-3 z-30 lg:right-[308px]", mobilePanelOpen && "max-lg:hidden")}>
           <TableView
             points={filtered}
             clusterById={clusterById}
@@ -978,9 +1051,9 @@ function Tooltip({
         </dd>
         <dt>予算額</dt>
         <dd className="tabular-nums text-mirai-text">{formatYenShort(point.budget)}</dd>
-        <dt>継続年数</dt>
+        <dt title={DURATION_HELP}>継続年数</dt>
         <dd className="tabular-nums text-mirai-text">
-          {point.years === null ? '不明' : `${point.years}年`}
+          {point.years === null ? '開始前・不明' : `${point.years}年`}
         </dd>
         {blockDiff !== undefined && (
           <>
@@ -1257,7 +1330,7 @@ function SpendingControls({
           onChange={e => onQuery(e.target.value)}
           placeholder="支出先名で検索"
           aria-label="支出先名で検索"
-          className="h-7 w-full rounded-md border border-mirai-border bg-card px-2 text-xs text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40"
+          className="h-10 w-full rounded-md border border-mirai-border bg-card px-2 text-base lg:h-7 lg:text-xs text-mirai-text placeholder:text-mirai-text-placeholder outline-none transition-colors focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/40"
         />
         <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
           <span className="text-mirai-text-subtle">種類</span>
@@ -1296,7 +1369,10 @@ function SpendingControls({
         </div>
       </div>
 
-      <h2 className="mb-2 mt-3 border-t border-border pt-2 text-[11px] font-bold tracking-wide text-mirai-text-muted">支出先の受取額（円）</h2>
+      <h2 className="mb-2 mt-3 border-t border-border pt-2 text-xs font-bold text-mirai-text-subtle">
+        {kind === 'named' ? '菱形は支出先、線は事業からの支出' : '菱形は匿名・集約表記、線は記載した事業とのつながり'}
+      </h2>
+      <p className="mb-1 text-xs text-mirai-text-subtle">{kind === 'named' ? '支出先の受取額（円）' : '表記ごとの合計額（円）'}が多いほど濃い青</p>
       <div className="flex gap-px">
         {SPENDING_COLORS.map((c, i) => (
           <div key={c} className="flex min-w-0 flex-1 flex-col items-start gap-1">
@@ -1335,10 +1411,11 @@ function RecipientPanel({
   onSelectPoint: (p: ProjectMapPoint) => void;
   onClose: () => void;
 }) {
-  const [hover, setHover] = useState<RecipientHover | null>(null);
+  // カードの座標はカード側が持つ（ここで state にすると、マウスが動くたびにパネルを描き直す）
+  const hoverCard = useRef<RecipientHoverHandle>(null);
   return (
     <div className="flex min-h-36 flex-col rounded-xl border border-mirai-border bg-card p-3 text-xs shadow-soft">
-      <RecipientHoverCard hover={hover} side="left" />
+      <RecipientHoverLayer ref={hoverCard} side="left" />
       <div className="flex items-start gap-1.5">
         <span className="mt-0.5"><DiamondSwatch color={spendingColor(recipient.amount)} /></span>
         <h2 className="flex-1 font-bold leading-snug">{recipient.name}</h2>
@@ -1361,12 +1438,12 @@ function RecipientPanel({
           return (
             <li key={pid}
               // 事業の行にカーソル：この事業がこの支出先に払った契約の概要と契約方式
-              onMouseEnter={e => setHover({ x: e.clientX, y: e.clientY, name: recipient.name, title: p.name, subtitle: `→ ${recipient.name}`, amount: recipient.amounts[k], year, pids: [pid] })}
-              onMouseMove={e => setHover(prev => (prev ? { ...prev, x: e.clientX, y: e.clientY } : prev))}
-              onMouseLeave={() => setHover(null)}>
+              onMouseEnter={e => hoverCard.current?.show({ x: e.clientX, y: e.clientY, name: recipient.name, title: p.name, subtitle: `→ ${recipient.name}`, amount: recipient.amounts[k], year, pids: [pid] })}
+              onMouseMove={e => hoverCard.current?.move(e.clientX, e.clientY)}
+              onMouseLeave={() => hoverCard.current?.hide()}>
               <button
                 type="button"
-                onClick={() => { setHover(null); onSelectPoint(p); }}
+                onClick={() => { hoverCard.current?.hide(); onSelectPoint(p); }}
                 className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-mirai-surface"
               >
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(p) }} aria-hidden="true" />

@@ -1,4 +1,5 @@
 import type { OthersCount } from '@/app/lib/others-count';
+import type { AmountStatus } from '@/app/lib/quality-amounts';
 
 export interface RecipientExpense {
   category: string;
@@ -85,6 +86,9 @@ export interface SubcontractGraph {
   budget: number;
   /** 2-1 サマリ: 執行額(合計) */
   execution: number;
+  /** 図用の数値が 0 の場合は、原票に 0 と記載されたかどうかも確認する。 */
+  budgetAmountStatus?: AmountStatus;
+  execAmountStatus?: AmountStatus;
   /** 5-1 の direct ブロック totalAmount 合計（直接支出ブロックへの事業からの支出） */
   directExpenseTotal: number;
   /** 5-1 の全ブロック totalAmount 合計（事業内のブロック支出の総和。再委託も含む） */

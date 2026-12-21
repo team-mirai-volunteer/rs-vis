@@ -4,7 +4,7 @@
  * ページ（app/budget-sankey/page.tsx）の URL 同期と、AI ナビの「サンキー図で見る」リンク
  * （client/lib/ai/result-links.ts）が同じ語彙を使うようにここへ置く。純関数。
  *
- *   fbig=1 巨大特会を含める / fnrs=0 非事業ノードを隠す / fmi 所管（複数）/ fac 会計区分（複数）/ fq 名前
+ *   fbig=1 巨大特会を含める / fnrs=0 非事業ノードを隠す / fmi 所管（複数）/ fac 会計区分（複数）/ fq 名前 / faw=awards|exact 落札のみ（推定を含む／一致のみ）
  *   fbmin・fbmax 予算額の下限・上限 / fsmin・fsmax 支出額の下限・上限
  *   fpq 事業名・fpr=1 正規表現 / frq 支出先名・frr=1 正規表現・frs=1 再委託先を含む / fpid AI が選んだ事業 ID（カンマ区切り）
  *   fsub=has|none 再委託の有無・fsd 階層の下限 / fso・fsx・fsn スコア範囲 "lo-hi"
@@ -23,16 +23,20 @@ export const serializeScoreRange = (r: UnifiedScoreRange): string | null => (r.m
 export function parseFilter(params: URLSearchParams): UnifiedViewFilter {
   const fsub = params.get('fsub');
   const fsd = Number(params.get('fsd'));
+  const scope = params.get('faw');
   return {
     includeCollapsedAccounts: params.get('fbig') === '1',
     showNonRs: params.get('fnrs') !== '0',
     ministries: params.getAll('fmi'),
     accountTypes: params.getAll('fac').filter((v): v is 'general' | 'special' => v === 'general' || v === 'special'),
     nameQuery: params.get('fq') ?? '',
+    awardScope: scope === 'awards' || scope === 'exact' ? scope : 'all',
     budgetMin: params.get('fbmin') ?? '',
     budgetMax: params.get('fbmax') ?? '',
     spendingMin: params.get('fsmin') ?? '',
     spendingMax: params.get('fsmax') ?? '',
+    recipientMin: params.get('frmin') ?? '',
+    recipientMax: params.get('frmax') ?? '',
     projectIds: (params.get('fpid') ?? '').split(',').map(v => v.trim()).filter(Boolean),
     projectQuery: params.get('fpq') ?? '',
     projectRegex: params.get('fpr') === '1',
@@ -58,10 +62,13 @@ export function serializeFilter(params: URLSearchParams, filter: UnifiedViewFilt
   for (const m of filter.ministries) params.append('fmi', m);
   for (const a of filter.accountTypes) params.append('fac', a);
   if (filter.nameQuery.trim()) params.set('fq', filter.nameQuery.trim());
+  if (filter.awardScope !== 'all') params.set('faw', filter.awardScope);
   if (filter.budgetMin.trim()) params.set('fbmin', filter.budgetMin.trim());
   if (filter.budgetMax.trim()) params.set('fbmax', filter.budgetMax.trim());
   if (filter.spendingMin.trim()) params.set('fsmin', filter.spendingMin.trim());
   if (filter.spendingMax.trim()) params.set('fsmax', filter.spendingMax.trim());
+  if (filter.recipientMin.trim()) params.set('frmin', filter.recipientMin.trim());
+  if (filter.recipientMax.trim()) params.set('frmax', filter.recipientMax.trim());
   if (filter.projectQuery.trim()) {
     params.set('fpq', filter.projectQuery.trim());
     if (filter.projectRegex) params.set('fpr', '1');

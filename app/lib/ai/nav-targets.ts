@@ -7,8 +7,9 @@
  * ページ固有の条件を URL に写す。その組み立て（navTargetHref）もここに置く。Pure 層（fs・fetch・React なし）。
  */
 import { HOUSEHOLDS, initialTaxState } from '@/app/lib/tax-burden/households';
-import { encodeTaxState } from '@/app/lib/tax-burden/reform-url';
+import { encodeTaxState, taxLinkSuffix } from '@/app/lib/tax-burden/reform-url';
 import type { HouseholdId, TaxView } from '@/types/tax-burden';
+import { INSURANCE_PERIODS, isInsurancePeriod } from '@/types/insurance-accounts';
 
 export interface NavTarget {
   /** ツールに渡すキー */
@@ -65,7 +66,7 @@ export const FISCAL_POLICY_AMOUNT_MAX_YEN = 100e12;
 export const TAX_EXPENDITURE_YEARS = ['2022', '2023', '2024'] as const;
 export type TaxExpenditureYear = (typeof TAX_EXPENDITURE_YEARS)[number];
 export const TAX_EXPENDITURE_VIEWS = ['amount', 'assessment', 'measures'] as const;
-const TAX_BURDEN_VIEWS: readonly TaxView[] = ['curve', 'revenue', 'stats', 'age', 'heatmap'];
+const TAX_BURDEN_VIEWS: readonly TaxView[] = ['curve', 'revenue', 'insurance', 'stats', 'age', 'heatmap'];
 export const HOUSEHOLD_IDS = HOUSEHOLDS.map(h => h.id);
 
 /** navigate_page の params（ページ固有の条件）。全部任意。移動先に関係ない項目は無視する */
@@ -78,8 +79,11 @@ export interface NavParams {
   year?: unknown;
   /** 租税特別措置: RS との関連を確認済みの制度だけ */
   linkedOnly?: unknown;
-  /** 租税特別措置: amount / assessment / measures。国民負担: curve / revenue / stats / age / heatmap */
+  /** 租税特別措置: amount / assessment / measures。国民負担: curve / revenue / insurance / stats / age / heatmap */
   view?: unknown;
+  /** 国民負担の特別会計を開くときの会計と年度・基準 */
+  account?: unknown;
+  period?: unknown;
   /** 国民負担: 年収（円） */
   income?: unknown;
   /** 国民負担: 世帯の型 */
@@ -96,6 +100,14 @@ export interface NavParams {
 export function taxBurdenSearch(params: NavParams): { search: string; warnings: string[] } {
   const state = initialTaxState();
   const warnings: string[] = [];
+  if (params.view === 'insurance') {
+    state.view = 'insurance';
+    if (params.account === 'pension' || params.account === 'labor') state.insurance.account = params.account;
+    else if (params.account !== undefined) warnings.push('account は pension / labor');
+    if (isInsurancePeriod(params.period)) state.insurance.period = params.period;
+    else if (params.period !== undefined) warnings.push('period は ' + Object.keys(INSURANCE_PERIODS).join(' / '));
+    return { search: encodeTaxState(state), warnings };
+  }
   const int = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : null);
   const income = int(params.income);
   if (params.income !== undefined) { if (income !== null && income >= 0 && income <= 20_000_000) state.income = income; else warnings.push('income は 0〜20,000,000 円の整数'); }
@@ -165,7 +177,7 @@ export function navTargetHref(target: NavTarget, params: NavParams | undefined):
     }
     case 'tax-burden': {
       const built = taxBurdenSearch(params);
-      return { href: `${target.href}?${built.search}`, warnings: built.warnings };
+      return { href: target.href + taxLinkSuffix(built.search), warnings: built.warnings };
     }
     case 'fiscal-space': {
       const built = fiscalScenarioAmounts(params.policies);

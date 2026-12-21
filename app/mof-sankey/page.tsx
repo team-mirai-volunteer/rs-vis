@@ -102,9 +102,9 @@ function MOFSectionRsSankeyContent() {
   }));
 
   const buildUrl = useCallback(
-    (target: number | null) => {
+    (target: number) => {
       const params = new URLSearchParams();
-      if (target) params.set('year', String(target));
+      params.set('year', String(target));
       if (budgetType) params.set('budgetType', budgetType);
       for (const { column, apiKey, offsetApiKey } of TOP_N_KEYS) {
         const value = topN[column];
@@ -128,7 +128,7 @@ function MOFSectionRsSankeyContent() {
     [budgetType, topN, offset, filter]
   );
 
-  const { data, year, loading, error, fetchData } = useMofBudgetData<MOFSectionRsData>(
+  const { data, year, loading, error, changeYear } = useMofBudgetData<MOFSectionRsData>(
     buildUrl,
     rawYear ? Number(rawYear) : null
   );
@@ -213,10 +213,10 @@ function MOFSectionRsSankeyContent() {
 
   return (
     <>
-    <AppHeader position="fixed" current="/mof-sankey">
+    <AppHeader fiscalYear={metadata.fiscalYear} position="fixed" current="/mof-sankey">
       <YearSelect
-        value={String(year ?? metadata.fiscalYear)}
-        onChange={y => fetchData(Number(y))}
+        value={String(year)}
+        onChange={y => changeYear(Number(y))}
         years={metadata.availableYears}
       />
     </AppHeader>

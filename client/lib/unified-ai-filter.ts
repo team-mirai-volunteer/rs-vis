@@ -11,7 +11,7 @@ import { UNIFIED_FILTER_DEFAULT, UNIFIED_SCORE_FIELDS, type UnifiedScoreField, t
 /** AI が触るフィールドだけを既定へ戻す（利用者の手動条件は残す） */
 export const AI_FILTER_FIELDS = [
   'ministries', 'accountTypes', 'projectQuery', 'projectRegex', 'recipientQuery', 'recipientRegex', 'recipientIncludeSub',
-  'budgetMin', 'budgetMax', 'spendingMin', 'spendingMax', 'subcontract', 'subcontractMinDepth', 'projectIds',
+  'budgetMin', 'budgetMax', 'recipientMin', 'recipientMax', 'subcontract', 'subcontractMinDepth', 'projectIds',
   'scoreO', 'scoreD', 'scoreE', 'scoreT', 'scoreX', 'scoreN', 'years', 'outcome',
 ] as const satisfies readonly (keyof UnifiedViewFilter)[];
 
@@ -27,7 +27,8 @@ const aiDefaults = (): Pick<UnifiedViewFilter, AiFilterField> =>
 const yenToOkuText = (yen: number | null) => {
   if (yen === null || !Number.isFinite(yen)) return '';
   const oku = yen / 1e8;
-  return `${Number.isInteger(oku) ? oku : Number(oku.toFixed(2))}億`;
+  // 小さい金額や端数を 0 億・別の境界値に丸めない。
+  return yen % 1_000_000 === 0 && oku * 1e8 === yen ? `${oku}億` : `${yen}円`;
 };
 
 /** 結果を写した新しいフィルターと、チップ用の短い説明を返す */
@@ -55,8 +56,8 @@ export function applySankeyQueryToUnifiedFilter(current: UnifiedViewFilter, quer
     parts.push(`予算 ${next.budgetMin || '0'}〜${next.budgetMax || ''}`);
   }
   if (f.spending.min !== null || f.spending.max !== null) {
-    next.spendingMin = yenToOkuText(f.spending.min); next.spendingMax = yenToOkuText(f.spending.max);
-    parts.push(`支出 ${next.spendingMin || '0'}〜${next.spendingMax || ''}`);
+    next.recipientMin = yenToOkuText(f.spending.min); next.recipientMax = yenToOkuText(f.spending.max);
+    parts.push(`支出先の受領額 ${next.recipientMin || '0'}〜${next.recipientMax || ''}`);
   }
   for (const key of SANKEY_SCORE_KEYS) {
     const r = f.scores[key];
@@ -77,7 +78,7 @@ export function applySankeyQueryToUnifiedFilter(current: UnifiedViewFilter, quer
     next.projectIds = [...f.projectIds];
     parts.push(`AIが選んだ${f.projectIds.length}事業`);
   }
-  if (f.subcontract.hasRedelegation) {
+  if (f.subcontract.hasRedelegation || (f.subcontract.minDepth ?? 0) >= 2) {
     next.subcontract = 'has';
     next.subcontractMinDepth = f.subcontract.minDepth ?? UNIFIED_FILTER_DEFAULT.subcontractMinDepth;
     parts.push(next.subcontractMinDepth > 2 ? `再々委託以上` : '再委託あり');

@@ -12,6 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from rs_budget_totals import read_budget_totals
 
 
 def amount(value):
@@ -47,12 +48,7 @@ def audit(year, before):
                       'changedPids': changed})
 
     def rows(prefix): return read_rows(next(root.glob(f'{prefix}_*.csv')))
-    budgets = {}
-    for row in rows('2-1'):
-        if row['予算年度'] == str(year - 1) and row['計(歳出予算現額合計)'].strip():
-            budgets[row['予算事業ID']] = {
-                'budget': amount(row['計(歳出予算現額合計)']),
-                'execution': amount(row['執行額(合計)'])}
+    budgets = read_budget_totals(rows('2-1'), year - 1)
     contracts, names = defaultdict(int), {}
     for row in rows('5-1'):
         pid = row['予算事業ID']

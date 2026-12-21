@@ -175,7 +175,7 @@ export function RangeWindowRow({
         aria-valuemin={0}
         aria-valuemax={maxOffset}
         aria-valuenow={offset}
-        aria-valuetext={`${rangeStart}〜${rangeEnd} / ${total}件`}
+        aria-valuetext={total ? `${rangeStart}〜${rangeEnd} / ${total}件` : '0件'}
         onKeyDown={onSliderKeyDown}
         onPointerDown={onTrackPointerDown}
         onPointerMove={onThumbPointerMove}
@@ -196,7 +196,7 @@ export function RangeWindowRow({
         />
         {/* 範囲テキストはバー内・右揃え。テキスト長が変わってもバー長が固定で保たれる */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-end whitespace-nowrap pr-2 tabular-nums text-mirai-text-subtle" style={{ fontSize: metaFontPx }}>
-          {rangeStart}〜{rangeEnd}<span className="text-mirai-text-muted">/{total}件</span>
+          {total ? <>{rangeStart}〜{rangeEnd}<span className="text-mirai-text-muted">/{total}件</span></> : '0件'}
         </div>
       </div>
       {isEditing ? (

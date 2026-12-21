@@ -2,12 +2,14 @@ import { NextResponse } from 'next/server';
 import { sankeySvgSearchToUnified } from '@/app/lib/unified-budget/links';
 import { notFound } from 'next/navigation';
 import { loadSankeyGraph } from '@/app/lib/api/sankey-graph-loader';
-import { parseYear, buildMetadata, serverErrorResponse, SUPPORTED_YEARS } from '@/app/lib/api/api-notes';
+import { loadSankeyPolicyScores } from '@/app/lib/api/sankey-policy-scores';
+import { parseYear, buildMetadata, serverErrorResponse, SUPPORTED_YEARS, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { apiDocsLink } from '@/app/lib/api/links';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
 import {
   resolveSankeyQuery,
-  buildFilterExcludedIds,
+  filterSankeyYear,
+  hasScoreFilter,
   summarizeFilteredGraph,
   compareYearsSummary,
   sankeyQueryToUrlParams,
@@ -19,7 +21,8 @@ import type { SankeyQuery } from '@/types/sankey-query';
 
 /** /api/sankey/query 固有のデータ留意事項 */
 const SANKEY_QUERY_NOTES: readonly string[] = [
-  'このAPIは /sankey-svg と同じグラフデータ・フィルタロジックを共有します。links.webView を開くと同一条件のサンキー図が表示されます',
+  '支出額は直接支出の集計です。再委託と、支出元にだけ現れて他の支出元と合流する別財源（借入金・回収金等）を除きます。執行額とは一致しない場合があります',
+  '支出先条件を指定しない場合、直接支出の明細がない事業も含みます。予算条件は原票の記載額だけを対象とし、予算未記載の件数は budgetMissingCount で確認できます',
   'グラフの支出先はグラフ生成時に名寄せ・集約済みのため、全支出先件数より少なくなります。ヒットしない支出先は /api/search/recipients で集計データを検索してください',
   'summary.projects.spendingTotal は「残存事業 → 残存支出先」エッジの合計です。支出先フィルタ使用時は事業の総支出より小さくなります',
   'summary はフィルタ適用後の全マッチを集計します（TopN集約前）。detail=full の sankey は表示用にTopN集約された後のノード・エッジです',
@@ -29,9 +32,11 @@ const SANKEY_QUERY_NOTES: readonly string[] = [
 /** compareYears 使用時に追加する留意事項 */
 const SANKEY_QUERY_COMPARE_NOTES: readonly string[] = [
   'compareYears の2つの数値は「事業年度」です。事業年度Nのデータは予算年度N-1の執行実績のため、compareYears=2024,2025 は予算年度2023 vs 2024 の執行実績比較を意味します',
-  'diff は同一フィルタを両年度に適用した結果を projectId／支出先ノードIDで突き合わせたものです。手動での再突合はしないでください',
+  'diff は同一フィルタを両年度に適用した結果を projectId／支出先（法人番号。法人番号が無ければ表記ゆれを正規化した支出先名）で突き合わせたものです。手動での再突合はしないでください。支出先のノードIDは年度ごとに採番されるため、diff.recipients の id は compare 年度（removed は base 年度）、baseId は base 年度のものです',
+  'diff.recipients の1行は、同じ法人番号で記載された支出先をまとめた合計です（本省の法人番号で記載された地方機関は本省と1行になります）。name は受領額が最大の支出先の名前で、まとめた他の名前は otherNames、件数は nodeCountBase／nodeCountCompare（added・removed は nodeCount）に入ります。otherNames が空でない行を name 単独の金額として説明しないでください',
+  '法人番号の無い支出先は、年度の間で名称が変わると diff.recipients の removed と added に分かれます。同じ支出先かどうかは名称と金額から個別に判断してください',
   'diff.projects.increased/decreased は支出額（spendingDiff、残存支出先への実支出）でランキングします。budgetDiff（project-budgetノードの予算額差）も同梱しますが、デジタル庁一括計上等で事業単体の予算が0円のまま執行額だけ変動するケースがあるため、budgetDiff だけでは実態を見誤ります',
-  'diff.recipients は残存事業からの受領額（inflow）を比較します。「その他の支出先」等の集計ノードは diff.recipients から除外されます',
+  'diff.recipients は残存事業からの受領額（inflow）を比較します。「その他の支出先」等の集計ノードと、支出先名「その他」（実データの集約行）は diff.recipients から除外されます',
   'diffRate は基準年度（compareYears の1つ目）の値が0の場合 null です',
 ];
 
@@ -95,7 +100,7 @@ export async function GET(req: Request) {
     if (input.year == null) {
       const year = parseYear(url.searchParams.get('year'));
       if (year === null) {
-        return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+        return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
       }
       input.year = year;
     }
@@ -107,6 +112,10 @@ export async function GET(req: Request) {
         { status: 400 },
       );
     }
+
+    const forYear = (year: SupportedYear) => filterSankeyYear(
+      loadSankeyGraph(year), query, hasScoreFilter(query.filter) ? loadSankeyPolicyScores(year) : undefined,
+    );
 
     // compareYears=基準年,比較年（例: 2024,2025）— 同一フィルタを2年度に適用し summary + 差分を返す
     const compareYearsParam = url.searchParams.get('compareYears');
@@ -127,14 +136,7 @@ export async function GET(req: Request) {
         );
       }
 
-      const baseGraph = loadSankeyGraph(baseYear);
-      const compareGraph = loadSankeyGraph(compareYear);
-      const baseExcludedIds = buildFilterExcludedIds(baseGraph.nodes, baseGraph.edges, query.filter, [query.view.pin.projectId]);
-      const compareExcludedIds = buildFilterExcludedIds(compareGraph.nodes, compareGraph.edges, query.filter, [query.view.pin.projectId]);
-      const result = compareYearsSummary(
-        { nodes: baseGraph.nodes, edges: baseGraph.edges, excludedIds: baseExcludedIds },
-        { nodes: compareGraph.nodes, edges: compareGraph.edges, excludedIds: compareExcludedIds },
-      );
+      const result = compareYearsSummary(forYear(baseYear), forYear(compareYear));
 
       return NextResponse.json({
         metadata: buildMetadata(baseYear, {
@@ -147,15 +149,8 @@ export async function GET(req: Request) {
       });
     }
 
-    const graph = loadSankeyGraph(query.year);
-
-    // プレフィルタ（/sankey-svg と同一ロジック）。ピン中の事業はカスケード除外から保護される
-    const excludedIds = buildFilterExcludedIds(
-      graph.nodes,
-      graph.edges,
-      query.filter,
-      [query.view.pin.projectId],
-    );
+    const graph = forYear(query.year);
+    const { excludedIds } = graph;
     const summary = summarizeFilteredGraph(graph.nodes, graph.edges, excludedIds);
 
     const params = sankeyQueryToUrlParams(query);

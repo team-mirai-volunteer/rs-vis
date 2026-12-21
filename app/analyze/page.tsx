@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { LegalLinks } from '@/components/legal/LegalLinks';
@@ -10,6 +11,9 @@ import { AgentCard, McpCard } from '@/components/analyze/DeepDiveCards';
 import { FallingBills } from '@/components/analyze/FallingBills';
 import { SITE_URL } from '@/app/lib/site-url';
 import { ATTRIBUTION_TEXT } from '@/app/lib/product';
+import { RS_CSV_INDEX_PATH, RS_CSV_SUMMARIES, RS_CSV_TERMS } from '@/app/lib/rs-csv-sources';
+import { REQUEST_DOWNLOAD_PATH, REQUESTED_FY } from '@/app/lib/budget-requests';
+import { REQUEST_INDEX_URL, REQUEST_TERMS_PATH } from '@/app/lib/budget-request-sources';
 import {
   AGENT_NOTE,
   AGENT_TABS,
@@ -74,12 +78,12 @@ function ExampleChart() {
     <div
       role="img"
       aria-label={`花粉症対策の予算の推移。${EXAMPLE_SERIES.map(s => `${s.fiscalYear}年度約${s.label}円`).join('、')}`}
-      className="max-w-[520px] rounded-xl border border-[#e5e5e5] px-[18px] pt-4 pb-3 text-xs"
+      className="max-w-[520px] rounded-xl border border-[#e5e5e5] px-2 pt-4 pb-3 text-[11px] tabular-nums min-[380px]:text-xs sm:px-[18px]"
     >
-      <div className="grid h-[150px] grid-cols-5 items-end gap-3.5 border-b border-[#b1b1b1]">
+      <div className="grid h-[150px] auto-cols-fr grid-flow-col items-end gap-1 border-b border-[#b1b1b1] sm:gap-3.5">
         {EXAMPLE_SERIES.map(s => (
           <div key={s.fiscalYear} className="flex h-full flex-col items-center justify-end">
-            <b className="mb-1">{s.label}</b>
+            <b className="mb-1 whitespace-nowrap">{s.label}</b>
             <i
               className="block w-[70%] rounded-t-[3px] bg-primary"
               style={{ height: `${Math.max(2, Math.round((s.oku / max) * 117))}px` }}
@@ -87,11 +91,12 @@ function ExampleChart() {
           </div>
         ))}
       </div>
-      <div className="mt-1.5 grid grid-cols-5 gap-3.5 text-center text-mirai-text-muted">
-        {EXAMPLE_SERIES.map((s, i) => (
-          <span key={s.fiscalYear}>{i === EXAMPLE_SERIES.length - 1 ? `${s.fiscalYear}年度` : s.fiscalYear}</span>
+      <div className="mt-1.5 grid auto-cols-fr grid-flow-col gap-1 text-center text-mirai-text-muted sm:gap-3.5">
+        {EXAMPLE_SERIES.map(s => (
+          <span key={s.fiscalYear}>{s.fiscalYear}</span>
         ))}
       </div>
+      <div className="mt-1 text-right text-mirai-text-muted">年度別の予算現額</div>
     </div>
   );
 }
@@ -135,16 +140,20 @@ export default function AnalyzePage() {
                       <AgentLabel />
                       <div className="flex max-w-[760px] min-w-0 flex-col gap-3.5 text-sm leading-[1.9]">
                         <p>
-                          事業名に「花粉」が入る国の事業の予算は、2021〜2023年度は毎年<b>約1億円</b>でしたが、2024年度は<b>約117億円</b>に大きく増えています。2025年度も約112億円で、高い水準が続いています。
+                          事業名に「花粉」が入る国の事業の予算は、2021〜2023年度は毎年<b>約1億円</b>でした。2024年度に<b>約117億円</b>に増え、2025年度は約112億円、2026年度は現時点で約59億円です。
                         </p>
                         <ExampleChart />
-                        <p>
-                          <b>分からないこと</b>：名前に「花粉」が付かない関連事業は含みません。{' '}
-                          <a href={`/subcontracts/${EXAMPLE_MAIN_PROJECT.pid}?year=2025`} className="font-bold text-primary-accent underline-offset-4 hover:underline">
-                            サイトで確かめる ↗
+                        <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] font-bold text-primary-accent">
+                          <a href="/quality?fiscalYear=2024&detail=3352#pd-money" className="underline-offset-4 hover:underline">
+                            2021・2022年度の事業を見る ↗
                           </a>
-                        </p>
-                        <p className="text-[11px] text-mirai-text-muted">出典：チームみらい 政府予算ビュー</p>
+                          <a href={`/subcontracts/${EXAMPLE_MAIN_PROJECT.pid}?fiscalYear=2024`} className="underline-offset-4 hover:underline">
+                            2024年度の主な事業を見る ↗
+                          </a>
+                        </div>
+                        <p>事業名に「花粉」が入らない関連事業は含まないため、花粉症対策全体の予算はこの集計だけでは分かりません。</p>
+                        <p className="text-xs text-mirai-text-subtle">2024〜2026年版の行政事業レビューシートから、終了した事業も含めて年度ごとに集計しました。2026年度の執行額は未確定です。</p>
+                        <p className="text-[11px] text-mirai-text-muted">{ATTRIBUTION_TEXT}</p>
                       </div>
                     </div>
 
@@ -180,6 +189,27 @@ export default function AnalyzePage() {
             <McpCard clients={CONNECT_CLIENTS} skillHref={SKILL_ZIP_HREF} caveat={CAVEATS.mcpSteps} />
             <AgentCard tabs={AGENT_TABS} note={AGENT_NOTE} caveat={CAVEATS.agent} />
           </div>
+          <details className="rounded-[20px] border border-[#d2d2d2] bg-card px-6 py-4 text-sm leading-relaxed">
+            <summary className="cursor-pointer text-base font-bold">元のCSVや概算要求の明細を取得</summary>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2 [&_a]:text-primary-accent [&_a]:underline [&_a]:underline-offset-4">
+              <div className="space-y-2">
+                <h3 className="font-bold">行政事業レビューの予算・執行サマリ</h3>
+                <p>内閣官房の「2-1」のCSVです。公開後の更新により、このサイトの取得時と金額や空欄が異なる場合があります。作例では2025年版を再取得して比較しました。</p>
+                <ul className="flex flex-wrap gap-x-3 gap-y-2">
+                  {RS_CSV_SUMMARIES.map(file => (
+                    <li key={file.sheetYear}><a href={file.url}>{file.sheetYear}年版（ZIP）</a></li>
+                  ))}
+                </ul>
+                <p className="flex flex-wrap gap-x-3 gap-y-2"><a href={RS_CSV_INDEX_PATH}>公式リンク一覧（JSON）</a><a href={RS_CSV_TERMS}>RSの利用規約</a></p>
+              </div>
+              <div className="space-y-2">
+                <h3 className="font-bold">{REQUESTED_FY}年度の概算要求</h3>
+                <p>チームみらいが各府省・機関の明細表から科目と金額を整理し、円に換算しました。小計や総計も含むため、全行を足すと重複します。</p>
+                <p><a href={REQUEST_DOWNLOAD_PATH} download>抽出した全明細（JSON.gz）</a></p>
+                <p className="flex flex-wrap gap-x-3 gap-y-2"><a href={REQUEST_INDEX_URL}>財務省の掲載先一覧</a><Link href={REQUEST_TERMS_PATH}>掲載元別の利用条件</Link></p>
+              </div>
+            </div>
+          </details>
         </section>
 
         {/* 作例 */}
@@ -245,8 +275,9 @@ export default function AnalyzePage() {
         <section aria-labelledby="h-terms" className="flex flex-wrap gap-4">
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-3.5 rounded-[20px] border border-[#d2d2d2] bg-card p-7">
             <h2 id="h-terms" className="text-[22px] font-bold tracking-normal">分析を公開するときは</h2>
-            <p className="text-sm leading-[1.9] text-[#404040]">SNSや記事、動画で使うときは、次のように出典を書いてください。AIに頼めば書いてくれます。</p>
+            <p className="text-sm leading-[1.9] text-[#404040]">このサイトの集計を使うときは、使った資料に合わせて出典を書いてください。行政事業レビューの例です。</p>
             <pre className="overflow-x-auto rounded-xl bg-mirai-text p-4 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-white">{ATTRIBUTION_TEXT}</pre>
+            <p className="text-sm leading-relaxed">公式CSVを直接集計した場合は、公開元・年版・URLと、誰がどう集計したかを示してください。<Link href="/terms#ip" className="text-primary-accent underline">出典と利用条件</Link></p>
           </div>
           <div className="flex flex-[1_1_320px] flex-col gap-3 rounded-[20px] border border-[#d2d2d2] bg-card p-7 text-sm leading-[1.85]">
             <p className="text-base font-bold">よくある質問</p>
@@ -268,7 +299,7 @@ export default function AnalyzePage() {
         <div className="mx-auto max-w-6xl">
           <p className="font-bold">チームみらい</p>
           <p className="mt-1 text-white/80">
-            データは行政事業レビューシステム（RS）と財務省 予算書・決算書データベースの公開データを加工したもので、国が作成したものではありません。AIによる評価はスクリーニングであり、結論ではありません。
+            行政事業レビュー見える化サイト（RS）、財務省 予算書・決算書データベース、各府省・機関の概算要求書などをチームみらいが加工したもので、国が作成したものではありません。AIによる評価はスクリーニングであり、結論ではありません。
           </p>
           <LegalLinks />
         </div>

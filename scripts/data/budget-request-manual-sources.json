@@ -1,0 +1,77 @@
+{
+  "note": "公開元が自動取得（rs-vis-budget-requests の UA）を HTTP 403 で拒否する府省の概算要求資料。UA の偽装はしない。通常は igomuni/nihon-no-yosan の参照データセットの明細表 CSV から取り込む（npx tsx scripts/import-budget-request-igomuni.ts --dir <展開先>）。原本をブラウザで保存した場合は data/budget-requests/manual/ に置き、npm run import:budget-requests-manual で原本から抽出し直す（こちらが優先される）。資料名は表紙の記載。",
+  "sources": [
+    {
+      "ministry": "経済産業省",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html",
+      "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/ippan_o.pdf",
+      "title": "令和９年度歳出概算要求書（経済産業省所管（経済産業省））",
+      "account": "一般会計",
+      "documentType": "accounting_table"
+    },
+    {
+      "ministry": "経済産業省",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html",
+      "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/eneju_o.pdf",
+      "title": "令和９年度歳出概算要求書（エネルギー対策特別会計(（エネルギー需給勘定）)）",
+      "account": "エネルギー対策特別会計",
+      "documentType": "accounting_table"
+    },
+    {
+      "ministry": "経済産業省",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html",
+      "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/eneden_o.pdf",
+      "title": "令和９年度歳出概算要求書（エネルギー対策特別会計（電源開発促進勘定））",
+      "account": "エネルギー対策特別会計",
+      "documentType": "accounting_table"
+    },
+    {
+      "ministry": "経済産業省",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html",
+      "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/enegen_o.pdf",
+      "title": "令和９年度歳出概算要求書（エネルギー対策特別会計（原子力損害賠償支援勘定））",
+      "account": "エネルギー対策特別会計",
+      "documentType": "accounting_table"
+    },
+    {
+      "ministry": "経済産業省",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html",
+      "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/enesen_o.pdf",
+      "title": "令和９年度歳出概算要求書（エネルギー対策特別会計(（先端半導体・人工知能関連技術勘定）)）",
+      "account": "エネルギー対策特別会計",
+      "documentType": "accounting_table"
+    },
+    {
+      "ministry": "経済産業省",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html",
+      "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/fukko_o.pdf",
+      "title": "令和９年度歳出概算要求書（東日本大震災復興特別会計（経済産業省））",
+      "account": "東日本大震災復興特別会計",
+      "documentType": "accounting_table"
+    },
+    {
+      "ministry": "経済産業省",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.meti.go.jp/main/yosangaisan/fy2027/index.html",
+      "url": "https://www.meti.go.jp/main/yosangaisan/fy2027/pdf/tokkyo_o.pdf",
+      "title": "令和９年度歳出概算要求書（特許特別会計(特許（特許）)）",
+      "account": "特許特別会計",
+      "documentType": "accounting_table"
+    },
+    {
+      "ministry": "公正取引委員会",
+      "requestedFY": 2027,
+      "parentUrl": "https://www.jftc.go.jp/soshiki/kyotsukoukai/yosan/yosankessan/r9.html",
+      "url": "https://www.jftc.go.jp/soshiki/kyotsukoukai/yosan/yosankessan/r9/r9sandanhyou.pdf",
+      "title": "令和９年度歳出概算要求書（内閣府所管(公正取引委員会（公正取引委員会）)）",
+      "account": "一般会計",
+      "documentType": "accounting_table"
+    }
+  ]
+}

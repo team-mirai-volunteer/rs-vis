@@ -2,7 +2,7 @@
 
 行政事業レビューシステム（rssystem.go.jp）の予算・支出データを中心に、国の予算の流れ・事業の評価・委託構造・基金・事業者・概算要求・税制・家計負担・財政余力をブラウザで見られるようにする Next.js アプリケーション。本番は https://rs-vis.team-mir.ai で公開しています。
 
-対象の中心は行政事業レビュー（RS）の対象事業です（国の全予算の約 27%）。範囲と対象外は [docs/rs-data-scope.md](docs/rs-data-scope.md) を参照してください。RS のシート年度 N には N−1 年度の執行・支出先が載ります（2025 年版 = 2024 年度実績）。
+事業検索の対象は行政事業レビュー（RS）に掲載された事業です。国の予算総額とは集計範囲が異なります。年度の読み方と対象範囲は [docs/rs-data-scope.md](docs/rs-data-scope.md) を参照してください。RS のシート年度 N には N−1 年度の執行・支出先が載ります（2025 年版 = 2024 年度実績）。
 
 ---
 
@@ -66,7 +66,7 @@ npm install
 npm run dev
 ```
 
-ブラウザで [http://localhost:3000](http://localhost:3000) を開いてください。`prebuild` フックで `public/data/*.gz` が `.json` に展開され、データ生成なしで動きます。
+ブラウザで [http://localhost:3000](http://localhost:3000) を開いてください。`npm run dev` の起動時にサンキー図と委託構造の表示用データを展開し、「自分で分析する」で配布するスキルのZIPを生成します。`git pull` でデータやスキルを更新したときは開発サーバーを再起動してください。手元で生成した JSON の方が新しい場合は、その内容を維持します。
 
 ### 任意の環境変数
 
@@ -107,16 +107,23 @@ npm run compress-data                # gzip 圧縮（Git 管理用）
 
 CI（`.github/workflows/checks.yml`）は PR に対して typecheck・lint・単体テスト・E2E（本番ビルド）・依存の監査を実行します。
 
+基金シートの出資状況表は、政府・民間の出資累計を通常の基金残高・支出と分けて表示します。
+点検欄は該当・非該当・未記載を区別し、訂正を含む注記は各年版の原文を残します。
+既存の圧縮データにこれらの項目だけを補完する場合は `node --import tsx scripts/refresh-fund-disclosures.ts` を実行します。
+各年度の公開API詳細をキャッシュし、全件成功時のみ出力を更新します。失敗時は再実行で再開でき、他の予算・収支項目の取得時点は変えません。
+取得済みの詳細も取り直す場合は `--refresh` を付けます。
+通常の全件生成（`npm run generate-funds`）でも同じ変換処理を使用します。
+
 ---
 
 ## AI ナビ・MCP・スキル
 
 - **AI ナビ**: ヘッダーの「AI」。絞り込み（「環境省で 100 億円以上」「総合点が低い事業」）、データの問い合わせ（「この事業の支出先は」「年収 500 万円の税と保険料は」）、ページ移動（「委託構造に行って」）に対応。財政余力や国民負担のページでは、画面の計算結果を読んで答えます
-- **MCP サーバー**: `POST /api/mcp`（Streamable HTTP・認証なし・公開データのみ）。事業・支出先・使途の検索、事業詳細、AI 評価、再委託チェーン、年度比較、注目事業、支出先一覧、基金、事業者、概算要求、租税特別措置、家計の税負担の試算など 18 ツール。仕様は [docs/api-guide.md](docs/api-guide.md) の「MCP サーバー」
+- **MCP サーバー**: `POST /mcp` または `POST /api/mcp`（Streamable HTTP・認証なし・公開データのみ）。事業・支出先・使途の検索、事業詳細、AI 評価、再委託チェーン、年度比較、注目事業、支出先一覧、基金、事業者、概算要求、租税特別措置、家計の税負担の試算、施策、成果指標、予算推移、集計など 23 ツール。仕様は [docs/api-guide.md](docs/api-guide.md) の「MCP サーバー」
   ```bash
   claude mcp add --transport http rs-vis https://rs-vis.team-mir.ai/api/mcp
   ```
-- **スキル**: [skills/rs-vis-data/SKILL.md](skills/rs-vis-data/SKILL.md)。データの約束事（1 円単位・シート年度・「その他」の違い・AI 評価の位置づけ・出典表示）、ツールの使い分け、典型的な問いの手順。Claude Code では `.claude/skills/` にコピーするか、リポジトリの `skills/` を指して取り込む
+- **スキル**: [skills/rs-vis-data/SKILL.md](skills/rs-vis-data/SKILL.md)。データの約束事（金額の単位・シート年度・「その他」の違い・AI 評価の位置づけ・出典表示）、ツールの使い分け、典型的な問いの手順。Claude Code では `skills/rs-vis-data/` を `.claude/skills/` にディレクトリごとコピーするか、起動後に `skills/rs-vis-data/SKILL.md` を読むように指示する
 
 ---
 
@@ -135,7 +142,7 @@ CI（`.github/workflows/checks.yml`）は PR に対して typecheck・lint・単
 ```
 .
 ├── app/                 # Next.js App Router（ページ・API・ドメインロジック）
-│   ├── api/             # API エンドポイント群（/api/mcp、/api/ai、/api/sankey など）
+│   ├── api/             # API エンドポイント群（/api/mcp、/api/stats、/api/sankey/matches など）
 │   └── lib/             # Pure なドメインロジック（HTTP・React を含まない）
 ├── client/              # クライアント側（components / hooks / lib）
 ├── components/          # 共通 UI（ナビゲーション・フィルタ部品・法務文書）
@@ -172,7 +179,8 @@ CI（`.github/workflows/checks.yml`）は PR に対して typecheck・lint・単
 
 ## データソース
 
-- [行政事業レビュー見える化サイト（RS システム）](https://rssystem.go.jp/)（レビューシート・基金シート・公開 API）
+- [行政事業レビュー見える化サイト（RS システム）](https://rssystem.go.jp/)（レビューシート・基金シート・公開 API）。[公式のレビューシートCSVへのリンク一覧](public/rs-csv-links.json)に確認日時とSHA-256を記載しています。
+- [各府省・機関の概算要求書](https://www.mof.go.jp/policy/budget/budger_workflow/budget/fy2027/index.html)。一部の明細と過年度の推移に [igomuni/nihon-no-yosan の抽出データ](https://github.com/igomuni/nihon-no-yosan/releases/tag/dataset-reference-v0-r2)を利用しています。[一括取得用データの仕様](docs/budget-requests.md#分析用の明細と出典)も参照してください。
 - [財務省 予算書・決算書データベース](https://www.bb.mof.go.jp/)、[予算執行調査](https://www.mof.go.jp/policy/budget/topics/budget_execution_audit/)、[租税特別措置の適用実態調査](https://www.mof.go.jp/tax_policy/reference/stm_report/)
 - [会計検査院 検査報告データベース](https://report.jbaudit.go.jp/)
 - [e-Stat 政府統計の総合窓口](https://www.e-stat.go.jp/)（家計調査など）
@@ -182,4 +190,4 @@ CI（`.github/workflows/checks.yml`）は PR に対して typecheck・lint・単
 
 ## ライセンス
 
-[GNU Affero General Public License v3.0](LICENSE)
+ソースコードは [GNU Affero General Public License v3.0](LICENSE) で公開しています。元データの利用条件は各公開元でご確認ください。

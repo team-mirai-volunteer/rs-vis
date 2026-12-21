@@ -6,11 +6,11 @@ import { test, expect } from '@playwright/test';
  * 写像の単体テストは tests/unified-budget-links.test.ts。
  */
 test.describe('sankey-svg redirect', () => {
-  test('bare /sankey-svg lands on the unified view in RS-only preset for 2024', async ({ page }) => {
+  test('bare /sankey-svg lands on the unified view in RS-only preset for 2025', async ({ page }) => {
     await page.goto('/sankey-svg');
     await expect(page).toHaveURL(/\/budget-sankey\?/);
     const url = new URL(page.url());
-    expect(url.searchParams.get('year')).toBe('2024');
+    expect(url.searchParams.get('year')).toBe('2025');
     expect(url.searchParams.get('cols')).toBe('ac,mi,pr,ps,re'); // 予算総計 → 府省庁 → 事業 → 事業(支出) → 支出先
     expect(url.searchParams.get('fnrs')).toBe('0');
     expect(url.searchParams.get('b')).toBe('ministry'); // 旧サンキー図と同じ RS府省庁の紐づけ

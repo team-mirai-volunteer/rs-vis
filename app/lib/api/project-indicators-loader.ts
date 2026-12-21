@@ -12,6 +12,11 @@ const cache = new Map<SupportedYear, ProjectIndicatorsData | null>();
 export function loadProjectIndicators(year: SupportedYear): ProjectIndicatorsData | null {
   if (cache.has(year)) return cache.get(year)!;
   const data = tryReadDataJson<ProjectIndicatorsData>(`rs${year}-project-indicators.json`);
+  // 壊れた旧ファイルを「全事業の実績なし」として集計・キャッシュしない。
+  const fiscal = String(Number(year) - 1);
+  if (data && !Object.values(data).some(p => p.indicators.some(i => fiscal in i.actual))) {
+    throw new Error(`RS ${year} の成果指標に ${fiscal} 年度の実績値がありません。配布データを確認してください。`);
+  }
   cache.set(year, data);
   return data;
 }

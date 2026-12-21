@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { applySankeyQueryToUnifiedFilter, clearAiFilter } from '../client/lib/unified-ai-filter';
 import { UNIFIED_FILTER_DEFAULT } from '../types/unified-budget-view';
 import type { ResolvedSankeyQuery } from '../types/sankey-query';
+import { parseFilter } from '../app/lib/unified-budget/filter-url';
+import { sankeyUrlForQuery } from '../client/lib/ai/result-links';
+import { parseAmountToYen } from '../app/lib/format/yen';
 
 const query = (filter: Partial<ResolvedSankeyQuery['filter']>): ResolvedSankeyQuery => ({
   year: '2025',
@@ -38,4 +41,23 @@ test('fractional amounts, "both" accounts and clearing behave', () => {
   const cleared = clearAiFilter({ ...filter, nameQuery: 'keep' });
   assert.equal(cleared.budgetMin, ''); assert.equal(cleared.nameQuery, 'keep');
   assert.equal(applySankeyQueryToUnifiedFilter(UNIFIED_FILTER_DEFAULT, query({})).summary, '条件なし');
+});
+
+test('AI の図へのリンクは年版・予算現額・支出先の受領額・再委託の深さを正確に復元する', () => {
+  const q = query({
+    budget: { min: 1, max: 10_000_000_001 },
+    spending: { min: 350_000, max: 9_900_001 },
+    subcontract: { hasRedelegation: false, minDepth: 3 },
+  });
+  const params = new URL(sankeyUrlForQuery(q, '2026'), 'http://localhost').searchParams;
+  assert.equal(params.get('year'), '2024');
+  assert.equal(params.get('b'), 'ministry');
+  const filter = parseFilter(params);
+  assert.equal(parseAmountToYen(filter.budgetMin), 1);
+  assert.equal(parseAmountToYen(filter.budgetMax), 10_000_000_001);
+  assert.equal(parseAmountToYen(filter.recipientMin), 350_000);
+  assert.equal(parseAmountToYen(filter.recipientMax), 9_900_001);
+  assert.equal(filter.spendingMin, '');
+  assert.equal(filter.subcontractMinDepth, 3);
+  assert.equal(clearAiFilter(filter).recipientMin, '');
 });

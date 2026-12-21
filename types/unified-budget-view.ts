@@ -12,6 +12,12 @@ import type { OutcomeIndicatorCondition } from './sankey-query';
 
 /** 表示ノードに添える詳細。元ノードの属性をそのまま持ち、集約・畳み込みの情報を足す */
 export interface UnifiedViewDetails extends Omit<UnifiedNode, 'id' | 'name' | 'value' | 'col'> {
+  /** 選んだ基準の RS 2-1 の記載状態 */
+  budgetAmountStatus?: import('@/app/lib/quality-amounts').AmountStatus;
+  /** 目からの流入がシート記載額を超える場合の、絞り込み前の流入合計 */
+  linkedInflow?: number;
+  /** 所管や事業で絞り込む前の、全事業からの受領額 */
+  recipientTotal?: number;
   /** Outgoing spending flow, which can exceed the selected budget basis. */
   spendingFlow?: number;
   column: UnifiedColumn;
@@ -36,6 +42,18 @@ export interface UnifiedViewGraph {
 
 /** 列ごとの表示数（TopN）。指定の無い列は既定値（DEFAULT_UNIFIED_TOP_N）、0 は無制限 */
 export type UnifiedTopN = Partial<Record<UnifiedColumn, number>>;
+/** 履歴を戻したときだけ復元する候補一覧。入力途中の検索語は共有URLには含めない。 */
+export type UnifiedSearchSnapshot = {
+  source: 'header' | 'related';
+  query: string;
+  scope: UnifiedViewFilter['awardScope'];
+  limit: number;
+  scrollTop: number;
+  cursor: number;
+};
+
+export type UnifiedSearchHistory = { revision: number; restore?: UnifiedSearchSnapshot; fromResults?: string };
+
 /** 列ごとの表示開始位置（0始まり） */
 export type UnifiedOffset = Partial<Record<UnifiedColumn, number>>;
 
@@ -49,8 +67,10 @@ export interface UnifiedViewFilter {
   ministries: string[];
   /** 会計区分の絞り込み（空なら全て） */
   accountTypes: Array<'general' | 'special'>;
-  /** 事業名・ノード名の部分一致（空なら無し）。全列のノードが対象で、一致したノードの上流・下流だけを残す */
+  /** ノード名・落札者名の部分一致、落札者の法人番号の完全一致（空なら無し）。全列のノードが対象で、一致したノードの上流・下流だけを残す */
   nameQuery: string;
+  /** 「落札」から絞り込んだときだけ、照合した事業と契約に対象を限定する。 */
+  awardScope: 'all' | 'awards' | 'exact';
 
   // ---- 以下は /sankey-svg から移植した絞り込み（RS事業・支出先が対象） ----
 
@@ -60,6 +80,9 @@ export interface UnifiedViewFilter {
   /** 事業の支出額（事業(支出)列の値）の下限・上限。金額の文字列。空なら無し */
   spendingMin: string;
   spendingMax: string;
+  /** AI 検索・旧図の支出先単位の条件。事業の支出額とは区別する。 */
+  recipientMin: string;
+  recipientMax: string;
   /** 事業ID（pid）の明示リスト（RS事業ノードのみ対象）。AI が集中度・注目シグナル等で選んだ事業を残すときに使う。空なら無し */
   projectIds: string[];
   /** 事業名の絞り込み（RS事業ノードのみ対象）。空なら無し */
@@ -87,7 +110,7 @@ export interface UnifiedViewFilter {
   scoreT: UnifiedScoreRange;
   scoreX: UnifiedScoreRange;
   scoreN: UnifiedScoreRange;
-  /** 継続年数（開始年度からの年数）の範囲。空なら無し。範囲を指定すると開始年度が無い事業は落ちる */
+  /** 継続年数の範囲。範囲を指定すると開始前・年数不明は除く */
   years: UnifiedScoreRange;
   /** 成果指標（アウトカム指標）の有無。'' = 指定なし。none = 指標なし、noActual = 指標はあるが実績なし、hasActual = 実績あり */
   outcome: OutcomeIndicatorCondition | '';
@@ -118,10 +141,13 @@ export const UNIFIED_FILTER_DEFAULT: UnifiedViewFilter = {
   ministries: [],
   accountTypes: [],
   nameQuery: '',
+  awardScope: 'all',
   budgetMin: '',
   budgetMax: '',
   spendingMin: '',
   spendingMax: '',
+  recipientMin: '',
+  recipientMax: '',
   projectIds: [],
   projectQuery: '',
   projectRegex: false,
@@ -151,10 +177,13 @@ export function hasActiveUnifiedFilter(f: UnifiedViewFilter): boolean {
     f.ministries.length > 0 ||
     f.accountTypes.length > 0 ||
     f.nameQuery.trim() !== '' ||
+    f.awardScope !== 'all' ||
     f.budgetMin.trim() !== '' ||
     f.budgetMax.trim() !== '' ||
     f.spendingMin.trim() !== '' ||
     f.spendingMax.trim() !== '' ||
+    f.recipientMin.trim() !== '' ||
+    f.recipientMax.trim() !== '' ||
     f.projectQuery.trim() !== '' ||
     f.projectIds.length > 0 ||
     f.recipientQuery.trim() !== '' ||
@@ -234,6 +263,7 @@ export const DEFAULT_UNIFIED_TOP_N: Record<UnifiedColumn, number> = {
   program: 40,
   'program-spending': 40,
   recipient: 60,
+  award: 60,
 };
 
 /** 集約ノードの名前に使う単位（「41項」のように件数で出す） */
@@ -247,6 +277,7 @@ export const UNIFIED_AGGREGATE_UNITS: Record<UnifiedColumn, string> = {
   program: '事業',
   'program-spending': '事業',
   recipient: '支出先',
+  award: '件の落札',
 };
 
 export const AGGREGATE_ID_PREFIX = '__others__';

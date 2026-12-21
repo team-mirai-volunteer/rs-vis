@@ -1,8 +1,22 @@
 import { RE2JS } from 're2js';
+import { literalNameMatcher } from './search/project-search';
 
 export const MAX_REGEX_PATTERN_LENGTH = 128;
 export class SearchPatternError extends Error {}
 const cache = new Map<string, (text: string) => boolean>();
+
+/** 事業名・支出先名の部分一致は検索APIと同じく全半角、英字の大小、空白を区別しない。
+ * 正規表現は原表記に適用する。無効な式は呼び出し側で表示・判定できるよう null を返す。 */
+export function buildNameMatcher(query: string, useRegex: boolean): ((name: string) => boolean) | null {
+  if (useRegex) {
+    try {
+      return compileSearchPattern(query.trim());
+    } catch {
+      return null;
+    }
+  }
+  return literalNameMatcher(query);
+}
 
 /** No native backtracking and no unbounded cache/compiled repetition expansion. */
 export function compileSearchPattern(pattern: string, ignoreCase = true): (text: string) => boolean {

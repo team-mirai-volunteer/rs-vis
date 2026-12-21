@@ -33,6 +33,7 @@ import { PRIMARY_PAGES, PRODUCT_NAME, SECONDARY_PAGES } from '@/components/navig
 const VIEW_PAGES = [...PRIMARY_PAGES, ...SECONDARY_PAGES];
 import { SITE_URL } from '@/app/lib/site-url';
 import { DATA_SOURCES } from '@/app/lib/data-sources';
+import { REQUEST_TERMS_PATH } from '@/app/lib/budget-request-sources';
 import { AI_EVALUATION_NATURE } from '@/app/lib/ai-evaluation-disclosure';
 import { Badge } from '@/components/ui/badge';
 import { PolicyCases } from '@/components/lp/PolicyCases';
@@ -387,25 +388,27 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl rounded-3xl border border-mirai-border bg-card p-6 sm:p-10">
             <p className="text-sm font-bold text-primary-accent">{SECTIONS[5].label}</p>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 id="data-heading" className="text-2xl/8 font-bold tracking-normal">数字は公開元の記載どおり。出典と前提をここに書いています</h2>
+              <h2 id="data-heading" className="text-2xl/8 font-bold tracking-normal">データの出典と集計の前提</h2>
               <AnchorLink id="data" label="データについて" />
             </div>
             <ul className="mt-4 grid gap-3 text-sm leading-relaxed text-mirai-text-subtle md:grid-cols-2">
               <li className="rounded-xl bg-mirai-surface p-4 md:col-span-2">
                 <span className="font-bold text-mirai-text">出典と利用条件。</span>
-                各データは次の公開元から取得し、出典を明記して加工しています。集計日は{DATA_ASOF}、対象は{DATA_VERSIONS}。
-                <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                チームみらいが次の資料をもとにデータを加工しています。このページの集計日は{DATA_ASOF}、対象は{DATA_VERSIONS}。
+                <ul className="mt-2 grid gap-x-5 gap-y-3 sm:grid-cols-2">
                   {DATA_SOURCES.map(src => (
-                    <li key={src.name} className="flex flex-col">
+                    <li key={src.name} className="min-w-0 break-words">
                       <SourceLink href={src.href}>{src.name}</SourceLink>
-                      <span className="text-xs text-mirai-text-muted">{src.terms}</span>
+                      {src.termsHref && <> ・ <SourceLink href={src.termsHref}>利用規約</SourceLink></>}
+                      <span className="block text-xs text-mirai-text-subtle">{src.terms}</span>
                     </li>
                   ))}
                 </ul>
-                <span className="mt-2 block text-xs text-mirai-text-muted">各画面に取得日と原本のハッシュを記録しています。集計条件は各示唆の「分かった事実」に母数とともに書いています。</span>
+                <Link href={REQUEST_TERMS_PATH} className={`mt-3 inline-block ${TEXT_LINK}`}>概算要求の掲載元別の利用条件</Link>
+                <span className="mt-2 block text-xs text-mirai-text-muted">集計条件は各示唆の「分かった事実」に母数とともに書いています。</span>
               </li>
               <li className="rounded-xl bg-mirai-surface p-4">
-                <span className="font-bold text-mirai-text">金額は府省の記載をそのまま用いています。</span>
+                <span className="font-bold text-mirai-text">金額は各府省の公表値をもとにしています。</span>
                 当サイトはその正確性を独自に調査・保証するものではなく、取り込みや集計に誤りが含まれる可能性もあります。正式な情報は公開元の原資料で確かめてください。「2024年度実績」は2025年版レビューシートの前年度執行額です。基金は2026年版基金シートに載る328基金の年度初め残高で、過去のシートにしかない基金を含めた全体は354基金です。延べ9.9万件は各事業の支出先記載数の合計（再委託先を含む）で、同じ法人等の重複を除いた数ではありません。
               </li>
               <li className="rounded-xl bg-mirai-surface p-4">
@@ -451,7 +454,7 @@ export default function LandingPage() {
             </ul>
           </nav>
           <p className="mt-1 text-white/80">
-            出典：行政事業レビュー見える化サイト（内閣官房）、財務省 予算書・決算書データベース ほか。公開データを当サイトで編集・加工したもので、国が作成したものではありません（公共データ利用規約 PDL1.0）。
+            行政事業レビュー見える化サイト（内閣官房）、財務省 予算書・決算書データベース、各府省・機関の概算要求書などをチームみらいが加工したもので、国が作成したものではありません。
             AI による評価はスクリーニングであり、結論ではありません。このページは試案で、チームみらいの公式見解や質問の予定を示すものではありません。
           </p>
           <LegalLinks />

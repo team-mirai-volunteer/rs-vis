@@ -37,6 +37,13 @@ export const SERIES_DARK = [
 /** スロットに載らない裾を畳む先。色相を持たせない＝「その他」であることを見た目で示す */
 export const OTHER_COLOR = '#898781';
 
+/** 2025年の配色を基準に固定。年度の順位・件数・予算が変わっても同じ色を使う。 */
+const MINISTRY_SERIES_ORDER = [
+  '厚生労働省', '国土交通省', '経済産業省', '外務省',
+  '文部科学省', '防衛省', '農林水産省', 'デジタル庁',
+  '内閣府', '環境省', '総務省', 'こども家庭庁',
+] as const;
+
 /** 推奨判断は状態を表すので、系列色ではなく固定のステータス色を使う */
 const STATUS = {
   good: '#0ca30c',
@@ -71,21 +78,42 @@ export type SizeMetric =
   | 'budget' | 'exec' | 'years' | 'blockDiff' | 'blockDiffRatio' | 'uniform'
   | 'inverseScore' | 'inverseProp' | 'inverseNec';
 
-/** 選択肢の並び順でもある。事業そのものの規模（予算・執行・年数・差額）を先に、AI 評価から作る指標を後に置く */
-export const SIZE_METRIC_LABELS: Record<SizeMetric, string> = {
+/** 選択肢・図の説明で共用。並び順は事業規模、AI評価、均一。 */
+const SIZE_METRIC_NAMES: Record<SizeMetric, string> = {
   budget: '予算額',
   exec: '執行額',
   years: '継続年数',
   blockDiff: 'ブロック差額',
-  blockDiffRatio: 'ブロック差額%',
-  inverseScore: '総合点の逆数（低いほど大きい）',
-  inverseProp: '費用対内容の逆数（低いほど大きい）',
-  inverseNec: '代替困難性の逆数（低いほど大きい）',
+  blockDiffRatio: 'ブロック差額率',
+  inverseScore: '総合点',
+  inverseProp: '費用対内容',
+  inverseNec: '代替困難性',
   uniform: '均一',
 };
 
 /** 「点数が低いほど大きい」系の指標。目盛りの文言と値の反転を共有する */
 const INVERSE_METRICS = new Set<SizeMetric>(['inverseScore', 'inverseProp', 'inverseNec']);
+
+function sizeUnit(metric: SizeMetric) {
+  if (INVERSE_METRICS.has(metric)) return '点';
+  if (metric === 'years') return '年';
+  if (metric === 'blockDiffRatio') return '%';
+  return metric === 'uniform' ? '' : '円';
+}
+
+export const SIZE_METRIC_LABELS = Object.fromEntries(
+  (Object.keys(SIZE_METRIC_NAMES) as SizeMetric[]).map(metric => [
+    metric, SIZE_METRIC_NAMES[metric] + (INVERSE_METRICS.has(metric) ? '（低いほど大きい）' : ''),
+  ]),
+) as Record<SizeMetric, string>;
+
+/** 半径は絞り込み前の順位で決まる。面積と金額の比例や点数の逆数ではない。 */
+export function bubbleSizeCaption(metric: SizeMetric, hasValues: boolean) {
+  if (metric === 'uniform') return '丸はすべて同じ大きさ';
+  const label = `${SIZE_METRIC_NAMES[metric]}（${sizeUnit(metric)}）`;
+  if (!hasValues) return `${label}の順位は表示できません`;
+  return INVERSE_METRICS.has(metric) ? `${label}が低いほど丸が大きい` : `大きさは全事業の${label}の順位`;
+}
 
 /** /api/project-sort-metrics の値が要る指標（ブロック差額は事業マップの生成物に無く、別に取る） */
 export const BLOCK_DIFF_METRICS = new Set<SizeMetric>(['blockDiff', 'blockDiffRatio']);
@@ -123,8 +151,7 @@ export function colorKeyOf(p: ProjectMapPoint, mode: ColorMode): string {
 /**
  * 塗り分けの凡例を作る。
  *
- * 色は必ず「全件での順位」で固定する。絞り込みで件数が変わっても
- * 生き残った系列の色が塗り替わらないようにするため（色は実体に従う）。
+ * 色は系列名に固定し、年度や件数の変化で塗り替わらないようにする。
  * 引数の allPoints は常にフィルタ前の全件を渡すこと。
  */
 export function buildLegend(
@@ -170,25 +197,15 @@ export function buildLegend(
     return entries;
   }
 
-  // 府省庁は37あり全部に色は振れない。「事業数トップ10」と「予算額トップ10」の
-  // 和集合にスロットを割り当てる（こども家庭庁のような少数・巨額の省庁を落とさない）。
-  // 並び＝色の割り当ては事業数順で固定
-  const budgets = new Map<string, number>();
-  for (const p of allPoints) {
-    const k = colorKeyOf(p, mode);
-    budgets.set(k, (budgets.get(k) ?? 0) + p.budget);
-  }
+  // 色を持つ府省庁も年度間で固定し、その他との間で色が変わることを防ぐ。
+  // 凡例の表示順だけは各年度の事業数順にする。
   const byCount = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
-  const byBudget = [...budgets.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
-  const slotted = new Set([
-    ...byCount.slice(0, 10).map(([k]) => k),
-    ...byBudget.slice(0, 10).map(([k]) => k),
-  ]);
-  const ranked = byCount.filter(([k]) => slotted.has(k)).slice(0, series.length);
-  const entries: LegendEntry[] = ranked.map(([key, count], i) => ({
+  const colors = new Map<string, string>(MINISTRY_SERIES_ORDER.map((key, i) => [key, series[i]]));
+  const ranked = byCount.filter(([k]) => colors.has(k));
+  const entries: LegendEntry[] = ranked.map(([key, count]) => ({
     key,
     label: key,
-    color: series[i],
+    color: colors.get(key)!,
     count,
   }));
   const inSlots = new Set(ranked.map(([k]) => k));
@@ -257,8 +274,8 @@ export function buildSizeScale(
 
   const raw = (p: ProjectMapPoint): number | null => {
     switch (metric) {
-      case 'budget': return p.budget > 0 ? p.budget : null;
-      case 'exec': return p.exec > 0 ? p.exec : null;
+      case 'budget': return p.budget !== null && p.budget > 0 ? p.budget : null;
+      case 'exec': return p.exec !== null && p.exec > 0 ? p.exec : null;
       case 'years': return p.years;
       case 'blockDiff': return metrics?.[p.pid]?.d ?? null;
       case 'blockDiffRatio': return metrics?.[p.pid]?.r ?? null;
@@ -303,9 +320,10 @@ export function buildSizeScale(
 
   // 目盛りは1行に収める必要があるので、単位を極限まで詰める（2.9億 / 150億 / 30兆）
   const fmtCompact = (v: number) => {
-    if (metric === 'years') return `${Math.round(v)}年`;
-    if (metric === 'blockDiffRatio') return `${Math.round(v * 100)}%`;
-    if (INVERSE_METRICS.has(metric)) return `${Math.round(100 - v)}点`;
+    const unit = sizeUnit(metric);
+    if (unit === '年') return `${Math.round(v)}${unit}`;
+    if (unit === '%') return `${Math.round(v * 100)}${unit}`;
+    if (unit === '点') return `${Math.round(100 - v)}${unit}`;
     for (const [d, s] of [[1e12, '兆'], [1e8, '億'], [1e4, '万']] as const) {
       if (v >= d) {
         const x = v / d;
@@ -328,7 +346,8 @@ export function buildSizeScale(
 }
 
 /** 金額の短縮表記。1円単位のデータを兆・億・万で丸める */
-export function formatYenShort(v: number): string {
+export function formatYenShort(v: number | null): string {
+  if (v === null) return '記載なし';
   const a = Math.abs(v);
   if (a >= 1e12) return `${(v / 1e12).toFixed(2)}兆円`;
   if (a >= 1e8) return `${(v / 1e8).toFixed(1)}億円`;

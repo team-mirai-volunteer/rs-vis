@@ -12,10 +12,15 @@
  *   BYOK設計（公開API利用）の採用理由と衝突するため行わない（設計 20260718_1542 2節）
  * - fetch 失敗・404 は { error } payload に変換して LLM に正直に伝える（ループは壊さない）
  */
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import type { GraphData } from '@/types/sankey-svg';
 import type { SubcontractGraph } from '@/types/subcontract';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
+import type { ProjectIndicatorsResponse } from '@/types/project-indicators';
+import { policyScoreSummary } from '@/app/lib/policy-evaluation';
 import type { QualityScoreProjection } from '@/app/lib/api/quality-scores-loader';
+import { reportedAmount, reportedScoreAmounts, type QualityAmounts } from '@/app/lib/quality-amounts';
+import { periodForTool, type ProjectPeriod } from '@/app/lib/project-period';
 import type { ChatToolExecutor } from '@/app/lib/ai/chat-core';
 import type { SankeyPolicyScores } from '@/app/lib/sankey-query';
 import {
@@ -23,6 +28,8 @@ import {
   DETAIL_TOP_LIMIT,
   clampText,
   clampPayload,
+  shapeProjectIndicators,
+  shapeQualityScores,
   validateQualityScorePids,
   validateHighlightMetric,
   ministryNamesFromGraph,
@@ -38,22 +45,34 @@ import type { Vendor } from '@/types/vendors';
 import type { BudgetRequestProjectLinks } from '@/types/budget-request-links';
 import type { VendorRow } from '@/app/lib/vendors';
 import { BUDGET_REQUEST_FY, shapeBudgetRequest, shapeFund, shapeFundSearch, shapeProjectRecipients, shapeVendor, shapeVendorSearch } from '@/app/lib/ai/tool-shaping-extra';
-import { estimateTaxBurdenWith, searchTaxExpenditures, shapeBudgetRequestSearch } from '@/app/lib/ai/tool-shaping-secondary';
-import type { BudgetRequestRecord } from '@/types/budget-requests';
+import { BUDGET_REQUEST_SEARCH_LIMIT, estimateTaxBurdenWith, searchTaxExpenditures, shapeBudgetRequestSearch } from '@/app/lib/ai/tool-shaping-secondary';
+import { shapeProjectRsPolicies, shapeRsPolicyDetail, shapeRsPolicySearch } from '@/app/lib/ai/tool-shaping-policy';
+import type { RsPoliciesResponse } from '@/app/api/rs-policies/route';
+import type { RsPolicyDetailResponse } from '@/app/api/rs-policies/[policyId]/route';
+import type { ProjectRsPolicy } from '@/types/rs-policies';
+import type { BudgetRequestResponse } from '@/app/lib/budget-requests';
 import type { ConsumptionDataset, TaxParameters } from '@/types/tax-burden';
 
 export type ClientGraphSource = (year: SupportedYear) => Promise<GraphData>;
 
-/** 年度ごとの政策評価スコア（/api/policy-summary。数百 KB・gzip 後は小さい）。filter.scores の判定に使う。失敗時は空（評価なし扱いで落ちる） */
+/** 取得失敗を該当なしと混同しない。失敗した年版は次の操作で再取得する。 */
 const policyScoresCache = new Map<SupportedYear, Promise<SankeyPolicyScores>>();
 function policyScores(year: SupportedYear): Promise<SankeyPolicyScores> {
   let p = policyScoresCache.get(year);
   if (!p) {
     p = (async () => {
-      const r = await fetchApi(`/api/policy-summary?year=${year}`);
-      const items = 'fetchError' in r || r.status !== 200 ? {} : ((r.json as { items?: Record<string, { o: number | null; d: number | null; e: number | null; t: number | null; x: number | null; n: number | null; y?: number | null }> } | null)?.items ?? {});
-      return new Map(Object.entries(items).map(([pid, e]) => [pid, { overall: e.o, design: e.d, evidence: e.e, transparency: e.t, proportionality: e.x, necessity: e.n, years: e.y ?? null }]));
-    })();
+      const r = await fetchApi(`/api/policy-summary?${qualityYearQuery(year)}`);
+      const items = 'fetchError' in r || r.status !== 200 ? null
+        : (r.json as import('@/app/api/policy-summary/route').PolicySummaryResponse | null)?.items;
+      if (!items) throw new Error(`${year}年版の評価データを取得できませんでした`);
+      return new Map(Object.entries(items).map(([pid, e]) => [pid, {
+        overall: e.o, design: e.d, evidence: e.e, transparency: e.t, proportionality: e.x, necessity: e.n,
+        years: e.y ?? null, outcome: e.oi, outcomeActual: e.oa,
+      }]));
+    })().catch(error => {
+      policyScoresCache.delete(year);
+      throw error;
+    });
     policyScoresCache.set(year, p);
   }
   return p;
@@ -107,7 +126,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
     },
 
     compareYears(query, baseYear, compareYear) {
-      return executeCompareYearsWithGraph(getGraph, query, baseYear, compareYear);
+      return executeCompareYearsWithGraph(getGraph, query, baseYear, compareYear, policyScores);
     },
 
     async searchProjects(year, q, scope) {
@@ -115,7 +134,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       if ('fetchError' in r || r.status !== 200) return apiError(r);
       const json = r.json as {
         metadata?: { totalHits?: number };
-        items?: { pid: string; name: string; ministry: string; budgetAmount: number; spendTotal: number; matchedIn: string }[];
+        items?: (QualityAmounts & { pid: string; name: string; ministry: string; spendTotal: number; matchedIn: string })[];
       };
       return {
         totalHits: json.metadata?.totalHits ?? 0,
@@ -123,8 +142,8 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
           pid: i.pid,
           name: i.name,
           ministry: i.ministry,
-          budgetAmount: i.budgetAmount,
-          spendTotal: i.spendTotal,
+          budgetAmount: reportedAmount(i, 'budgetAmount'),
+          spendTotal: reportedAmount(i, 'spendTotal'),
           matchedIn: i.matchedIn,
         })),
       };
@@ -135,11 +154,12 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       if ('fetchError' in r || r.status !== 200) return apiError(r);
       const json = r.json as {
         metadata?: { totalHits?: number };
-        items?: { name: string; corporateNumber: string | null; directAmount: number; subcontractAmount: number }[];
+        items?: { key: string; name: string; corporateNumber: string | null; directAmount: number; subcontractAmount: number }[];
       };
       return {
         totalHits: json.metadata?.totalHits ?? 0,
         items: (json.items ?? []).map(i => ({
+          key: i.key,
           name: i.name,
           corporateNumber: i.corporateNumber,
           directAmount: i.directAmount,
@@ -187,19 +207,28 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       return clampPayload(payload, ['items']);
     },
 
+    async getProjectIndicators(year, pid, offset) {
+      const res = await fetchApi(`/api/project-indicators/${encodeURIComponent(pid)}?year=${year}`);
+      if ('fetchError' in res || res.status !== 200) {
+        return apiError(res, shapeProjectIndicators(year, pid, undefined, offset));
+      }
+      return shapeProjectIndicators(year, pid, res.json as ProjectIndicatorsResponse, offset);
+    },
+
     async getProjectDetail(year, pid) {
       const [scoreRes, detailRes] = await Promise.all([
-        fetchApi(`/api/quality-scores/${encodeURIComponent(pid)}?year=${year}`),
+        fetchApi(`/api/quality-scores/${encodeURIComponent(pid)}?${qualityYearQuery(year)}&policy=1`),
         fetchApi(`/api/project-details/${encodeURIComponent(pid)}?year=${year}`),
       ]);
       const score = !('fetchError' in scoreRes) && scoreRes.status === 200
-        ? (scoreRes.json as { score?: QualityScoreProjection }).score ?? null
+        ? (scoreRes.json as { score?: QualityScoreProjection & ReturnType<typeof policyScoreSummary> }).score ?? null
         : null;
       const detail = !('fetchError' in detailRes) && detailRes.status === 200
-        ? detailRes.json as {
+        ? detailRes.json as ProjectPeriod & {
             projectName?: string; ministry?: string; bureau?: string; category?: string | null;
-            startYear?: number | null; endYear?: number | null; majorExpense?: string | null;
+            majorExpense?: string | null;
             implementationMethods?: string[] | null; purpose?: string; currentIssues?: string; overview?: string;
+            rsPolicies?: ProjectRsPolicy[] | null;
           }
         : null;
       if (!score && !detail) {
@@ -216,41 +245,39 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
         name: score?.name ?? detail?.projectName ?? null,
         ministry: score?.ministry ?? detail?.ministry ?? null,
         bureau: score?.bureau ?? detail?.bureau ?? null,
-        budgetAmount: score?.budgetAmount ?? null,
-        execAmount: score?.execAmount ?? null,
-        spendTotal: score?.spendTotal ?? null,
+        ...(score ? reportedScoreAmounts(score) : { budgetAmount: null, execAmount: null, spendTotal: null, spendNetTotal: null }),
         totalScore: score?.totalScore ?? null,
+        ...policyScoreSummary(score),
+        spendingCheck: score?.spendingCheck,
         category: detail?.category ?? null,
-        startYear: detail?.startYear ?? null,
-        endYear: detail?.endYear ?? null,
+        ...periodForTool(detail),
         majorExpense: detail?.majorExpense ?? null,
         implementationMethods: detail?.implementationMethods ?? null,
         purpose: clampText(detail?.purpose),
         currentIssues: clampText(detail?.currentIssues),
         overview: clampText(detail?.overview),
+        rsPolicies: shapeProjectRsPolicies(detail?.rsPolicies),
       };
     },
 
     async getQualityScores(year, pidsRaw) {
       const validated = validateQualityScorePids(pidsRaw);
       if ('error' in validated) return validated;
-      const r = await fetchApi(`/api/quality-scores?year=${year}&pids=${encodeURIComponent(validated.pids.join(','))}`);
+      const r = await fetchApi(`/api/quality-scores?${qualityYearQuery(year)}&policy=1&pids=${encodeURIComponent(validated.pids.join(','))}`);
       if ('fetchError' in r || r.status !== 200) return apiError(r);
       const json = r.json as { metadata?: { missingPids?: string[] }; items?: QualityScoreProjection[] };
       const found = new Map((json.items ?? []).map(i => [i.pid, i]));
       // サーバ実装と同じく、見つからない pid は { pid, error } のプレースホルダで順序を保つ
       const items = validated.pids.map(pid => {
         const projection = found.get(pid);
-        return projection ? stripLinks(projection) : { pid, error: '見つかりません' };
+        return projection ? { ...stripLinks(projection), ...reportedScoreAmounts(projection) } : { pid, error: '見つかりません' };
       });
-      const payload: { items: unknown[]; notice?: string } = { items };
-      if (validated.notice) payload.notice = validated.notice;
-      return clampPayload(payload, ['items']);
+      return shapeQualityScores(items, validated.notice);
     },
 
     async getRecipientDetail(year, key) {
       const r = await fetchApi(`/api/recipients/${encodeURIComponent(key)}?year=${year}&limit=200`);
-      const notFound = { error: `key=${key} の支出先が見つかりません`, hint: 'search_recipients で名称からキー（corporateNumber等）を特定してください' };
+      const notFound = { error: `key=${key} の支出先が見つかりません`, hint: '同じ年版の search_recipients が返した key をそのまま指定してください' };
       if ('fetchError' in r || r.status !== 200) return apiError(r, notFound);
       const json = r.json as {
         metadata?: { appearanceTotal?: number };
@@ -332,6 +359,20 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       return fund ? shapeFund(fund) : { error: `key=${key} の基金が見つかりません`, hint: 'search_funds で基金名からキーを特定してください' };
     },
 
+    async searchRsPolicies(year, q, ministry) {
+      const r = await fetchApi(`/api/rs-policies?year=${year}`);
+      if ('fetchError' in r || r.status !== 200) return apiError(r);
+      return shapeRsPolicySearch((r.json as RsPoliciesResponse).rows, q, ministry);
+    },
+
+    async getRsPolicy(year, policyId) {
+      const r = await fetchApi(`/api/rs-policies/${encodeURIComponent(policyId)}?year=${year}`);
+      if ('fetchError' in r || r.status !== 200) {
+        return apiError(r, { error: `policyId=${policyId} の施策が見つかりません`, hint: 'search_rs_policies で施策名から policyId を特定してください' });
+      }
+      return shapeRsPolicyDetail(r.json as RsPolicyDetailResponse);
+    },
+
     async getVendor(q, key) {
       if (key) {
         const r = await fetchApi(`/api/vendors?key=${encodeURIComponent(key)}`);
@@ -355,14 +396,14 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
 
     // ── 補助ビュー: 公開 API と静的データで、サーバ実装と同じ形に整形する ──
     async searchBudgetRequests(q, ministry) {
-      const qs = new URLSearchParams({ limit: '10' });
+      const qs = new URLSearchParams({ sort: 'request', limit: String(BUDGET_REQUEST_SEARCH_LIMIT) });
       if (q) qs.set('q', q);
       if (ministry) qs.set('ministry', ministry);
       const r = await fetchApi(`/api/budget-requests?${qs}`);
       if ('fetchError' in r || r.status !== 200) return apiError(r, { error: '2027年度の概算要求データはまだ取得されていません' });
-      const json = r.json as { requestedFY?: number; records?: BudgetRequestRecord[]; pagination?: { matchingRecords?: number } } | null;
+      const json = r.json as Partial<BudgetRequestResponse> | null;
       const records = json?.records ?? [];
-      return shapeBudgetRequestSearch(records, json?.pagination?.matchingRecords ?? records.length, json?.requestedFY ?? BUDGET_REQUEST_FY, q, ministry);
+      return shapeBudgetRequestSearch(records, json?.pagination?.matchingRecords ?? records.length, json?.requestedFY ?? BUDGET_REQUEST_FY, q, ministry, json ?? undefined);
     },
 
     async searchTaxExpenditures(q, year) {

@@ -9,6 +9,8 @@ import { policyCostYen } from './fiscal-space-amounts';
 import type { FiscalForm } from './fiscal-space-form';
 
 export const EXTENDED_HORIZON = 15;
+export const evaluationHorizons = (publishedYears: number) =>
+  [1, 3, 5, EXTENDED_HORIZON].filter(n => n <= publishedYears || n === EXTENDED_HORIZON);
 
 /** Shared setup for displayed projections and optimization candidates. */
 export function prepareFiscalScenario(form: FiscalForm) {

@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { requestDataset } from './fixtures/budget-requests-ui';
+import { IGOMUNI_NOTE, IGOMUNI_VERSION } from '../app/lib/budget-request-sources';
 
 // Separate process/cwd isolates loader cache and keeps fixtures out of public/data.
 const repository = process.cwd();
@@ -24,10 +25,16 @@ test('loader returns null for ungenerated data and reads compressed server bundl
   try {
     assert.equal(loadIn(root), null);
     mkdirSync(join(root, 'data', 'server'), { recursive: true });
-    writeFileSync(join(root, 'data', 'server', 'budget-requests-2027.json.gz'), gzipSync(JSON.stringify(requestDataset())));
+    const source = requestDataset();
+    source.documents[0].validation = [
+      `外部抽出: 公開元が当方の自動取得を拒否するため、igomuni/nihon-no-yosan ${IGOMUNI_VERSION} の明細表 CSV から変換しました`,
+      '検証上の注意',
+    ];
+    writeFileSync(join(root, 'data', 'server', 'budget-requests-2027.json.gz'), gzipSync(JSON.stringify(source)));
     const dataset = loadIn(root);
     assert.equal(dataset.requestedFY, 2027);
     assert.equal(dataset.records.length, 3);
     assert.equal(dataset.records[0].amounts.request.valueYen, 0);
+    assert.deepEqual(dataset.documents[0].validation, [IGOMUNI_NOTE, '検証上の注意']);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -36,11 +36,10 @@ function TransferDetailContent() {
   const searchParams = useSearchParams();
   const rawYear = searchParams.get('year');
   const buildUrl = useCallback(
-    (target: number | null) =>
-      `/api/sankey/mof-overview?view=transfer${target ? `&year=${target}` : ''}`,
+    (target: number) => `/api/sankey/mof-overview?view=transfer&year=${target}`,
     []
   );
-  const { data, year, loading, error, fetchData } = useMofBudgetData<MOFTransferDetailData>(
+  const { data, year, loading, error, changeYear } = useMofBudgetData<MOFTransferDetailData>(
     buildUrl,
     rawYear ? Number(rawYear) : null
   );
@@ -65,11 +64,11 @@ function TransferDetailContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AppHeader current="/mof-budget-overview">
+      <AppHeader fiscalYear={metadata.fiscalYear} current="/mof-budget-overview">
         <ViewSelect value="transfer" options={mofBudgetViewOptions(metadata.fiscalYear)} />
         <YearSelect
-          value={String(year ?? metadata.fiscalYear)}
-          onChange={y => fetchData(Number(y))}
+          value={String(year)}
+          onChange={y => changeYear(Number(y))}
           years={metadata.availableYears ?? [metadata.fiscalYear]}
         />
       </AppHeader>

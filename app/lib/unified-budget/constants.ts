@@ -19,6 +19,8 @@ export const UNIFIED_COLUMN_COLORS: Record<UnifiedColumn, string> = {
   program: '#4db870',
   'program-spending': '#e07040',
   recipient: '#d9534f',
+  /** 落札（調達ポータル）。支出先の赤と並べて別の出典と分かる色 */
+  award: '#9b59b6',
 };
 
 export const UNIFIED_KIND_COLORS: Record<UnifiedProgramKind, string> = {

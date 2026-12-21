@@ -1,4 +1,5 @@
-import { compileSearchPattern } from '../search-pattern';
+import { buildNameMatcher } from '../search-pattern';
+import { sourceAmountStatus, type RsAmountStatus } from '../rs-amount-status';
 
 /**
  * 統合グラフ → 表示グラフ の変換（純関数。React・DOM に依存しない）。
@@ -10,16 +11,18 @@ import { compileSearchPattern } from '../search-pattern';
  *   4. applyTopN: 列ごとに上位N件を残し、溢れた分を「N項」のような集約ノードにまとめる
  *
  * 値の再計算: 中間ノードは max(流入, 流出)、流入の無いノードは流出、流出の無いノードは流入。
- * 生成物では RS事業ノードの値（歳出予算現額）＝ 目からの流入 ＋ 擬似ノード outside からの流入
- * で釣り合っているので、辺だけから値を作り直しても事業の値は変わらない。
+ * 事業の表示値は RS 2-1 の金額。目からの流入や支出先への流出のほうが大きい場合は、
+ * 帯を収めるための layoutValue だけを大きくする。
  */
 
 import type { SankeyLink } from '@/types/sankey';
+import { appendByNode } from '@/app/lib/sankey-focus';
 import { parseAmountToYen } from '@/app/lib/format/yen';
-import type { UnifiedColumn, UnifiedGraph } from '@/types/unified-budget';
+import type { UnifiedAward, UnifiedColumn, UnifiedGraph } from '@/types/unified-budget';
 import { RS_TOTAL_ID, RS_TOTAL_NAME, UNIFIED_COLUMNS, UNIFIED_RS_MINISTRY_COLUMNS, rsMinistryId } from '@/types/unified-budget';
 import { ministryMatches } from '@/app/lib/unified-budget/ministry-names';
 import { matchesOutcomeCondition } from '@/app/lib/sankey-query';
+import { filterAwards, indexAwards, normalizeText, queryTerms } from './node-search';
 import {
   AGGREGATE_ID_PREFIX,
   DEFAULT_UNIFIED_TOP_N,
@@ -29,6 +32,7 @@ import {
   type UnifiedOffset,
   type UnifiedProgramRanking,
   type UnifiedTopN,
+  type UnifiedViewDetails,
   type UnifiedViewFilter,
   type UnifiedViewGraph,
   type UnifiedViewNode,
@@ -60,7 +64,7 @@ export const columnIndex = (c: UnifiedColumn) => COLUMN_INDEX.get(c) ?? 0;
  * value 0 で入っている。予算書の基準ではこれを落とす。府省庁基準は keepZeroPrograms で残す。
  * ただし個別シートの歳出予算現額も0円で支出実績がある事業は、予算0円のまま両側を残す。
  */
-export function toViewGraph(graph: UnifiedGraph, opts?: { keepZeroPrograms?: boolean }): UnifiedViewGraph {
+export function toViewGraph(graph: UnifiedGraph, opts?: { keepZeroPrograms?: boolean; amountStatus?: RsAmountStatus['budget'] }): UnifiedViewGraph {
   // 一括計上などで個別の予算記載がなくても、支出実績のある事業は0円の予算とともに残す。
   const projectsWithSpending = new Set(graph.nodes.filter(n => n.col === 'program-spending' && n.value > 0).map(n => n.projectId));
   const excludedProjects = new Set(opts?.keepZeroPrograms ? [] : graph.nodes
@@ -68,8 +72,24 @@ export function toViewGraph(graph: UnifiedGraph, opts?: { keepZeroPrograms?: boo
       && !((n.rsCurrentBudget ?? n.budgetSummary?.totalBudget ?? 0) === 0 && projectsWithSpending.has(n.projectId))).map(n => n.projectId));
   const source = graph.nodes.filter(n => !((n.col === 'program' || n.col === 'program-spending') && excludedProjects.has(n.projectId)));
   const nodes: UnifiedViewNode[] = source.map(n => {
-    const { id, name, value, col, ...rest } = n;
-    return { id, name, value, type: col, details: { ...rest, column: col } };
+    const { id, name, value: inflow, col, ...rest } = n;
+    let value = inflow;
+    const details: UnifiedViewDetails = { ...rest, column: col };
+    if (col === 'recipient') details.recipientTotal = value;
+    if (col === 'program' && rest.kind === 'rs' && rest.projectId != null) {
+      const b = rest.budgetSummary;
+      // 生成時は目からの流入が多いと value を増やしている。流入を執行額や予算額に数えない。
+      if (b && b.fiscalYear === graph.metadata?.budgetYear) {
+        switch (graph.metadata.basis) {
+          case 'initial': value = b.initialBudget; break;
+          case 'supplementary': value = b.initialBudget + b.supplementaryBudget; break;
+          case 'settlement': value = b.executedAmount; break;
+        }
+        if (inflow > value) details.linkedInflow = inflow;
+      }
+      if (opts?.amountStatus) details.budgetAmountStatus = sourceAmountStatus(value, rest.projectId, opts.amountStatus);
+    }
+    return { id, name, value, type: col, details, ...(inflow > value ? { layoutValue: inflow } : {}) };
   });
   const ids = new Set(nodes.map(n => n.id));
   const links: SankeyLink[] = graph.edges
@@ -85,7 +105,7 @@ export function toViewGraph(graph: UnifiedGraph, opts?: { keepZeroPrograms?: boo
  * 府省庁ノードの値は配下事業の合計、総計は府省庁の合計。府省庁名の無い事業は「（府省庁不明）」に入れる
  */
 export const RS_MINISTRY_UNKNOWN = '（府省庁不明）';
-export function toRsMinistryGraph(view: UnifiedViewGraph): UnifiedViewGraph {
+export function toRsMinistryGraph(view: UnifiedViewGraph, status?: RsAmountStatus): UnifiedViewGraph {
   const keepColumns = new Set<UnifiedColumn>(UNIFIED_RS_MINISTRY_COLUMNS);
   const kept = view.nodes.filter(n => {
     const d = n.details;
@@ -120,8 +140,14 @@ export function toRsMinistryGraph(view: UnifiedViewGraph): UnifiedViewGraph {
   const totalNode: UnifiedViewNode = { id: RS_TOTAL_ID, name: RS_TOTAL_NAME, value: total, type: 'account', details: { column: 'account' } };
   const ids = new Set(kept.map(n => n.id));
   for (const l of view.links) if (ids.has(l.source) && ids.has(l.target)) links.push(l);
-  return recomputeValues({ nodes: [totalNode, ...ministries, ...kept.map(n => n.details.column === 'program'
-    ? { ...n, value: programValue(n) } : n)], links });
+  const programs = kept.map(n => {
+    if (n.details.column !== 'program') return n;
+    const value = programValue(n);
+    const budgetAmountStatus = status && n.details.projectId != null
+      ? sourceAmountStatus(value, n.details.projectId, status.budget) : undefined;
+    return { ...n, value, details: { ...n.details, linkedInflow: undefined, budgetAmountStatus } };
+  });
+  return recomputeValues({ nodes: [totalNode, ...ministries, ...programs], links });
 }
 
 /** 辺から値を作り直す（変換のたびに呼ぶ） */
@@ -211,13 +237,13 @@ export function applyFilter(view: UnifiedViewGraph, filter: UnifiedViewFilter, c
   if (filter.ministries.length > 0 || filter.accountTypes.length > 0 || !filter.includeCollapsedAccounts) {
     const reachable = new Set<string>();
     const childrenOf = new Map<string, string[]>();
-    for (const l of current.links) childrenOf.set(l.source, [...(childrenOf.get(l.source) ?? []), l.target]);
+    for (const l of current.links) appendByNode(childrenOf, l.source, l.target);
     // 金額の辺がなくても、事業と事業(支出)は同じ事業IDに属する。
     const programs = new Map(current.nodes.filter(isRsProgram).map(n => [n.details.projectId, n.id]));
     for (const n of current.nodes) {
       if (n.details.column !== 'program-spending') continue;
       const program = programs.get(n.details.projectId);
-      if (program) childrenOf.set(program, [...(childrenOf.get(program) ?? []), n.id]);
+      if (program) appendByNode(childrenOf, program, n.id);
     }
     const roots = current.nodes.filter(n => n.details.column === 'revenue' || n.details.column === 'account' || n.details.column === 'ministry' || n.details.standalone).map(n => n.id);
     // 元から予算の接続がない事業は、RSの府省庁・会計区分で絞り込む。
@@ -244,7 +270,11 @@ export function applyFilter(view: UnifiedViewGraph, filter: UnifiedViewFilter, c
       // 所管を絞ったときは outside だけから流入する事業も落とす（所管に属さない事業が全部残ってしまう）
       const outsideOnly = new Set<string>();
       const inflowSources = new Map<string, Set<string>>();
-      for (const l of current.links) inflowSources.set(l.target, new Set([...(inflowSources.get(l.target) ?? []), l.source]));
+      for (const { source, target } of current.links) {
+        const sources = inflowSources.get(target);
+        if (sources) sources.add(source);
+        else inflowSources.set(target, new Set([source]));
+      }
       const standaloneIds = new Set(current.nodes.filter(n => n.details.standalone).map(n => n.id));
       for (const n of current.nodes) {
         if (n.details.column !== 'program') continue;
@@ -264,38 +294,118 @@ export function applyFilter(view: UnifiedViewGraph, filter: UnifiedViewFilter, c
     }
   }
 
+  if (filter.awardScope !== 'all') {
+    // 所管・金額等で対象外になった契約を先に外し、検索候補と同じ集合・照合区分から選ぶ。
+    current = restrictAwards(applyProgramFilters(current, filter, ctx));
+    const entries = indexAwards(current.nodes);
+    const terms = queryTerms(filter.nameQuery);
+    const awards = (terms.length ? filterAwards(entries, terms) : entries)
+      .filter(e => filter.awardScope !== 'exact' || e.award.tier === 'exact')
+      .map(e => e.node);
+    const related = awards.length ? relatedAwardIds(current, awards) : null;
+    if (!related) return { nodes: [], links: [] };
+    return restrictAwards(removeNodes(current, new Set(current.nodes.filter(n => !related.has(n.id)).map(n => n.id))));
+  }
+
   if (filter.nameQuery.trim()) {
     const q = filter.nameQuery.trim();
-    const hit = new Set(current.nodes.filter(n => n.name.includes(q)).map(n => n.id));
-    if (hit.size > 0) {
-      const related = relatedSet(current.links, hit);
-      current = removeNodes(current, new Set(current.nodes.filter(n => !related.has(n.id)).map(n => n.id)));
-    } else {
-      current = { nodes: [], links: [] };
+    const normalized = normalizeText(q);
+    const hit = new Set(current.nodes.filter(n => !n.details.award && normalizeText(n.name).includes(normalized)).map(n => n.id));
+    const related = hit.size ? relatedSet(current.links, hit) : new Set<string>();
+    const awards = filterAwards(indexAwards(current.nodes), queryTerms(q)).map(entry => entry.node);
+    if (awards.length) {
+      for (const id of relatedAwardIds(current, awards) ?? []) related.add(id);
     }
+    current = removeNodes(current, new Set(current.nodes.filter(n => !related.has(n.id)).map(n => n.id)));
   }
 
   current = applyProgramFilters(current, filter, ctx);
-  return current;
+  return restrictAwards(current);
+}
+
+const nfkc = (s: string) => s.normalize('NFKC').trim();
+
+/** 同じ落札に複数の支出先があるときは、今の帯の契約に限る。表記ゆれで一致が無ければ全件を使う。 */
+export function contractsForRecipient(contracts: UnifiedAward['contracts'], recipient: string) {
+  const name = nfkc(recipient);
+  const mine = contracts.filter(c => nfkc(c.recipientName) === name);
+  return mine.length ? mine : contracts;
+}
+
+/**
+ * 落札列を、残っている事業の契約だけに合わせる（絞り込みのあとに呼ぶ）。
+ * - 落札が持つ照合済みの契約（award.contracts）のうち、図に残っている事業の分だけを残し、支出先 → 落札 の帯をその額にする
+ *   （所管などで絞ったとき、外した事業の契約が落札へ流れ続けて支出先が膨らまないように）
+ * - 帯の推定の印は、残った契約がすべて一致なら外し、推定が混ざれば付ける
+ * - 支出先から落札へ出る額は、支出先への流入を超えないように抑える
+ */
+export function restrictAwards(view: UnifiedViewGraph): UnifiedViewGraph {
+  const awards = view.nodes.filter(n => n.details.column === 'award' && n.details.award?.contracts.length);
+  if (awards.length === 0) return view;
+  const liveProjects = new Set(view.nodes
+    .filter(n => (n.details.column === 'program' || n.details.column === 'program-spending') && n.details.projectId !== undefined)
+    .map(n => n.details.projectId!));
+  const byId = new Map(view.nodes.map(n => [n.id, n]));
+  // 落札へ流れ込んでいる支出先の名前（支出先名で絞ったとき、外れた支出先の契約を落とすため）
+  const feeders = new Map<string, Set<string>>();
+  for (const l of view.links) {
+    const src = byId.get(l.source);
+    if (src?.details.column !== 'recipient') continue;
+    (feeders.get(l.target) ?? feeders.set(l.target, new Set()).get(l.target)!).add(nfkc(src.name));
+  }
+  const nodes = view.nodes.map(n => {
+    const a = n.details.award;
+    if (n.details.column !== 'award' || !a?.contracts.length) return n;
+    const names = feeders.get(n.id);
+    // 名前の表記ゆれで契約の支出先名がどれも当たらないときは、支出先では絞らない
+    const byName = !!names && a.contracts.some(c => names.has(nfkc(c.recipientName)));
+    const contracts = a.contracts.filter(c => liveProjects.has(c.projectId) && (!byName || names!.has(nfkc(c.recipientName))));
+    if (contracts.length === a.contracts.length) return n;
+    const tier = contracts.every(c => c.tier === 'exact') ? 'exact' as const : contracts.every(c => c.tier === 'estimated') ? 'estimated' as const : 'mixed' as const;
+    return { ...n, details: { ...n.details, award: { ...a, contracts, tier } } };
+  });
+  const newById = new Map(nodes.map(n => [n.id, n]));
+  let links = view.links.map(l => {
+    const before = byId.get(l.target)?.details.award;
+    const after = newById.get(l.target)?.details.award;
+    if (!before?.contracts.length || !after) return l;
+    // この支出先の名前の契約だけを見る（名前の表記ゆれで 1 件も当たらなければ落札の契約すべて）
+    const src = nfkc(byId.get(l.source)?.name ?? '');
+    const byName = before.contracts.some(c => nfkc(c.recipientName) === src);
+    const was = byName ? before.contracts.filter(c => nfkc(c.recipientName) === src) : before.contracts;
+    const now = byName ? after.contracts.filter(c => nfkc(c.recipientName) === src) : after.contracts;
+    const wasYen = was.reduce((s, c) => s + c.amount, 0);
+    const nowYen = now.reduce((s, c) => s + c.amount, 0);
+    const value = wasYen > 0 ? l.value * (nowYen / wasYen) : l.value;
+    const allExact = now.length > 0 && now.every(c => c.tier === 'exact');
+    const { inferred: _, ...rest } = l;
+    void _;
+    return { ...rest, value, ...(allExact ? {} : { inferred: 'procurement' as const }) };
+  });
+  // 支出先 → 落札 が支出先への流入を超えないように抑える。
+  // 事業 → 落札（前年度の契約からの推定）は事業の値で抑える。事業の値は絞り込みで流入が減っても予算額のままなので、流入では抑えない
+  const inflow = new Map<string, number>();
+  const awardOut = new Map<string, number>();
+  const isAward = (id: string) => newById.get(id)?.details.column === 'award';
+  for (const l of links) {
+    if (isAward(l.target)) awardOut.set(l.source, (awardOut.get(l.source) ?? 0) + l.value);
+    else inflow.set(l.target, (inflow.get(l.target) ?? 0) + l.value);
+  }
+  links = links.map(l => {
+    if (!isAward(l.target)) return l;
+    const out = awardOut.get(l.source) ?? 0;
+    const src = newById.get(l.source);
+    const cap = src?.details.column === 'program' ? src.value : inflow.get(l.source) ?? 0;
+    return out > cap ? { ...l, value: out > 0 ? (l.value * cap) / out : 0 } : l;
+  });
+  return recomputeValues({ nodes, links });
 }
 
 // ---- /sankey-svg から移植した事業・支出先単位の絞り込み ----
 
 const isRsProgram = (n: UnifiedViewNode) => n.details.column === 'program' && n.details.kind === 'rs' && n.details.projectId !== undefined;
 
-/** 名前のマッチ関数。正規表現が不正なら null（呼び出し側で「何も一致しない」扱いにする） */
-export function buildNameMatcher(query: string, useRegex: boolean): ((name: string) => boolean) | null {
-  const q = query.trim();
-  if (useRegex) {
-    try {
-      return compileSearchPattern(q);
-    } catch {
-      return null;
-    }
-  }
-  const lower = q.toLocaleLowerCase();
-  return name => name.toLocaleLowerCase().includes(lower);
-}
+export { buildNameMatcher };
 
 /** スコア範囲の境界（空欄・数値でないものは無し） */
 function parseScoreBound(t: string): number | null {
@@ -346,10 +456,13 @@ function applyProgramFilters(view: UnifiedViewGraph, filter: UnifiedViewFilter, 
 
   const hasRecipients = view.nodes.some(n => n.details.column === 'recipient');
   const hasRecipientQuery = recipientQuery !== '' && hasRecipients;
+  const recipientMin = parseAmountToYen(filter.recipientMin);
+  const recipientMax = parseAmountToYen(filter.recipientMax);
+  const hasRecipientAmount = hasRecipients && (recipientMin != null || recipientMax != null);
   const projectIdSet = new Set(filter.projectIds.map(String));
   const hasProjectIds = projectIdSet.size > 0;
 
-  if (!hasBudget && !hasSpending && !projectQuery && !hasRecipientQuery && !hasSubcontract && !hasScore && !hasProjectIds) return view;
+  if (!hasBudget && !hasSpending && !projectQuery && !hasRecipientQuery && !hasRecipientAmount && !hasSubcontract && !hasScore && !hasProjectIds) return view;
 
   const matchesProject = projectQuery ? buildNameMatcher(projectQuery, filter.projectRegex) : undefined;
   const matchesRecipient = hasRecipientQuery ? buildNameMatcher(recipientQuery, filter.recipientRegex) : undefined;
@@ -386,7 +499,8 @@ function applyProgramFilters(view: UnifiedViewGraph, filter: UnifiedViewFilter, 
     if (isRsProgram(n)) {
       const pid = n.details.projectId as number;
       const s = spendingByPid.get(pid);
-      const failBudget = hasBudget && (n.details.budgetUnmatched || (budgetMin !== null && n.value < budgetMin) || (budgetMax !== null && n.value > budgetMax));
+      const failBudget = hasBudget && ((n.details.budgetAmountStatus != null && n.details.budgetAmountStatus !== 'reported')
+        || (budgetMin !== null && n.value < budgetMin) || (budgetMax !== null && n.value > budgetMax));
       // 支出額は事業(支出)の値。支出の無い事業（事業(支出)ノードが無い）は下限指定で落ち、上限のみなら残す
       const spendingValue = s?.value ?? 0;
       const failSpending = hasSpending && ((spendingMin !== null && spendingValue < spendingMin) || (spendingMax !== null && spendingValue > spendingMax));
@@ -411,19 +525,22 @@ function applyProgramFilters(view: UnifiedViewGraph, filter: UnifiedViewFilter, 
       const failIds = hasProjectIds && !projectIdSet.has(String(pid));
       if (failBudget || failSpending || failName || failSubcontract || failAnyRecipient || failScore || failIds) dropProject(pid);
     } else if (n.details.column === 'recipient') {
+      const received = n.details.recipientTotal ?? n.value;
+      if ((recipientMin != null && received < recipientMin) || (recipientMax != null && received > recipientMax)) remove.add(n.id);
       // 支出先ノードを名前で落とす（再委託先を含むモードでは隠さない）
       if (matchesRecipient !== undefined && !includeSub && (matchesRecipient === null || !matchesRecipient(n.name))) remove.add(n.id);
     }
   }
 
-  // 支出先名で支出先を落としたときは、支出先が1つも残らなかった事業（と双子）も落とす
-  if (matchesRecipient !== undefined && !includeSub) {
+  // 直接支出先の条件を指定したときは、支出先が1つも残らなかった事業（と双子）も落とす
+  if (hasRecipientAmount || (matchesRecipient !== undefined && !includeSub)) {
     const spendingWithSurvivor = new Set<string>();
     for (const l of view.links) {
       if (recipientNameById.has(l.target) && !remove.has(l.target)) spendingWithSurvivor.add(l.source);
     }
-    for (const [pid, s] of spendingByPid) {
-      if (!remove.has(s.id) && !spendingWithSurvivor.has(s.id)) dropProject(pid);
+    for (const pid of programByPid.keys()) {
+      const s = spendingByPid.get(pid);
+      if (!s || !spendingWithSurvivor.has(s.id)) dropProject(pid);
     }
   }
 
@@ -445,35 +562,79 @@ function removeUnreachable(view: UnifiedViewGraph): UnifiedViewGraph {
   return recomputeValues(view);
 }
 
-/** 集合に連なる全ノード（祖先＋子孫） */
-export function relatedSet(links: SankeyLink[], seeds: Set<string>): Set<string> {
-  const parentsOf = new Map<string, string[]>();
-  const childrenOf = new Map<string, string[]>();
-  for (const l of links) {
-    parentsOf.set(l.target, [...(parentsOf.get(l.target) ?? []), l.source]);
-    childrenOf.set(l.source, [...(childrenOf.get(l.source) ?? []), l.target]);
+function adjacency(links: SankeyLink[], direction: 'up' | 'down'): Map<string, string[]> {
+  const edges = new Map<string, string[]>();
+  for (const { source, target } of links) {
+    const from = direction === 'up' ? target : source;
+    const to = direction === 'up' ? source : target;
+    appendByNode(edges, from, to);
   }
-  const set = new Set(seeds);
-  // 上流から別の事業へ折り返したり、共有支出先から別事業へ逆流したりしない。
-  for (const adjacency of [parentsOf, childrenOf]) {
-    const visited = new Set(seeds);
-    const stack = [...seeds];
-    while (stack.length > 0) {
-      const id = stack.pop() as string;
-      for (const next of adjacency.get(id) ?? []) {
-        if (visited.has(next)) continue;
-        visited.add(next);
-        set.add(next);
-        stack.push(next);
-      }
+  return edges;
+}
+
+function reachableIds(seeds: Iterable<string>, edges: Map<string, string[]>): Set<string> {
+  const visited = new Set(seeds);
+  const stack = [...visited];
+  while (stack.length) {
+    const current = stack.pop()!;
+    for (const id of edges.get(current) ?? []) {
+      if (visited.has(id)) continue;
+      visited.add(id);
+      stack.push(id);
     }
   }
-  return set;
+  return visited;
+}
+
+/**
+ * 落札の選択・検索では、照合した契約の事業からだけ上流をたどる。
+ * 落札から支出先を経由すると、同じ支出先へ払う無関係な事業・府省まで残ってしまう。
+ * 事業列が畳まれている場合など、起点がなければ null を返す。
+ */
+export function relatedAwardIds(view: UnifiedViewGraph, awards: UnifiedViewNode[]): Set<string> | null {
+  const pids = new Set(awards.flatMap(n => n.details.award?.contracts.map(c => c.projectId) ?? []));
+  const seeds = view.nodes.filter(n => (n.details.column === 'program' || n.details.column === 'program-spending')
+    && n.details.projectId !== undefined && pids.has(n.details.projectId)).map(n => n.id);
+  if (seeds.length === 0) return null;
+  const parents = adjacency(view.links, 'up');
+  const related = reachableIds(seeds, parents);
+  for (const award of awards) {
+    related.add(award.id);
+    for (const id of parents.get(award.id) ?? []) related.add(id);
+  }
+  return related;
+}
+
+/** 集合に連なる全ノード（祖先＋子孫） */
+export function relatedSet(links: SankeyLink[], seeds: Set<string>): Set<string> {
+  // 上流から別の事業へ折り返したり、共有支出先から別事業へ逆流したりしない。
+  const related = reachableIds(seeds, adjacency(links, 'up'));
+  for (const id of reachableIds(seeds, adjacency(links, 'down'))) related.add(id);
+  return related;
+}
+
+/**
+ * 同じ辺（source→target）の帯を1本に合流させる。
+ * 推定の印は、合流する帯がすべて同じ推定方法のときだけ残す（確定の帯や別の推定方法が混ざる帯には付けない）。
+ * ただし落札との照合の推定（procurement）は、一致の帯と合流しても残す。
+ */
+function mergeLink(merged: Map<string, SankeyLink>, source: string, target: string, value: number, inferred: SankeyLink['inferred']): void {
+  const key = `${source}→${target}`;
+  const existing = merged.get(key);
+  if (!existing) {
+    merged.set(key, { source, target, value, ...(inferred ? { inferred } : {}) });
+    return;
+  }
+  existing.value += value;
+  // 落札との照合の推定は、一致と合流しても残す（一部でも金額で確かめられていないことを隠さない）
+  if (existing.inferred === 'procurement' || inferred === 'procurement') existing.inferred = 'procurement';
+  else if (existing.inferred !== inferred) delete existing.inferred;
 }
 
 /**
  * 3. 列の畳み込み。
  * 非表示列のノードを左から順に取り除き、流入 s→h と流出 h→t を s→t（vin × vout / Σout）に繋ぎ直す。
+ * 支出先だけは Σout の代わりに max(Σin, Σout)（落札へは一部しか流れないため）。
  * - 流出の無いノード（終端。RS事業が無い年度の事業、非事業区分など）は落とす。金額は図から消える
  * - 流入の無いノード（起点。会計、擬似ノード outside）は、standalone なら表示列のうち最も近い左の列へ
  *   移して残す（事業の歳出予算現額を保つため）。会計のような普通の起点は落とし、下流の値は再計算で保つ
@@ -489,8 +650,8 @@ export function collapseColumns(view: UnifiedViewGraph, visible: UnifiedColumn[]
   for (const col of hiddenColumns) {
     const hidden = new Set(nodes.filter(n => n.details.column === col && !n.details.standalone).map(n => n.id));
     if (hidden.size === 0) continue;
-    const inBy = new Map<string, Array<{ s: string; v: number }>>();
-    const outBy = new Map<string, Array<{ t: string; v: number }>>();
+    const inBy = new Map<string, SankeyLink[]>();
+    const outBy = new Map<string, SankeyLink[]>();
     const kept: SankeyLink[] = [];
     for (const l of links) {
       const sh = hidden.has(l.source);
@@ -499,26 +660,33 @@ export function collapseColumns(view: UnifiedViewGraph, visible: UnifiedColumn[]
         kept.push(l);
         continue;
       }
-      if (th) inBy.set(l.target, [...(inBy.get(l.target) ?? []), { s: l.source, v: l.value }]);
-      if (sh) outBy.set(l.source, [...(outBy.get(l.source) ?? []), { t: l.target, v: l.value }]);
+      if (th) appendByNode(inBy, l.target, l);
+      if (sh) appendByNode(outBy, l.source, l);
     }
     const merged = new Map<string, SankeyLink>();
-    const push = (s: string, t: string, v: number) => {
-      if (v <= 0) return;
-      const k = `${s}→${t}`;
-      const e = merged.get(k);
-      if (e) e.value += v;
-      else merged.set(k, { source: s, target: t, value: v });
+    const push = (s: string, t: string, v: number, inferred: SankeyLink['inferred']) => {
+      if (v > 0) mergeLink(merged, s, t, v, inferred);
     };
+    const byId = col === 'recipient' ? new Map(nodes.map(n => [n.id, n])) : null;
     for (const h of hidden) {
       const ins = inBy.get(h) ?? [];
-      const outs = outBy.get(h) ?? [];
+      let outs = outBy.get(h) ?? [];
       if (ins.length === 0 || outs.length === 0) continue; // 起点・終端は落とす
-      const total = outs.reduce((s, o) => s + o.v, 0);
-      for (const i of ins) for (const o of outs) push(i.s, o.t, (i.v * o.v) / total);
+      // 落札へは契約の事業から直接つなぐ。直接つないだ分は流入の帯から差し引き、残りで按分する
+      const consumed = new Map<SankeyLink, number>();
+      if (byId) outs = outs.filter(o => !reconnectAward(byId, h, ins, o, push, consumed));
+      if (outs.length === 0) continue;
+      const rest = (i: SankeyLink) => Math.max(0, i.value - (consumed.get(i) ?? 0));
+      const outTotal = outs.reduce((s, o) => s + o.value, 0);
+      // 支出先 → 落札 は支出先のうち落札と照合できた分だけが流れる（部分流出）。流出で割ると
+      // 支出先の流入がすべて落札へ流れたことになるので、支出先だけは max(流入, 流出) で割る
+      const total = col === 'recipient' ? Math.max(outTotal, ins.reduce((s, i) => s + rest(i), 0)) : outTotal;
+      if (total <= 0) continue;
+      // 繋ぎ直した帯は、流入・流出のどちらかが推定ならその推定方法を引き継ぐ
+      for (const i of ins) for (const o of outs) push(i.source, o.target, (rest(i) * o.value) / total, i.inferred ?? o.inferred);
     }
     // 同じ辺（s→t）が畳み込み前から存在していれば合流させる
-    for (const l of kept) push(l.source, l.target, l.value);
+    for (const l of kept) push(l.source, l.target, l.value, l.inferred);
     links = [...merged.values()];
     nodes = nodes.filter(n => !hidden.has(n.id));
   }
@@ -532,6 +700,38 @@ export function collapseColumns(view: UnifiedViewGraph, visible: UnifiedColumn[]
     return left ? { ...n, type: left, details: { ...n.details, column: left } } : n;
   });
   return recomputeValues({ nodes, links });
+}
+
+/**
+ * 支出先を畳むとき、落札への帯を、照合した契約の事業へ直接つなぎ直す（比例配分すると、
+ * 同じ支出先へ払っている別の事業（給付など）が落札を払ったように見えるため）。
+ * 流入元に契約の事業が 1 つも無ければ false（呼び出し側で比例配分する）
+ */
+function reconnectAward(byId: Map<string, UnifiedViewNode>, recipientId: string, ins: SankeyLink[], out: SankeyLink,
+  push: (s: string, t: string, v: number, inferred: SankeyLink['inferred']) => void, consumed: Map<SankeyLink, number>): boolean {
+  const contracts = byId.get(out.target)?.details.award?.contracts;
+  if (!contracts?.length) return false;
+  const byPid = new Map<number, number>();
+  for (const c of contractsForRecipient(contracts, byId.get(recipientId)?.name ?? '')) {
+    byPid.set(c.projectId, (byPid.get(c.projectId) ?? 0) + c.amount);
+  }
+  const matched = ins.filter(i => {
+    const pid = byId.get(i.source)?.details.projectId;
+    return pid !== undefined && byPid.has(pid);
+  });
+  if (matched.length === 0) return false;
+  const pidTotal = [...new Set(matched.map(i => byId.get(i.source)!.details.projectId!))].reduce((s, pid) => s + byPid.get(pid)!, 0);
+  for (const pid of new Set(matched.map(i => byId.get(i.source)!.details.projectId!))) {
+    const share = (out.value * byPid.get(pid)!) / pidTotal;
+    const fromPid = matched.filter(i => byId.get(i.source)!.details.projectId === pid);
+    const inTotal = fromPid.reduce((s, i) => s + i.value, 0);
+    for (const i of fromPid) {
+      const v = Math.min(share, inTotal) * (i.value / inTotal);
+      push(i.source, out.target, v, i.inferred ?? out.inferred);
+      consumed.set(i, (consumed.get(i) ?? 0) + v);
+    }
+  }
+  return true;
 }
 
 /**
@@ -586,10 +786,7 @@ export function applyTopN(view: UnifiedViewGraph, topN: UnifiedTopN, offset: Uni
       const s = overflowIds.has(l.source) ? aggId : l.source;
       const t = overflowIds.has(l.target) ? aggId : l.target;
       if (s === t) continue;
-      const k = `${s}→${t}`;
-      const e = merged.get(k);
-      if (e) e.value += l.value;
-      else merged.set(k, { source: s, target: t, value: l.value });
+      mergeLink(merged, s, t, l.value, l.inferred);
     }
     links = [...merged.values()];
     nodes = [...nodes.filter(n => !overflowIds.has(n.id)), aggNode];

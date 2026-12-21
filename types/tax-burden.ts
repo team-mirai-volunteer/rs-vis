@@ -1,5 +1,7 @@
+import type { InsuranceSelection } from './insurance-accounts';
+
 export type HouseholdId = 'single' | 'single-children' | 'one-earner' | 'one-earner-children' | 'two-earners' | 'two-earners-children';
-export type TaxView = 'curve' | 'revenue' | 'stats' | 'reform' | 'age' | 'heatmap';
+export type TaxView = 'curve' | 'revenue' | 'insurance' | 'stats' | 'reform' | 'age' | 'heatmap';
 export type ConsumptionAssumption = 'net-fixed' | 'gross-fixed';
 /**
  * What the age views divide by. 'career' keeps the working-age income class for every age and treats the pension as a
@@ -44,6 +46,7 @@ export interface Reform {
 
 export interface TaxState {
   view: TaxView;
+  insurance: InsuranceSelection;
   fy: number;
   household: HouseholdId;
   age: number;

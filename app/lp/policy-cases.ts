@@ -34,7 +34,7 @@ export const INVESTIGATION_CASE = {
   title: '1者応札から、調達の選択肢まで追う',
   intro: 'ハローワークシステム運営費（PID 2519）の記載を出発点にした調査モデルです。改善策の実施や効果は、まだ確認していません。',
   project: { pid: '2519', name: 'ハローワークシステム運営費', href: '/quality?fiscalYear=2024&detail=2519' },
-  vendor: { key: '1020001071491', name: '富士通株式会社', href: '/vendors?vendor=1020001071491&signal=repeatSingle&sort=singleAmount' },
+  vendor: { key: '1020001071491', name: '富士通株式会社', href: '/vendors?vendor=1020001071491&signal=repeatSingle&sort=singleAmount&fiscalYear=all' },
   sheetYears: [2024, 2026],
   steps: [
     {

@@ -6,6 +6,7 @@
  */
 import type { SankeyQuery, ResolvedSankeyQuery } from '@/types/sankey-query';
 import type { SankeyQuerySummary } from '@/app/lib/sankey-query';
+import type { SupportedYear } from './rs-year';
 
 /** 会話履歴の送信上限（サーバーは超過を400にする。クライアントは送信前に古い履歴を切り捨てる） */
 export const MAX_CHAT_MESSAGES = 20;
@@ -20,7 +21,7 @@ export interface SankeyChatMessage {
 
 /** ページの現在状態。差分指示（「今の条件に環境省を追加」等）の解釈に使う */
 export interface SankeyChatContext {
-  year?: '2024' | '2025';
+  year?: SupportedYear;
   /** 現在ページに適用中のクエリ（未フィルタなら省略可） */
   currentQuery?: SankeyQuery;
   /** ユーザーがいま見ているページの名前（例: 「評価一覧」）。AI ナビがヘッダーから開かれたとき、案内の優先に使う（60 文字まで） */

@@ -19,11 +19,16 @@ type CopySource = TryServiceId | 'copy_button';
  * ?q= は非公式なので、同じクリックの中で依頼文をクリップボードにもコピーしておく。
  */
 export function PromptComposer({ example }: { example: ReactNode }) {
+  const [ready, setReady] = useState(false);
   const [question, setQuestion] = useState<string>(PROMPT.question);
   const [notice, setNotice] = useState<'opened' | 'failed' | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const text = buildPromptText(question);
   const edited = question.trim() !== PROMPT.question;
+
+  // HTMLだけが先に表示された間の入力は、Reactの初期化時に例文で上書きされる。
+  // 依頼文とリンクを同時に更新できるようになってから、編集とコピーを有効にする。
+  useEffect(() => { setReady(true); }, []);
 
   // 入力に合わせて高さを伸ばす（field-sizing が無いブラウザ向け）
   useEffect(() => {
@@ -69,6 +74,7 @@ export function PromptComposer({ example }: { example: ReactNode }) {
                 aria-label="知りたいこと（書き換えられます）"
                 data-testid="prompt-question"
                 rows={1}
+                readOnly={!ready}
                 value={question}
                 onChange={e => {
                   // 依頼文は3行のまま送るので、改行は入れさせない（貼り付けた改行も空白にする）
@@ -81,7 +87,7 @@ export function PromptComposer({ example }: { example: ReactNode }) {
             <p>{PROMPT.after}</p>
           </div>
           <div className="absolute bottom-3 left-3">
-            <CopyPromptButton text={text} onResult={ok => report('copy_button', ok)} />
+            <CopyPromptButton key={text} disabled={!ready} text={text} onResult={ok => report('copy_button', ok)} />
           </div>
         </div>
       </li>

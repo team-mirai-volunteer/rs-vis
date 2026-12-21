@@ -41,13 +41,53 @@ test('individual tax resets preserve other reforms and household conditions, inc
   await expect(input('給付付き控除（年額）')).toHaveValue('0');
   await expect(input('逓減の開始年収')).toHaveValue('300');
   await expect(input('逓減率')).toHaveValue('10');
-  await expect.poll(() => new URL(page.url()).searchParams.get('creditAnnual')).toBe('0');
+  await expect(page).not.toHaveURL(/income=|creditAnnual=|household=|age=/);
   await page.reload();
   await expect(page.getByRole('button', { name: '世帯年収を万円で入力', exact: true })).toHaveText('800万円');
   await page.getByRole('button', { name: /^税・給付/ }).click();
   await expect(input('住民税（所得割）')).toHaveValue('7');
   await expect(input('給付付き控除（年額）')).toHaveValue('0');
   await expect(input('消費税・軽減税率')).toHaveValue('8');
+});
+
+test('家計条件は共有時だけ渡し、リンクを開いた後のURLとリクエストに残さない', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests: string[] = [];
+  context.on('request', request => requests.push(request.url(), request.headers().referer ?? ''));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (url: string) => {
+      (window as Window & { copiedTaxLink?: string }).copiedTaxLink = url;
+    } } });
+  });
+  await page.goto('/tax-burden');
+  await setIncome(page, '731');
+  const income = page.getByRole('button', { name: '世帯年収を万円で入力', exact: true });
+  await expect(income).toHaveText('731万円');
+  await expect(page).not.toHaveURL(/income=|household=|age=|creditAnnual=/);
+  await page.getByRole('button', { name: '結果を見る', exact: true }).click();
+  await expect(page.getByRole('region', { name: '試算結果' })).toBeFocused();
+  await expect(page.getByText('年間の純負担額', { exact: true }).first()).toBeInViewport();
+  await expect(page.getByText(/共有リンクには年収/)).toBeVisible();
+  await page.getByRole('button', { name: 'この条件を共有する' }).click();
+  const link = await page.evaluate(() => (window as Window & { copiedTaxLink?: string }).copiedTaxLink ?? '');
+  const shared = new URL(link);
+  expect(shared.search).toBe('');
+  expect(shared.hash).toContain('income=7310000');
+  const other = await context.newPage();
+  await other.goto(link);
+  const otherIncome = other.getByRole('button', { name: '世帯年収を万円で入力', exact: true });
+  await expect(otherIncome).toHaveText('731万円');
+  await expect(other).not.toHaveURL(/income=|household=|age=|creditAnnual=/);
+  await other.reload();
+  await expect(otherIncome).toHaveText('731万円');
+  await other.goto('/quality');
+  expect(requests.filter(url => /7310000|[?&](income|age|household|creditAnnual)=/.test(url))).toEqual([]);
+});
+
+test('従来の国民負担の共有URLも読み込み、家計条件はアドレス欄から取り除く', async ({ page }) => {
+  await page.goto('/tax-burden?v=prototype-2025-4&fy=2025&view=curve&income=6730000');
+  await expect(page.getByRole('button', { name: '世帯年収を万円で入力' })).toHaveText('673万円');
+  await expect(page).not.toHaveURL(/income=|household=|age=|creditAnnual=/);
 });
 
 test('corporate incidence leaves cash disposable income unchanged at fixed salary', async ({ page }) => {
@@ -62,6 +102,7 @@ test('corporate incidence leaves cash disposable income unchanged at fixed salar
   for (let i = 0; i < 25; i++) await share.press('ArrowRight');
   await expect(share).toHaveValue('25');
   await expect(page.getByRole('rowheader', { name: '法人税の転嫁（仮定）', exact: true })).toBeVisible();
+  await expect(page.getByText('年間の純負担額', { exact: true }).first().locator('..')).toContainText(/法人税の転嫁推計 [\d,]+円を含む/);
   await expect(cash).toHaveText(cashBefore);
 });
 
@@ -96,6 +137,14 @@ test('tax prototype: reform, shared conditions, actual revenue, unavailable stat
   await expect(page.getByRole('table', { name: /^改革案の追加給付/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: '税目ごとに分解する' })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('mobile: 年齢別の表は表の中だけで横スクロールする', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/tax-burden');
+  await page.getByText('年齢で見る', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: '年額（円）' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('mobile: no horizontal overflow and zero income is not a numeric rate', async ({ page }) => {

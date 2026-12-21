@@ -6,7 +6,7 @@
  * history は契約方式の3年度（RS公開API シート2024〜2026）の推移。年度をまたぐ突き合わせは法人番号で行う。
  */
 import { NextResponse, type NextRequest } from 'next/server';
-import { API_CACHE_CONTROL, parseYear, serverErrorResponse } from '@/app/lib/api/api-notes';
+import { API_CACHE_CONTROL, parseYear, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
 import { resolveRecipient } from '@/app/lib/api/recipient-index-loader';
 import { loadContractMethods, loadProjectLabels, loadRecipientExternal } from '@/app/lib/api/contract-methods-loader';
 import { buildRecipientProfile } from '@/app/lib/recipient-profile';
@@ -20,7 +20,7 @@ const MAX_NAME_CHARS = 200;
 export async function GET(req: NextRequest) {
   try {
     const year = parseYear(req.nextUrl.searchParams.get('year'));
-    if (year === null) return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+    if (year === null) return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     const name = (req.nextUrl.searchParams.get('name') ?? '').trim();
     if (!name || name.length > MAX_NAME_CHARS) return NextResponse.json({ error: 'name が不正です' }, { status: 400 });
     const cn = req.nextUrl.searchParams.get('cn') ?? '';

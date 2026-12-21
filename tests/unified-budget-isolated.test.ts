@@ -48,6 +48,39 @@ for (const year of [2023, 2024]) {
   });
 }
 
+test('目からの流入がシート金額を上回っても、表示・絞り込み・上流からの按分で両者を取り違えない', () => {
+  for (const [basis, value] of [['initial', 80], ['supplementary', 70], ['settlement', 25]] as const) {
+    const graph = {
+      metadata: { basis, budgetYear: 2024 },
+      nodes: [
+        { id: 'root', col: 'account', value: 100 },
+        { id: 'a', col: 'koumoku', value: 40 }, { id: 'b', col: 'koumoku', value: 60 },
+        { id: 'p', col: 'program', value: 100, kind: 'rs', projectId: 1, rsCurrentBudget: 90,
+          budgetSummary: { fiscalYear: 2024, initialBudget: 80, supplementaryBudget: -10, executedAmount: 25 } },
+        { id: 's', col: 'program-spending', value: 20, kind: 'rs', projectId: 1 },
+      ],
+      edges: [
+        { source: 'root', target: 'a', value: 40 }, { source: 'root', target: 'b', value: 60 },
+        { source: 'a', target: 'p', value: 40 }, { source: 'b', target: 'p', value: 60 },
+        { source: 'p', target: 's', value: 20 },
+      ],
+    } as UnifiedGraph;
+    const base = toViewGraph(graph);
+    const view = applyFilter(base, { ...UNIFIED_FILTER_DEFAULT, budgetMax: String(value) });
+    const project = view.nodes.find(n => n.id === 'p')!;
+    assert.equal(project.value, value);
+    assert.equal(project.layoutValue, 100);
+    assert.equal(project.details.linkedInflow, 100);
+    assert.equal(descendantsByColumn(view.nodes, view.links, 'a').get('program-spending')?.[0]?.value, 8);
+    assert.equal(descendantsByColumn(view.nodes, view.links, 'p').get('program-spending')?.[0]?.value, 20);
+    assert.ok(!applyFilter(base, { ...UNIFIED_FILTER_DEFAULT, budgetMin: String(value + 1) })
+      .nodes.some(n => n.id === 'p'));
+    const ministry = toRsMinistryGraph(base).nodes.find(n => n.id === 'p')!;
+    assert.equal(ministry.value, 90);
+    assert.equal(ministry.details.linkedInflow, undefined);
+  }
+});
+
 test('当初予算0円の除外では支出側も残さない', () => {
   const graph = { nodes: [
     { id: 'p', name: 'p', col: 'program', kind: 'rs', projectId: 1, value: 0 },

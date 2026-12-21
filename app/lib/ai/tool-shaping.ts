@@ -7,17 +7,17 @@
  * fs・fetch・React は import しない。
  */
 import type { GraphData } from '@/types/sankey-svg';
-import type { SankeyQuery } from '@/types/sankey-query';
+import type { ResolvedSankeyQuery, SankeyQuery } from '@/types/sankey-query';
 import type { SankeyChatResult } from '@/types/sankey-ai-chat';
 import type { SubcontractGraph } from '@/types/subcontract';
 import type { SupportedYear } from '@/app/lib/api/api-notes';
+import type { ProjectIndicator, ProjectIndicators } from '@/types/project-indicators';
 import {
   resolveSankeyQuery,
-  buildFilterExcludedIds,
+  filterSankeyYear,
   summarizeFilteredGraph,
   compareYearsSummary,
   hasScoreFilter,
-  scoreExcluder,
   type SankeyPolicyScores,
 } from '@/app/lib/sankey-query';
 import type { SankeyQuerySummary } from '@/app/lib/sankey-query';
@@ -33,6 +33,62 @@ export const QUALITY_SCORES_PID_LIMIT = 10;
 export const DETAIL_TOP_LIMIT = 10;
 /** ツール応答の目安上限文字数（JSON.stringify後）。超過時は配列を段階的に間引く */
 const RESPONSE_CHAR_LIMIT = 4000;
+
+/** 単独でも収まらない指標だけ、年度別の値と番号を保ったまま文章を短縮する。 */
+function shortenIndicator(item: ProjectIndicator, available: number) {
+  const fields = ['goal', 'indicator', 'source', 'qualitativeResult', 'unit', 'direction', 'goalType', 'period', 'kind'] as const;
+  const texts = fields.map(key => ({ key, chars: Array.from(item[key]) }));
+  let best: (ProjectIndicator & { truncated: true }) | undefined;
+  // 引用符や改行は JSON で長さが変わる。コードポイント単位で切り、直列化後の長さで判定する。
+  let low = 0;
+  let high = Math.min(available, Math.max(...texts.map(t => t.chars.length)));
+  while (low <= high) {
+    const limit = Math.floor((low + high) / 2);
+    const candidate = { ...item, truncated: true as const };
+    for (const { key, chars } of texts) {
+      if (chars.length > limit) candidate[key] = chars.slice(0, limit).join('') + '…';
+    }
+    if (JSON.stringify(candidate).length <= available) {
+      best = candidate;
+      low = limit + 1;
+    } else {
+      high = limit - 1;
+    }
+  }
+  return best;
+}
+
+/** 通常は指標単位でページを区切る。続きは nextOffset から取得できる。 */
+export function shapeProjectIndicators(year: SupportedYear, pid: string, data: ProjectIndicators | undefined, offset: number) {
+  const sheetYear = Number(year);
+  if (!data?.indicators.length) {
+    return { pid, sheetYear, error: '成果目標・実績のデータがありません', code: 'DATA_NOT_AVAILABLE' };
+  }
+  const rank = (i: ProjectIndicator) => i.kind === 'アウトカム' ? 0 : i.kind === 'アウトプット' ? 1 : 2;
+  const sorted = [...data.indicators].sort((a, b) => rank(a) - rank(b));
+  const indicators: (ProjectIndicator & { truncated?: true })[] = [];
+  const total = sorted.length;
+  const page = { pid, sheetYear, total, offset, indicators };
+  let size = JSON.stringify({ ...page, nextOffset: null }).length - 'null'.length;
+  for (let i = offset; i < total; i++) {
+    const nextOffset = i + 1 < total ? i + 1 : null;
+    const available = RESPONSE_CHAR_LIMIT - size - JSON.stringify(nextOffset).length;
+    const length = JSON.stringify(sorted[i]).length + (indicators.length ? 1 : 0);
+    if (length > available) {
+      if (indicators.length) break;
+      const short = shortenIndicator(sorted[i], available);
+      if (!short) {
+        return { ...page, nextOffset, code: 'INDICATOR_TOO_LARGE', error: '年度別の値などが長いため、この指標を返せません' };
+      }
+      indicators.push(short);
+      break;
+    }
+    indicators.push(sorted[i]);
+    size += length;
+  }
+  const end = offset + indicators.length;
+  return { ...page, nextOffset: end < total ? end : null };
+}
 /** テキストフィールド（目的・概要等）の切り詰め文字数 */
 const TEXT_FIELD_LIMIT = 600;
 /** get_highlights の metric 省略時（ダイジェスト）に各指標から見せる件数 */
@@ -96,6 +152,17 @@ export function validateQualityScorePids(pidsRaw: unknown): { error: string } | 
   return { pids };
 }
 
+/** 個別指定の事業を黙って落とさない。続きを同じツールに渡せるようにする。 */
+export function shapeQualityScores<T extends { pid: string }>(items: T[], notice?: string) {
+  const payload = { items, ...(notice ? { notice } : {}) };
+  if (JSON.stringify(payload).length <= RESPONSE_CHAR_LIMIT) return payload;
+  for (let end = items.length - 1; end > 0; end--) {
+    const page = { ...payload, items: items.slice(0, end), remainingPids: items.slice(end).map(i => i.pid) };
+    if (JSON.stringify(page).length <= RESPONSE_CHAR_LIMIT) return page;
+  }
+  return { error: '1件の評価が応答上限を超えました', pid: items[0]?.pid };
+}
+
 /** get_highlights の metric 引数を検証する（両実装共通）。undefined/null はダイジェスト指定 */
 export function validateHighlightMetric(metricRaw: unknown): { error: string } | { metric: HighlightMetricName | undefined } {
   if (metricRaw === undefined || metricRaw === null) return { metric: undefined };
@@ -110,6 +177,14 @@ export function validateHighlightMetric(metricRaw: unknown): { error: string } |
 // getGraph を注入して実装全体を共有する。
 
 export type GraphSource = (year: SupportedYear) => Promise<GraphData> | GraphData;
+
+async function filteredYear(
+  getGraph: GraphSource, getScores: ScoreSource | undefined, query: ResolvedSankeyQuery, year: SupportedYear,
+) {
+  const graph = await getGraph(year);
+  const scores = hasScoreFilter(query.filter) && getScores ? await getScores(year) : undefined;
+  return filterSankeyYear(graph, query, scores);
+}
 
 /** システムプロンプト用の府省庁名一覧（集約ノード除外・重複排除・ソート） */
 export function ministryNamesFromGraph(graph: GraphData): string[] {
@@ -129,10 +204,8 @@ export async function executeQueryWithGraph(
   const { query, errors } = resolveSankeyQuery(withYear);
   if (errors.length > 0) return { errors };
   if (hasScoreFilter(query.filter) && !getScores) return { errors: ['filter.scores（政策評価スコア）はこの環境では判定できません'] };
-  const graph = await getGraph(query.year);
-  const excludeProject = hasScoreFilter(query.filter) && getScores ? scoreExcluder(query.filter, await getScores(query.year)) : null;
-  const excludedIds = buildFilterExcludedIds(graph.nodes, graph.edges, query.filter, [query.view.pin.projectId], excludeProject);
-  const summary = summarizeFilteredGraph(graph.nodes, graph.edges, excludedIds);
+  const { nodes, edges, excludedIds } = await filteredYear(getGraph, getScores, query, query.year);
+  const summary = summarizeFilteredGraph(nodes, edges, excludedIds);
   return { result: { query, summary } };
 }
 
@@ -143,7 +216,7 @@ function clampDiffList<T>(list: T[]): T[] {
 /** compare_years の年度summaryを要約（count・budgetTotal・spendingTotalのみ。topリストやtopShareは省く） */
 function clampYearSummary(s: SankeyQuerySummary) {
   return {
-    projects: { count: s.projects.count, budgetTotal: s.projects.budgetTotal, spendingTotal: s.projects.spendingTotal },
+    projects: { count: s.projects.count, budgetTotal: s.projects.budgetTotal, budgetMissingCount: s.projects.budgetMissingCount, spendingTotal: s.projects.spendingTotal },
     recipients: { count: s.recipients.count },
   };
 }
@@ -153,6 +226,7 @@ export async function executeCompareYearsWithGraph(
   queryInput: SankeyQuery | undefined,
   baseYear: SupportedYear,
   compareYear: SupportedYear,
+  getScores?: ScoreSource,
 ): Promise<unknown> {
   if (baseYear === compareYear) {
     return { error: 'baseYear と compareYear には異なる年度を指定してください' };
@@ -161,13 +235,10 @@ export async function executeCompareYearsWithGraph(
   const { query, errors } = resolveSankeyQuery(withYear);
   if (errors.length > 0) return { errors };
 
-  const baseGraph = await getGraph(baseYear);
-  const compareGraph = await getGraph(compareYear);
-  const baseExcludedIds = buildFilterExcludedIds(baseGraph.nodes, baseGraph.edges, query.filter, [query.view.pin.projectId]);
-  const compareExcludedIds = buildFilterExcludedIds(compareGraph.nodes, compareGraph.edges, query.filter, [query.view.pin.projectId]);
+  if (hasScoreFilter(query.filter) && !getScores) return { errors: ['評価データを取得できないため比較できません'] };
   const result = compareYearsSummary(
-    { nodes: baseGraph.nodes, edges: baseGraph.edges, excludedIds: baseExcludedIds },
-    { nodes: compareGraph.nodes, edges: compareGraph.edges, excludedIds: compareExcludedIds },
+    await filteredYear(getGraph, getScores, query, baseYear),
+    await filteredYear(getGraph, getScores, query, compareYear),
   );
 
   const payload = {

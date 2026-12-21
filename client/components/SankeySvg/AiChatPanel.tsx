@@ -13,6 +13,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, FileText, Loader2, MessagesSquare, Send, Settings, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isImeKey } from '@/client/lib/ime';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { SankeyChatProgressEvent, SankeyChatResult } from '@/types/sankey-ai-chat';
@@ -381,7 +382,8 @@ export function AiChatPanel({
                       autoFocus
                       onChange={e => setSessionTitleInput(e.target.value)}
                       onKeyDown={e => {
-                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commitSessionTitle(s.id);
+                        if (isImeKey(e.nativeEvent)) return;
+                        if (e.key === 'Enter') commitSessionTitle(s.id);
                         if (e.key === 'Escape') { e.stopPropagation(); setEditingSessionId(null); }
                       }}
                       onBlur={() => commitSessionTitle(s.id)}
@@ -621,7 +623,7 @@ export function AiChatPanel({
                   </div>
                 )}
                 <div className="flex flex-col gap-[3px] text-mirai-text-secondary">
-                  <div>マッチ事業: <b>{m.result.summary.projects.count.toLocaleString()}件</b>（予算 {formatYen(m.result.summary.projects.budgetTotal)}）</div>
+                  <div>マッチ事業: <b>{m.result.summary.projects.count.toLocaleString()}件</b>（記載のある予算 {m.result.summary.projects.budgetTotal == null ? 'なし' : formatYen(m.result.summary.projects.budgetTotal)}）</div>
                   <div>支出先: <b>{m.result.summary.recipients.count.toLocaleString()}件</b> ／ 府省庁: <b>{m.result.summary.ministries.count}</b></div>
                 </div>
                 <Button
@@ -702,7 +704,7 @@ export function AiChatPanel({
           onKeyDown={e => {
             // Escape はページ全体のノード選択解除ショートカットに奪わせない
             if (e.key === 'Escape') { e.stopPropagation(); return; }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && !e.shiftKey && !isImeKey(e.nativeEvent)) {
               e.preventDefault();
               submit();
             }

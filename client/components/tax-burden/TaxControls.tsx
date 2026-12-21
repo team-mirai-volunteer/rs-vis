@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type Dispatch, type SetStateAction } from 'react';
-import { SlidersHorizontal, RotateCcw, Users } from 'lucide-react';
+import { ArrowDown, SlidersHorizontal, RotateCcw, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { BIRTH_AGE_RANGE } from '@/app/lib/tax-burden/simulate';
@@ -80,7 +80,8 @@ function Toggle({ label, note, checked, onChange, disabled = false }: { label: s
   </label>;
 }
 
-export function TaxControls({ state, setState, hasConsumption, hasOecd, incidence, basicAllowance, lifecycle }: {
+export function TaxControls({ state, setState, hasConsumption, hasOecd, incidence, basicAllowance, lifecycle, onShowResults }: {
+  onShowResults?: () => void;
   state: TaxState; setState: Dispatch<SetStateAction<TaxState>>; hasConsumption: boolean; hasOecd: boolean;
   incidence?: IncidenceDataset | null;
   /** Statutory basic deduction for the selected income, so the slider can show an amount instead of an offset. */
@@ -111,7 +112,10 @@ export function TaxControls({ state, setState, hasConsumption, hasOecd, incidenc
   // The policy tab holds only the sliders, so it stays short enough to use while the chart is on screen.
   return <Card className="self-start lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
     <CardHeader className="gap-3 pb-4">
-      <h2 className="flex items-center gap-2 font-bold">{policy ? <><SlidersHorizontal className="size-4 text-primary-accent" />税・給付をいじる</> : <><Users className="size-4 text-primary-accent" />計算する世帯</>}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <h2 className="flex items-center gap-2 font-bold">{policy ? <><SlidersHorizontal className="size-4 text-primary-accent" />税・給付をいじる</> : <><Users className="size-4 text-primary-accent" />計算する世帯</>}</h2>
+        <Button type="button" variant="ghost" size="sm" disabled={!onShowResults} onClick={onShowResults} className="px-1 text-primary-accent lg:hidden">結果を見る<ArrowDown aria-hidden /></Button>
+      </div>
       {swappable && <div role="group" aria-label="左パネルの切替" className="flex gap-2">
         <Button size="sm" variant={tab === 'household' ? 'default' : 'outline'} aria-pressed={tab === 'household'} onClick={() => setTab('household')}>世帯</Button>
         <Button size="sm" variant={tab === 'policy' ? 'default' : 'outline'} aria-pressed={tab === 'policy'} onClick={() => setTab('policy')}>税・給付{reformed && '（変更中）'}</Button>

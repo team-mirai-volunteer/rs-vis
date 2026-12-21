@@ -1,18 +1,19 @@
 'use client';
 
+import { qualityYearQuery } from '@/app/lib/api/quality-year';
 import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { SubcontractsHelp } from '@/client/components/subcontract/SubcontractsHelp';
 import { BlockSources } from '@/client/components/subcontract/BlockSources';
 import { ContractMethodBadge } from '@/client/components/quality/ContractMethodBadge';
 import { contractCategory, findContract, type ContractMethodCode, type ContractMethodEntry } from '@/app/lib/contract-method';
 import { subcontractSources } from '@/app/lib/subcontracts/block-sources';
-import { fiscalYear, fiscalYearLabel, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
+import { fiscalYear, fiscalYearLabel, RS_SHEET_YEARS, sheetYearFromParams, rsViewUrl } from '@/app/lib/rs-fiscal-year';
 
 /**
  * /subcontracts/[projectId]（詳細） URL=状態パラメータ一覧。
  * 既定値のときは省略する（クリーンなURL維持）。
  *
- *   year : 年度（既存、2024|2025。既定2025）
+ *   fiscalYear : 実績年度（既定は最新の実績）。旧 year はシート年度。
  *   sel  : 選択中ブロックID（未選択時は省略）。選択・タブ変更は history.pushState（ブラウザバックで戻れる）
  *   tab  : アクティブタブの短縮コード（fl=フロー/bl=ブロック/rc=支出先/ic=間接経費。既定'fl'は省略）
  *   z    : ズーム倍率（絶対スケール値、小数第2位）。history.replaceState（debounce後、履歴を汚さない）
@@ -41,6 +42,7 @@ import type {
   FlowOrigin,
 } from '@/types/subcontract';
 import type { BudgetBreakdownItem, BudgetSummary } from '@/types/sankey-svg';
+import { subcontractAmount } from '@/app/lib/rs-amount-status';
 import { BudgetExecutionSection } from '@/client/components/BudgetExecutionSection';
 import { ProjectOverviewSection } from '@/client/components/subcontract/ProjectOverviewSection';
 import { BlockBalance } from '@/client/components/subcontract/BlockBalance';
@@ -410,6 +412,15 @@ type SubcontractGraphWithBudget = SubcontractGraph & {
   budgetSummary?: BudgetSummary | null;
 };
 
+function amountLabel(graph: SubcontractGraph, key: 'budget' | 'execution') {
+  const amount = subcontractAmount(graph, key);
+  if (amount != null) return amount === 0 ? '0円' : formatYen(amount);
+  const status = key === 'budget' ? graph.budgetAmountStatus : graph.execAmountStatus;
+  if (status === 'blank') return '合計欄が空欄';
+  if (status === 'no-row') return '年度行なし';
+  return '未確認';
+}
+
 interface DetailUrlState {
   sel: string;
   tab: PaneTab;
@@ -495,7 +506,7 @@ function SidePane({
   const [scoreDialogLoading, setScoreDialogLoading] = useState(false);
   const openScoreDialog = useCallback((pid: string | number) => {
     setScoreDialogLoading(true);
-    fetch(`/api/quality-scores/${pid}?year=${year}&full=1`)
+    fetch(`/api/quality-scores/${pid}?${qualityYearQuery(year)}&full=1`)
       .then(res => res.ok ? res.json() : Promise.reject())
       .then((data: { score?: QualityScoreItem }) => { if (data.score) setScoreDialogItem(data.score); })
       .catch(() => { /* スコアなし等は何もしない */ })
@@ -606,21 +617,21 @@ function SidePane({
             <div className="break-all font-bold leading-[1.4] tracking-normal text-mirai-text" style={{ fontSize: PANEL_TITLE_FONT_PX }}>
               {graph.projectName}
             </div>
-            {/* 予算額 / 支出額（メイン画面と同じ2列＋1円単位のサブ表記。予算vs支出で用語統一） */}
+            {/* 2-1 の予算現額と執行額。5-1 の直接支出合計とは分けて示す。 */}
             <div className="mt-[5px] flex flex-wrap items-start gap-x-3 gap-y-1">
-              {([[budgetBasis.totalLabel, graph.budget], ['支出額', graph.execution]] as [string, number][]).map(([label, value]) => (
+              {([[budgetBasis.totalLabel, 'budget'], ['執行額', 'execution']] as const).map(([label, key]) => (
                 <div key={label} className="min-w-0" style={{ flex: `1 1 ${scaleFont(112)}px` }}>
                   <span className="mb-px block font-normal text-mirai-text-placeholder" style={{ fontSize: PANEL_META_FONT_PX }}>{label}</span>
                   <span className="block whitespace-nowrap font-bold text-mirai-text" style={{ fontSize: PANEL_PRIMARY_VALUE_FONT_PX }}>
-                    {value > 0 ? formatYen(value) : '—'}
+                    {amountLabel(graph, key)}
                   </span>
                   <span className="mt-px block whitespace-nowrap text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }}>
-                    {value > 0 ? `${Math.round(value).toLocaleString()}円` : ''}
+                    {graph[key] > 0 ? `${Math.round(graph[key]).toLocaleString()}円` : ''}
                   </span>
                 </div>
               ))}
             </div>
-            {budgetBasis.differs && (
+            {budgetBasis.differs && subcontractAmount(graph, 'budget') != null && (
               <div className="mt-1 text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }}>
                 図の予算は{budgetBasis.drawnLabel} {formatYen(budgetBasis.drawnTotal)}（予算内訳のうち金額がプラスの行の合計）。
                 {budgetBasis.adjustments.length > 0
@@ -659,8 +670,8 @@ function SidePane({
           projectName: graph.projectName,
           ministry: graph.ministry,
           detail: projectDetail,
-          budget: graph.budget,
-          execution: graph.execution,
+          budget: subcontractAmount(graph, 'budget'),
+          execution: subcontractAmount(graph, 'execution'),
         }}
         scaleFont={scaleFont}
       />
@@ -702,7 +713,7 @@ function SidePane({
             </>
           );
         })()}
-        {/* 年度比較: 前年度の同じ事業との違い（段数・再委託先への割合・最大の再委託先）。2024 年度実績を見ているときだけ */}
+        {/* 年度比較: 前年度の同じ事業との違い（段数・再委託先への割合・最大の再委託先）。前年のシートがあるときだけ */}
         {prevGraph && (() => {
           const pctOf = (g: typeof graph) => { const s = onwardShare(g).share; return s === null ? null : Math.round(s * 100); };
           const prevShare = pctOf(prevGraph);
@@ -714,7 +725,7 @@ function SidePane({
             ...(prevGraph.maxDepth >= 2 ? largestParts(prevGraph) : ['再委託なし']),
           ].filter(Boolean);
           return (
-            <p className="mt-0.5 leading-relaxed text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }} title="前年度（2023 年度実績）の同じ事業の委託構造との比較">
+            <p className="mt-0.5 leading-relaxed text-mirai-text-muted" style={{ fontSize: PANEL_META_FONT_PX }} title={`前年度（${fiscalYearLabel(year - 1)}）の同じ事業の委託構造との比較`}>
               前年度: {parts.join(' / ')}
             </p>
           );
@@ -1313,8 +1324,7 @@ function SubcontractDetailPageInner() {
   const router = useRouter();
 
   const projectId = params.projectId;
-  const parsedYear = Number(sheetYearFromParams(searchParams));
-  const year = parsedYear === 2024 || parsedYear === 2025 ? parsedYear : 2025;
+  const year = Number(sheetYearFromParams(searchParams));
   // 「← 一覧」は一覧で最後に見ていた検索・フィルタ・並び順に戻す（覚えていなければ素の一覧）
   const [listHref, setListHref] = useState<string | null>(null);
   useEffect(() => { setListHref(lastSubcontractsListUrl()); }, []);
@@ -1502,9 +1512,9 @@ function SubcontractDetailPageInner() {
         setContractEntries(rows.filter(r => r.m).map(r => ({ b: r.b, n: r.n, cn: r.cn, a: r.a2, m: r.m!, ...(r.mt ? { mt: r.mt } : {}), ...(r.ap !== undefined ? { ap: r.ap } : {}), ...(r.br !== undefined ? { br: r.br } : {}) })));
       })
       .catch(() => { if (!controller.signal.aborted) setContractEntries([]); });
-    // 前年度の同じ事業（年度比較）。2024 年度実績（year 2025）のときだけ前年（year 2024）を引く
-    if (year === 2025) {
-      fetch(`/api/subcontracts/${projectId}?year=2024`, { signal: controller.signal })
+    // 前年度の同じ事業（年度比較）。前年のシートがあるときだけ引く
+    if ((RS_SHEET_YEARS as readonly number[]).includes(year - 1)) {
+      fetch(`/api/subcontracts/${projectId}?year=${year - 1}`, { signal: controller.signal })
         .then(r => (r.ok ? r.json() : null))
         .then((data: SubcontractGraph | null) => { if (!controller.signal.aborted) setPrevGraph(data); })
         .catch(() => { if (!controller.signal.aborted) setPrevGraph(null); });
@@ -1566,7 +1576,7 @@ function SubcontractDetailPageInner() {
     setPolicyError(null);
     const controller = new AbortController();
     // 組織階層は品質スコアの1事業分から取る（従来は全件 9MB を落としていた）
-    fetch(`/api/quality-scores/${projectId}?year=${year}&full=1`, { signal: controller.signal })
+    fetch(`/api/quality-scores/${projectId}?${qualityYearQuery(year)}&full=1`, { signal: controller.signal })
       .then((r) => r.ok ? r.json() : null)
       .then((data: { score?: ProjectQualityOrg } | null) => {
         if (controller.signal.aborted) return;
@@ -1579,7 +1589,7 @@ function SubcontractDetailPageInner() {
       })
       .catch((e: Error) => { if (e.name !== 'AbortError') setOrgChain([]); });
     // 政策評価は母集団依存のためサーバ側で全件計算した結果を1事業だけ引く
-    fetch(`/api/policy-summary?year=${year}&pid=${projectId}`, { signal: controller.signal })
+    fetch(`/api/policy-summary?${qualityYearQuery(year)}&pid=${projectId}`, { signal: controller.signal })
       .then((r) => {
         if (r.ok) return r.json();
         // 404 =「その事業の評価が無い」＝確定。それ以外は失敗として表示する
@@ -1654,11 +1664,20 @@ function SubcontractDetailPageInner() {
     return () => el.removeEventListener('wheel', handleWheel);
   }, [handleWheel, graph]);
 
-  // ページタイトル
   useEffect(() => {
-    if (graph) document.title = `再委託 ${graph.projectName}`;
-    // 遷移先のタイトルは各ルートの metadata に任せる。
-    // cleanup で書き換えると、遷移先が設定したタイトルを上書きしてしまう。
+    if (!graph) return;
+    const title = `再委託 ${graph.projectName}`;
+    const path = window.location.pathname;
+    document.title = title;
+    // 初回表示では親レイアウトの metadata が後から同じ title を一覧名に戻す場合がある。
+    // この要素だけを監視し、ページを離れた後は遷移先のタイトルに触れない。
+    const element = document.querySelector('head > title, body > title');
+    if (!element) return;
+    const observer = new MutationObserver(() => {
+      if (window.location.pathname === path && element.textContent !== title) element.textContent = title;
+    });
+    observer.observe(element, { characterData: true, childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [graph]);
 
   // Hooks はすべて early return より前に呼ぶ必要がある
@@ -1926,7 +1945,7 @@ function SubcontractDetailPageInner() {
         <YearSelect labelForYear={fiscalYearLabel}
           value={String(year)}
           onChange={(y) => router.push(rsViewUrl(`/subcontracts/${projectId}`, y))}
-          years={[2025, 2024]}
+          years={RS_SHEET_YEARS}
         />
       </AppHeader>
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -2158,8 +2177,8 @@ function SubcontractDetailPageInner() {
                 fill={COLOR_CONTEXT_BODY_SUBTLE}
                 style={{ userSelect: 'none' }}
               >
-                <tspan x={safeLayout.root.x + safeLayout.root.w - 14}>{budgetBasis?.differs ? '予算現額' : '予算'} {graph.budget > 0 ? formatYen(graph.budget) : '—'}</tspan>
-                <tspan x={safeLayout.root.x + safeLayout.root.w - 14} dy={scaleFont(12)}>支出 {graph.execution > 0 ? formatYen(graph.execution) : '—'}</tspan>
+                <tspan x={safeLayout.root.x + safeLayout.root.w - 14}>{budgetBasis?.differs ? '予算現額' : '予算'} {amountLabel(graph, 'budget')}</tspan>
+                <tspan x={safeLayout.root.x + safeLayout.root.w - 14} dy={scaleFont(12)}>執行 {amountLabel(graph, 'execution')}</tspan>
               </text>
             </g>
 
@@ -2346,8 +2365,8 @@ function SubcontractDetailPageInner() {
               cols.push({
                 key: 'root', label: '事業',
                 amountText: L.root.budgetH != null
-                  ? `${formatYen(L.root.budgetAmount ?? 0)} / ${formatYen(L.root.spendingAmount ?? graph.execution)}`
-                  : formatYen(graph.execution),
+                  ? `${formatYen(L.root.budgetAmount ?? 0)} / ${amountLabel(graph, 'execution')}`
+                  : amountLabel(graph, 'execution'),
                 x: L.root.x,
               });
               // 深度1列は間接経費ノード（ブロックではない）を含めた合計を見出しに出す。
@@ -2570,7 +2589,7 @@ function SubcontractDetailPageInner() {
                   <div style={{ fontSize: ribbonLabelFont(9), fontWeight: 700, color: 'var(--mirai-text-muted)' }}>事業 / PID {graph.projectId}</div>
                   <div style={{ fontSize: ribbonLabelFont(11), fontWeight: 700, color: 'var(--mirai-text)', lineHeight: `${ribbonLabelFont(13)}px`, marginTop: 2, ...CLAMP_2_LINES }}>
                     {graph.projectName}
-                    <span style={{ fontWeight: 500, color: 'var(--mirai-text-muted)' }}> （支出 {graph.execution > 0 ? formatYen(graph.execution) : '—'}）</span>
+                    <span style={{ fontWeight: 500, color: 'var(--mirai-text-muted)' }}> （執行 {amountLabel(graph, 'execution')}）</span>
                   </div>
                 </div>
               </foreignObject>
@@ -2809,7 +2828,7 @@ function SubcontractDetailPageInner() {
                   <>
                     <div>PID {graph.projectId} ・ {graph.ministry}</div>
                     {visibleOrgChain.length > 0 && <div>{visibleOrgChain.join(' / ')}</div>}
-                    <div>{budgetBasis?.differs ? '予算現額' : '予算'} <b className="text-mirai-text">{graph.budget > 0 ? formatYen(graph.budget) : '—'}</b>{budgetBasis?.differs && <>（図は{budgetBasis.drawnLabel} {formatYen(budgetBasis.drawnTotal)}）</>} ・ 支出 <b className="text-mirai-text">{graph.execution > 0 ? formatYen(graph.execution) : '—'}</b></div>
+                    <div>{budgetBasis?.differs ? '予算現額' : '予算'} <b className="text-mirai-text">{amountLabel(graph, 'budget')}</b>{budgetBasis?.differs && <>（図は{budgetBasis.drawnLabel} {formatYen(budgetBasis.drawnTotal)}）</>} ・ 執行 <b className="text-mirai-text">{amountLabel(graph, 'execution')}</b></div>
                   </>
                 ) : isIndirect ? (
                   <>

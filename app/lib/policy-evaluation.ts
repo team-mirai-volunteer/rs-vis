@@ -12,32 +12,46 @@
  *   必要性      necessity            廃止したら誰が困るか・代替手段はあるか
  *
  * 設計上の約束:
- * - 欠測は 0 点にせず、重みごと除外して再正規化する（`weightedAvailable`）。
+ * - 未評価の軸は重みごと除く。執行あり・支出先の両指標なしの場合は執行透明性を0点とする。
  * - 不用率（予算と執行の乖離）は総合点に算入しない。返納は適切な行動であり、
  *   減点すると年度末の使い切りを誘発するため。縮小判定にのみ使う。
  * - 推奨判断の帯は母集団のパーセンタイルで切る。総合点は中央に圧縮されるため、
  *   絶対値で閾値を置くと下位バケットが構造的に空になる。
  */
 
+import type { AmountRevision, SpendingCheck } from './quality-amounts';
+
 export type PolicyRecommendationTone = 'green' | 'blue' | 'amber' | 'red';
+
+/** 旧採点の入力と原票が異なり、所見を保留している軸。点数は再採点まで据え置く。 */
+export type OutcomeReview = 'design' | 'evidence' | 'both';
+export const OUTCOME_REVIEW_NOTE = '成果指標の取り込み修正前の評価です。点数・順位・推奨は再確認が必要です。';
 
 /** 品質スコア側の入力（全事業）。AI採点の結果は同じJSONに同居している */
 export interface PolicyQualityInput {
   pid: string;
   budgetAmount: number;
   execAmount: number;
+  /** 要求年度の執行透明性には評価元の実績を使う。要求年度の執行率等には使わない。 */
+  transparencyExecution?: number | null;
+  amountFindingWithheld?: boolean;
+  activityFindingWithheld?: boolean;
+  outcomeReview?: OutcomeReview;
   /** 翌年度繰越額。欠測時は不用を判定しない。 */
   carryoverToNext?: number | null;
   priorUnusedRatio?: number | null;
   axisIdentify?: number | null;
   axisPurpose?: number | null;
   axisBudget?: number | null;
+  spendingCheck?: SpendingCheck;
   redelegationDepth?: number;
   orphanBlockCount?: number;
   /** 不透明キーワードにマッチする支出先への支出比率 0-1 */
   opaqueRatio?: number | null;
   /** 前年度の執行率。無い事業は null＝判定不能。欠測は不利に扱わない */
   priorExecutionRate?: number | null;
+  /** 表示専用。採点・判定には混ぜない。 */
+  priorAmountRevision?: AmountRevision;
 
   // ── AI段階採点（0-10） ──
   /** 成果設計の明確さ */
@@ -85,6 +99,11 @@ export interface PolicyEvaluation {
   overallScore: number | null;
   /** 総合点の母集団内パーセンタイル（0=最下位）。スクリーニングの帯はこれで切る */
   overallPercentile: number | null;
+  /** 同じ年版の総合点がある事業を対象に、同点は同順位。ties は当該事業を含む。 */
+  overallRank: { rank: number; ties: number; total: number } | null;
+  /** 金額や活動実績に関する所見を保留中でも、費用対内容の点数が採点に残っている。 */
+  scoredFindingWithheld?: boolean;
+  outcomeReview?: OutcomeReview;
 
   // ── 予算と執行（総合点に不算入・縮小判定にのみ使う） ──
   unusedRatio: number | null;
@@ -92,6 +111,7 @@ export interface PolicyEvaluation {
   executionRate: number | null;
   /** 前年度の執行率。実績が無い事業は null＝判定不能 */
   priorExecutionRate: number | null;
+  priorAmountRevision?: AmountRevision;
   priorUnusedRatio: number | null;
   unusedTrend: UnusedTrend;
   /** 予算をほぼ使い切っているが支出先が不透明＝消化的執行の疑い */
@@ -108,6 +128,21 @@ export interface PolicyEvaluation {
   purposeExplainability: number | null;
   budgetConsistency: number | null;
   provisionalReason: string;
+}
+
+/** 評価一覧の総合点と5軸。報告書の品質を表す totalScore とは別に返す。 */
+export function policyScoreSummary(row: Partial<PolicyEvaluation> | null | undefined) {
+  return {
+    overallScore: row?.overallScore ?? null,
+    designClarityScore: row?.designClarityScore ?? null,
+    evidenceScore: row?.evidenceScore ?? null,
+    executionTransparency: row?.executionTransparency ?? null,
+    proportionalityScore: row?.proportionalityScore ?? null,
+    necessityScore: row?.necessityScore ?? null,
+    recommendation: row?.recommendation ?? null,
+    ...(row?.scoredFindingWithheld ? { scoredFindingWithheld: true } : {}),
+    ...(row?.outcomeReview ? { outcomeReview: row.outcomeReview } : {}),
+  };
 }
 
 /**
@@ -187,6 +222,7 @@ export const IMPROVEMENT_ACTION_ORDER: Record<string, number> = {
   KPI改善: 4,
   執行改善: 5,
   ガバナンス改善: 6,
+  支出経路確認: 7,
 };
 
 /**
@@ -206,7 +242,7 @@ const WEIGHTS = {
 const TRANSPARENCY_WEIGHTS = { identifiability: 55, purposeExplainability: 45 } as const;
 
 /** 収支不一致とみなす「収支の一致」スコアの上限 */
-const BUDGET_MISMATCH_THRESHOLD = 60;
+export const BUDGET_MISMATCH_THRESHOLD = 60;
 
 /** 縮小判断に必要な不用額の下限（1億円）。少額の不用でスクリーニングを埋めない */
 const MATERIALITY_THRESHOLD = 1e8;
@@ -308,10 +344,10 @@ export function chooseRecommendation(input: {
       label: '見直し候補',
       tone: 'red',
       reason:
-        '総合点が母集団の最下位帯にあり、AIの判定では、廃止した場合に困る主体を具体的に特定できず代替手段もあるとされています。'
-        + '成果設計も最低水準ですが、記載が無いのではなく実質が弱いと判定されたものです。'
-        + '費用対内容も判定済みで、判断材料が欠けているために下位に来ているのではありません。'
-        + '終了を含めた見直しの比較検討の対象とし、最終判断は政党レビューで行います。',
+        `総合点は同じ年版の下位${BAND.critical}%の境界点以下です。`
+        + `成果設計は${designClarity}点（基準${axis.designCritical}点以下）、代替困難性は${necessity}点（基準${axis.necessityLow}点以下）です。`
+        + 'どちらも10点満点で、同じ年版の事業の点数分布から基準を決め、同点を含めます。'
+        + '費用対内容が採点済みの事業に限り、終了を含めた見直しを議論する候補にしています。',
     };
   }
 
@@ -417,6 +453,7 @@ export function chooseImprovementAction(input: {
   identifiability: number | null;
   purposeExplainability: number | null;
   budgetConsistency: number | null;
+  spendingCheck?: SpendingCheck;
   redelegationDepth: number;
   orphanBlockCount: number;
   spendDownRisk: boolean;
@@ -428,7 +465,9 @@ export function chooseImprovementAction(input: {
     redelegationDepth, orphanBlockCount, spendDownRisk, axis,
   } = input;
 
-  if (budgetConsistency !== null && budgetConsistency < BUDGET_MISMATCH_THRESHOLD) return '収支是正';
+  if (budgetConsistency !== null && budgetConsistency < BUDGET_MISMATCH_THRESHOLD) {
+    return input.spendingCheck ? '支出経路確認' : '収支是正';
+  }
   if (
     spendDownRisk ||
     (identifiability !== null && identifiability < 60) ||
@@ -445,17 +484,20 @@ export function chooseImprovementAction(input: {
   return null;
 }
 
-/** 昇順ソート済み配列における value のパーセンタイル順位（0=最下位, 100=最上位） */
-function percentileRank(sorted: number[], value: number): number {
-  if (sorted.length <= 1) return 100;
-  let lo = 0;
-  let hi = sorted.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (sorted[mid] < value) lo = mid + 1;
-    else hi = mid;
+/** 表示は高得点順の同順位、推奨判定は従来どおり「より低い点の件数」を基準にする。 */
+function scorePositions(sorted: number[]) {
+  const total = sorted.length;
+  const positions = new Map<number, { rank: NonNullable<PolicyEvaluation['overallRank']>; percentile: number }>();
+  for (let start = 0; start < total;) {
+    let end = start + 1;
+    while (end < total && sorted[end] === sorted[start]) end++;
+    positions.set(sorted[start], {
+      rank: { rank: total - end + 1, ties: end - start, total },
+      percentile: total === 1 ? 100 : (start / (total - 1)) * 100,
+    });
+    start = end;
   }
-  return (lo / (sorted.length - 1)) * 100;
+  return positions;
 }
 
 /** 昇順ソート済み配列の分位点 */
@@ -488,14 +530,10 @@ export function buildPolicyEvaluations(qualityItems: PolicyQualityInput[]): Poli
     const proportionalityScore = to100(proportionality);
     const necessityScore = to100(necessity);
 
-    // 支出先データが1行も無い事業の扱い。
-    // 執行額があるのに支出先が登録されていないなら、それ自体が不透明なので 0 点にする
-    // （未評価にして重みごと除外すると、登録しないほうが有利になってしまう）。
-    // 一方で執行額が0の事業は、そもそも払っていないので登録するものが無い。
-    // これを0点にすると未着手・予備的経費を不透明と断じることになるため、従来どおり未評価のままにする。
+    // 両指標が欠け、執行額が正の場合だけ0点。間接経費の記載は支出先の特定とは分けて扱う。
     const noRecipientData = identifiability === null && purposeExplainability === null;
     const executionTransparency = noRecipientData
-      ? (item.execAmount > 0 ? 0 : null)
+      ? ((item.transparencyExecution ?? item.execAmount) > 0 ? 0 : null)
       : weightedAvailable(
         [identifiability, purposeExplainability],
         [TRANSPARENCY_WEIGHTS.identifiability, TRANSPARENCY_WEIGHTS.purposeExplainability],
@@ -532,7 +570,7 @@ export function buildPolicyEvaluations(qualityItems: PolicyQualityInput[]): Poli
   // ── 母集団統計 ──
   const sortedOf = (pick: (d: (typeof drafts)[number]) => number | null) =>
     drafts.map(pick).filter((v): v is number => v !== null).sort((a, b) => a - b);
-  const overallSorted = sortedOf((d) => d.overallScore);
+  const positions = scorePositions(sortedOf((d) => d.overallScore));
   const unusedSorted = sortedOf((d) => d.unusedRatio);
   const axis: AxisThresholds = {
     designCritical: quantile(sortedOf((d) => d.designClarity), 0.10),
@@ -546,8 +584,8 @@ export function buildPolicyEvaluations(qualityItems: PolicyQualityInput[]): Poli
   // ── 2パス目: 母集団内の位置を使って判定 ──
   return drafts.map((d) => {
     const { item } = d;
-    const overallPercentile =
-      d.overallScore === null ? null : percentileRank(overallSorted, d.overallScore);
+    const position = d.overallScore === null ? null : positions.get(d.overallScore);
+    const overallPercentile = position?.percentile ?? null;
 
     // 不用の傾向。前年度が無い事業は unknown（判定不能）で、不利には扱わない。
     let unusedTrend: UnusedTrend = d.unusedRatio === null ? 'unknown' : 'normal';
@@ -573,10 +611,14 @@ export function buildPolicyEvaluations(qualityItems: PolicyQualityInput[]): Poli
       necessity: d.necessity,
       overallScore: d.overallScore,
       overallPercentile,
+      overallRank: position?.rank ?? null,
+      scoredFindingWithheld: (item.amountFindingWithheld || item.activityFindingWithheld) && d.proportionality !== null ? true : undefined,
+      outcomeReview: item.outcomeReview,
       unusedRatio: d.unusedRatio,
       unusedAmount: d.unusedAmount,
       executionRate: d.executionRate,
       priorExecutionRate: item.priorExecutionRate ?? null,
+      priorAmountRevision: item.priorAmountRevision,
       priorUnusedRatio: d.priorUnusedRatio,
       unusedTrend,
       spendDownRisk: d.spendDownRisk,
@@ -619,6 +661,7 @@ export function buildPolicyEvaluations(qualityItems: PolicyQualityInput[]): Poli
       identifiability: d.identifiability,
       purposeExplainability: d.purposeExplainability,
       budgetConsistency: d.budgetConsistency,
+      spendingCheck: item.spendingCheck,
       redelegationDepth: item.redelegationDepth ?? 0,
       orphanBlockCount: item.orphanBlockCount ?? 0,
       spendDownRisk: d.spendDownRisk,
@@ -629,7 +672,10 @@ export function buildPolicyEvaluations(qualityItems: PolicyQualityInput[]): Poli
       ...base,
       recommendation: recommendation.label,
       recommendationTone: recommendation.tone,
-      recommendationReason: recommendation.reason,
+      recommendationReason: (base.scoredFindingWithheld
+        ? (item.activityFindingWithheld ? '原票と活動実績が一致しないため、' : '原票と金額が一致しないため、')
+          + '費用対内容の所見を保留しています。点数は総合点に含まれており、推奨は再確認が必要です。'
+        : '') + (base.outcomeReview ? OUTCOME_REVIEW_NOTE : recommendation.reason),
       improvementAction,
     };
   });

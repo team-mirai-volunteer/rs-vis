@@ -54,7 +54,10 @@ next-env.d.ts
 !/public/data/dictionaries/*.csv
 
 # raw CSV data (939MB) and build artifacts (houjin.db etc.)
-/data/
+/data/*
+!/data/astra-evaluation/
+/data/astra-evaluation/**/failures/
+/data/astra-evaluation/**/*.tmp
 
 # IDE
 .vscode/
@@ -94,3 +97,4 @@ tests/fixtures/fiscal-demographics/oecd_selsa_wp299_fertility_family_policy_2023
 
 # 分析スキルの ZIP（prebuild で skills/rs-vis-data から生成）
 /public/downloads/rs-vis-data.zip
+/public/downloads/budget-requests-*.json.gz

@@ -121,12 +121,14 @@ export type Thresholds = Record<ConstraintId, number>;
 export interface ConstraintResult {
   /** Independent of violation status: all evaluated years have known policy loads. */
   coverageComplete?: boolean;
+  /** 産業別の判定で稼働率が最も高い分野。政策の主な対象分野とは限らない。 */
+  sector?: Sector;
   id: ConstraintId; label: string; year: number; currentValue: number; threshold: number;
   utilization: number; status: 'safe' | 'violated' | 'unevaluated'; explanation: string;
 }
 export interface ConstraintDefinition {
   id: ConstraintId; label: string; measure: (step: ProjectionStep) => number;
-  explain: (step: ProjectionStep) => string;
+  explain: (step: ProjectionStep, sector?: Sector) => string;
 }
 export interface ProductionResult {
   potential: number;

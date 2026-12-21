@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('cash targeting and childcare cash share update the poverty comparison', async ({ page }) => {
-  await page.goto('/fiscal-space');
+  await page.goto('/fiscal-space?mode=detail');
   const card = page.getByTestId('horizon-results').getByTestId('poverty-details');
   await expect(card).not.toHaveAttribute('open', '');
   await expect(page.getByRole('heading', { name: '現金給付・減税による貧困率の変化', exact: true })).toHaveCount(0);

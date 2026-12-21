@@ -4,7 +4,8 @@ import { PRODUCT_NAME } from '@/components/navigation/pages';
 import { SITE_URL } from '@/app/lib/site-url';
 import { ExternalLink, LegalDocument, LegalSection } from '@/components/legal/LegalDocument';
 import { LEGAL_UPDATED } from '@/app/lib/legal';
-import { DATA_SOURCES, PUBLIC_DATA_LICENSE_URL } from '@/app/lib/data-sources';
+import { DATA_SOURCES, PUBLIC_DATA_LICENSE_URL, SOURCES_UPDATED } from '@/app/lib/data-sources';
+import { REQUEST_INDEX_URL, REQUEST_PUBLISHERS } from '@/app/lib/budget-request-sources';
 
 export const metadata: Metadata = {
   title: `利用規約｜${PRODUCT_NAME}`,
@@ -75,13 +76,25 @@ export default function TermsPage() {
       <LegalSection id="ip" heading="第6条（知的財産権と利用の条件）">
         <ol>
           <li>本サービスを構成するプログラム、文章、図表、画像、加工後のデータに関する権利は、当団体または正当な権利者に帰属します。本サービスのソースコードは <ExternalLink href="https://github.com/team-mirai-volunteer/rs-vis">AGPL-3.0 ライセンス</ExternalLink>のもとで公開しており、その利用は同ライセンスに従います。</li>
-          <li>本サービスの元データは、次の公開元から取得し、<ExternalLink href={PUBLIC_DATA_LICENSE_URL}>公共データ利用規約（PDL1.0）</ExternalLink>や政府標準利用規約など各公開元の条件に従い、当団体が編集・加工して利用しています。元データの再利用は、各公開元の条件に従ってください。
-            <ul>
+          <li>本サービスの元データは、次の公開元から取得し、<ExternalLink href={PUBLIC_DATA_LICENSE_URL}>公共データ利用規約（PDL1.0）</ExternalLink>など各公開元の条件に従い、当団体が編集・加工して利用しています。元データの再利用は、各公開元の条件に従ってください。
+            <p className="my-2 text-xs text-mirai-text-subtle">出典情報は{SOURCES_UPDATED}に更新しました。個別の権利表示や第三者の著作物には、別の条件が適用される場合があります。</p>
+            <ul className="break-words">
               {DATA_SOURCES.map(src => (
                 <li key={src.href}>
-                  {src.name}（<ExternalLink href={src.href}>{src.href}</ExternalLink>）
-                  {src.termsHref && <>・<ExternalLink href={src.termsHref}>利用規約</ExternalLink></>}
-                  <span className="block text-xs text-mirai-text-muted">{src.terms}</span>
+                  <ExternalLink href={src.href}>{src.name}</ExternalLink>
+                  {src.termsHref && <> ・ <ExternalLink href={src.termsHref}>利用規約</ExternalLink></>}
+                  <span className="block text-sm text-mirai-text-subtle">{src.terms}</span>
+                  {src.href === REQUEST_INDEX_URL && (
+                    <details id="budget-request-sources" className="my-2 scroll-mt-20 rounded-lg bg-mirai-surface p-3">
+                      <summary className="cursor-pointer font-bold">概算要求の掲載元別の利用条件（{REQUEST_PUBLISHERS.length}機関）</summary>
+                      <p className="my-2">各機関の利用規約・著作権の案内を確認できます。特に衆議院、参議院、裁判官弾劾裁判所、裁判官訴追委員会、裁判所、サイバー通信情報監理委員会は、原文の転載や改変に関する記載をご確認ください。</p>
+                      <ul className="grid gap-x-3 sm:grid-cols-2">
+                        {REQUEST_PUBLISHERS.map(({ name, termsUrl }) => (
+                          <li key={termsUrl}><ExternalLink href={termsUrl}>{name}</ExternalLink></li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>

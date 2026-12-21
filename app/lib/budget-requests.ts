@@ -4,8 +4,10 @@
  * 現状は抽出しておらず、項目としては出さない（読み取れた行があれば抽出根拠の中に補足として示す）。
  */
 import type { AcquisitionStatus, BudgetRequestDataset, BudgetRequestDocument, BudgetRequestRecord, RequestAmount, RequestDocumentType } from '@/types/budget-requests';
+import { REQUEST_ATTRIBUTION } from './budget-request-sources';
 
 export const REQUESTED_FY = 2027;
+export const REQUEST_DOWNLOAD_PATH = `/downloads/budget-requests-${REQUESTED_FY}.json.gz`;
 export const DOCUMENT_TYPE_LABELS: Record<RequestDocumentType, string> = {
   overview: '要求概要', accounting_table: '会計別表', demand_list: '要望一覧', investment_list: '特別投資枠一覧', index: '掲載ページ', unknown: '未分類',
 };
@@ -43,12 +45,14 @@ export const BUDGET_REQUEST_NOTES = [
   '概算要求・要望段階の公表資料です。成立予算・執行実績ではありません。',
   '数値は1円単位です。事項要求・空欄・抽出失敗はゼロとは異なります。',
   '概要・内訳・総計など重複しうる資料を含みます。資料横断の金額合計は算出していません。',
-  '自動取得・抽出した記載です。解釈や金額は原資料と照合してください。過年度のAI評価を当年度評価として引き継いでいません。',
+  '各府省・機関の公表資料から抽出した記載です。解釈や金額は原資料と照合してください。過年度のAI評価を当年度評価として引き継いでいません。',
 ] as const;
 
 export interface BudgetRequestFilters {
   query: string; ministry: string; status: AcquisitionStatus | ''; documentType: RequestDocumentType | ''; kind: DocumentKind | '';
   page: number; pageSize: number;
+  /** 省略時は従来の掲載順。指定したときだけ明細を要求額の降順にする。 */
+  sort?: 'request';
 }
 export const DEFAULT_REQUEST_FILTERS: BudgetRequestFilters = { query: '', ministry: '', status: '', documentType: '', kind: '', page: 1, pageSize: 50 };
 
@@ -59,6 +63,8 @@ export function parseBudgetRequestFilters(params: URLSearchParams): BudgetReques
   const documentType = params.get('type') ?? '';
   const kind = params.get('kind') ?? '';
   const fy = params.get('fy');
+  const sort = params.get('sort');
+  if (sort && sort !== 'request') throw new Error('sort には request を指定してください');
   if (fy !== null && fy !== String(REQUESTED_FY)) throw new Error('対応する要求年度は2027年度です');
   if (query.length > 200 || ministry.length > 100) throw new Error('検索条件が長すぎます');
   if (status && !Object.hasOwn(ACQUISITION_STATUS_LABELS, status)) throw new Error('取得状況が不正です');
@@ -71,6 +77,7 @@ export function parseBudgetRequestFilters(params: URLSearchParams): BudgetReques
     return Number(raw);
   };
   return { query, ministry, status: status as AcquisitionStatus | '', documentType: documentType as RequestDocumentType | '', kind: kind as DocumentKind | '',
+    ...(sort ? { sort: 'request' as const } : {}),
     page: parsePositive('page', 1, 100_000), pageSize: parsePositive('limit', 50, 100) };
 }
 
@@ -95,21 +102,56 @@ export function filterBudgetRequests(data: BudgetRequestDataset, filters: Budget
   });
   const recordDocumentIds = new Set(records.map(record => record.documentId));
   const documents = eligibleDocuments.filter(document => !query || contains(documentText(document), query) || recordDocumentIds.has(document.id));
-  return { documents, records };
+  // 空欄の見出しを金額行に混ぜない。標準様式の事項（5段目）だけを対象とし、
+  // 同じ資料でコードの階層と親IDがともに一致する直下行だけを表示する。
+  const headings = new Map<string, { heading: BudgetRequestRecord; children: BudgetRequestRecord[] }>();
+  if (query) {
+    for (const row of data.records) {
+      if (row.documentType !== 'accounting_table' || row.aggregationFlag !== 'subtotal'
+        || row.amounts.request.status !== 'blank' || row.itemCodes.length !== 5
+        || row.provenance.extractionMethod !== 'pdfjs-coordinate-standard-request-table-v1'
+        || !documentsById.has(row.documentId) || (filters.ministry && row.ministry !== filters.ministry)
+        || !normalize(row.projectName).includes(query)) continue;
+      headings.set(row.id, { heading: row, children: [] });
+    }
+    if (headings.size) for (const child of data.records) {
+      const group = child.parentId && headings.get(child.parentId);
+      if (!group) continue;
+      const { heading } = group;
+      if (child.documentId === heading.documentId && child.ministry === heading.ministry
+        && child.itemCodes.length === heading.itemCodes.length + 1
+        && heading.itemCodes.every((code, i) => code === child.itemCodes[i])
+        && hasRequestAmount(child)) group.children.push(child);
+    }
+  }
+  return { documents, records, headings: [...headings.values()].filter(group => group.children.length > 0) };
+}
+
+/** 金額が未定の事項要求は末尾へ。同額なら掲載順を維持する。 */
+export function compareRequestsByAmount(a: BudgetRequestRecord, b: BudgetRequestRecord): number {
+  const left = a.amounts.request.valueYen;
+  const right = b.amounts.request.valueYen;
+  if (left === null || right === null) return Number(left === null) - Number(right === null);
+  return right - left;
 }
 
 export function budgetRequestResponse(data: BudgetRequestDataset, filters: BudgetRequestFilters) {
   const filtered = filterBudgetRequests(data, filters);
   const offset = (filters.page - 1) * filters.pageSize;
+  // filterBudgetRequests が作った新しい配列だけを並べ、ページを切る前に全候補を比較する。
+  if (filters.sort === 'request') filtered.records.sort(compareRequestsByAmount);
   const pageRecords = filtered.records.slice(offset, offset + filters.pageSize);
+  const headings = filtered.headings.slice(offset, offset + filters.pageSize);
   const pageDocumentIds = new Set(pageRecords.map(record => record.documentId));
+  for (const { heading } of headings) pageDocumentIds.add(heading.documentId);
   const statusCounts = Object.fromEntries(Object.keys(ACQUISITION_STATUS_LABELS).map(status => [status, data.documents.filter(document => document.status === status).length])) as Record<AcquisitionStatus, number>;
   return {
     schemaVersion: data.schemaVersion, requestedFY: data.requestedFY, generatedAt: data.generatedAt, indexUrl: data.indexUrl,
-    metadata: { unit: 'JPY', stage: 'request', notes: BUDGET_REQUEST_NOTES }, coverage: data.coverage,
+    metadata: { unit: 'JPY', stage: 'request', notes: BUDGET_REQUEST_NOTES, attribution: REQUEST_ATTRIBUTION }, coverage: data.coverage,
     ministries: [...new Set(data.documents.map(document => document.ministry))].sort((a, b) => a.localeCompare(b, 'ja')),
     statusCounts,
     pagination: { page: filters.page, pageSize: filters.pageSize, matchingDocuments: filtered.documents.length, matchingRecords: filtered.records.length },
+    headings, matchingHeadings: filtered.headings.length,
     documents: filtered.documents.slice(offset, offset + filters.pageSize), records: pageRecords,
     recordDocuments: data.documents.filter(document => pageDocumentIds.has(document.id)),
   };

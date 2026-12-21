@@ -21,7 +21,7 @@ test('新しいデータツールはチャットと MCP の両方に載る', () 
   }
   const nav = TOOLS.find(t => t.function.name === 'navigate_page')!;
   const params = (nav.function.parameters.properties as Record<string, { properties?: Record<string, unknown> }>).params;
-  assert.deepEqual(Object.keys(params.properties!), ['q', 'ministry', 'year', 'linkedOnly', 'view', 'income', 'household', 'age', 'includeConsumption', 'policies']);
+  assert.deepEqual(Object.keys(params.properties!), ['q', 'ministry', 'year', 'linkedOnly', 'view', 'account', 'period', 'income', 'household', 'age', 'includeConsumption', 'policies']);
 });
 
 test('navTargetHref: 補助ビューの params を URL に写し、無効な値は warnings に残す', () => {
@@ -31,11 +31,17 @@ test('navTargetHref: 補助ビューの params を URL に写し、無効な値�
   assert.equal(te.href, '/tax-expenditures?q=%E7%A0%94%E7%A9%B6%E9%96%8B%E7%99%BA&year=2023&linked=1');
   assert.equal(te.warnings.length, 1);
   const tb = navTargetHref(findNavTarget('tax-burden')!, { income: 6000000, household: 'two-earners', age: 99 });
-  const q = new URLSearchParams(tb.href.split('?')[1]);
+  const link = new URL(tb.href, 'https://example.test');
+  assert.equal(link.search, '');
+  assert.ok(link.hash.startsWith('#conditions='));
+  const q = new URLSearchParams(link.hash.slice('#conditions='.length));
   assert.equal(q.get('income'), '6000000');
   assert.equal(q.get('household'), 'two-earners');
   assert.equal(q.get('age'), '40', '無効な age は既定のまま');
   assert.deepEqual(tb.warnings, ['age は 20〜64']);
+  const insurance = navTargetHref(findNavTarget('tax-burden')!, { view: 'insurance', account: 'labor', period: '2023-settlement', income: 6000000 });
+  assert.deepEqual(insurance, { href: '/tax-burden?view=insurance&period=2023-settlement&account=labor', warnings: [] });
+  assert.equal(taxBurdenSearch({ view: 'insurance', account: 'invalid', period: '2026-settlement' }).warnings.length, 2);
   const fs = navTargetHref(findNavTarget('fiscal-space')!, { policies: [{ id: 'consumption-tax', amountYen: 5e12 }, { id: 'bogus', amountYen: 1 }] });
   assert.equal(fs.href, '/fiscal-space');
   assert.deepEqual(fs.scenario, { amounts: { 'consumption-tax': 5e12 } });
@@ -96,5 +102,19 @@ test('shapeBudgetRequestSearch: 上位 10 件と件数、ページへの URL', (
   assert.equal(r.records.length, 10);
   assert.equal(r.records[0].requestYen, 11000, '要求額の大きい順');
   assert.equal(r.records[9].requestYen, 2000);
+  const heading = rec(0);
+  heading.amounts.request = { valueYen: null, status: 'blank', raw: '' };
+  heading.provenance.rawQuote = '原文の抜粋';
+  const child = { ...rec(1), aggregationFlag: 'subtotal' as const };
+  const hit = shapeBudgetRequestSearch([], 0, 2027, heading.projectName, '', {
+    headings: [{ heading, children: [child] }], matchingHeadings: 1,
+  });
+  assert.equal(hit.count, 0);
+  assert.deepEqual(hit.records, []);
+  assert.equal(hit.matchingHeadings, 1);
+  assert.equal(hit.headings?.[0].requestYen, null);
+  assert.equal(hit.headings?.[0].children[0].aggregationFlag, 'subtotal');
+  assert.equal(hit.headings?.[0].children[0].requestYen, 1000);
+  assert.doesNotMatch(JSON.stringify(hit), /rawQuote|原文の抜粋/);
   assert.equal(r.url, '/budget-requests?q=x&ministry=%E3%83%87%E3%82%B8%E3%82%BF%E3%83%AB%E5%BA%81');
 });

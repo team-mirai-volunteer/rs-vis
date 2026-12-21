@@ -47,10 +47,10 @@ function MOFBudgetOverviewContent() {
 
   const rawYear = searchParams.get('year');
   const buildUrl = useCallback(
-    (target: number | null) => `/api/sankey/mof-overview${target ? `?year=${target}` : ''}`,
+    (target: number) => `/api/sankey/mof-overview?year=${target}`,
     []
   );
-  const { data, year, loading, error, fetchData } = useMofBudgetData<MOFBudgetOverviewData>(
+  const { data, year, loading, error, changeYear } = useMofBudgetData<MOFBudgetOverviewData>(
     buildUrl,
     rawYear ? Number(rawYear) : null
   );
@@ -75,11 +75,11 @@ function MOFBudgetOverviewContent() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AppHeader current="/mof-budget-overview">
+      <AppHeader fiscalYear={metadata.fiscalYear} current="/mof-budget-overview">
         <ViewSelect value="overview" options={mofBudgetViewOptions(metadata.fiscalYear)} />
         <YearSelect
-          value={String(year ?? metadata.fiscalYear)}
-          onChange={y => fetchData(Number(y))}
+          value={String(year)}
+          onChange={y => changeYear(Number(y))}
           years={metadata.availableYears ?? [metadata.fiscalYear]}
         />
       </AppHeader>

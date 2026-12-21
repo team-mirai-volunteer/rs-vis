@@ -39,6 +39,14 @@ test('/admin ではタグを読み込まない', () => {
   assert.equal(shouldLoadGoogleAnalytics(null), false);
 });
 
+test('本番設定でもローカルで開いた画面を本番の利用者として計測しない', () => {
+  for (const host of ['localhost', 'localhost.', 'test.localhost', '127.0.0.1', '127.0.0.2', '[::1]', '::1', '0.0.0.0']) {
+    assert.equal(shouldLoadGoogleAnalytics('/analyze', host), false, host);
+  }
+  assert.equal(shouldLoadGoogleAnalytics('/analyze', 'rs-vis.team-mir.ai'), true);
+  assert.equal(shouldLoadGoogleAnalytics('/admin/comments', 'rs-vis.team-mir.ai'), false);
+});
+
 test('CSP が Google タグのスクリプトと送信先を許可する', () => {
   const configPath = join(dirname(fileURLToPath(import.meta.url)), '../next.config.ts');
   const config = readFileSync(configPath, 'utf8');

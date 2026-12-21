@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blockOthersCount, isOthersRowName, matchOthersCount, othersCountFromGroup, othersLabel, othersTitle, sumOthersCounts, OTHERS_COUNT_UNKNOWN_NOTE } from '../app/lib/others-count';
-import { rsApiToSubcontractGraph } from '../app/lib/unified-budget/rs-api-panel-adapter';
-import type { RsApiDetail } from '../types/rs-api';
 
 const pay = (name: string, amount: number | null = 100) => ({ name, total_contract_amount: amount });
 const top10 = Array.from({ length: 10 }, (_, i) => pay(`市町村${i}`));
@@ -54,14 +52,4 @@ test('複数ブロックは全ブロックの件数が分かるときだけ合�
   assert.equal(partial.total, null);
   assert.match(partial.title, /ブロックB: 件数不明/);
   assert.equal(sumOthersCounts([]).total, null);
-});
-
-test('暫定（RS公開API）のブロックにも件数を付ける', () => {
-  const payments = [...top10, pay('その他', 500)].map((p, i) => ({ id: `p${i}`, name: p.name, corporate_number: null, is_others: p.name === 'その他',
-    type: 'payee', total_contract_amount: p.total_contract_amount, contracts: [] }));
-  const detail: RsApiDetail = { id: 'x', projectId: 1, name: '事業', ministry: '省', sourceUrl: '', fiscalYear: 2026, overview: '', purpose: '',
-    execution: 1500, paymentStatus: 'available', fetchedAt: null,
-    groups: [{ id: 'g1', project_id: 'x', display_code: 'A', name: '市町村', overview: null, payment_count: 1453, total_amount: 1500, payments }],
-    edges: [{ source_node_id: null, target_node_id: 'g1', is_connected_to_source_root: true, label: null }] };
-  assert.deepEqual(rsApiToSubcontractGraph(detail)?.blocks[0].othersCount, { n: 1443, t: 1453, a: 500 });
 });

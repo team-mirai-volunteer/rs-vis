@@ -12,11 +12,11 @@ export const PRODUCT_NAME = '政府予算ビュー';
 export const PUBLIC_ORIGIN = 'https://rs-vis.team-mir.ai';
 
 /**
- * AI 向けの案内（/ai・/llms.txt）の版。/analyze の依頼文は \`/ai?v={版}\` を案内する。
+ * AI 向けの案内（/ai・/llms.txt）の版。API の応答に版付きの案内 URL を含める。
  * 要約を挟む取得道具（WebFetch など）は URL 単位でキャッシュするため、/ai を大きく変えたらこの値を上げて
  * 古いキャッシュを読ませないようにする。/ai 側はクエリを見ずに同じ内容を返す。
  */
-export const AI_GUIDE_VERSION = '20261213';
+export const AI_GUIDE_VERSION = '20261220-5';
 
 /**
  * 利用者に書いてもらう出典。利用規約 第6条4項（app/terms/page.tsx）の条件

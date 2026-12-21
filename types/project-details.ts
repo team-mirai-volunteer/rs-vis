@@ -5,6 +5,8 @@
  * 出力先: public/data/rs2024-project-details.json
  */
 
+import type { ProjectRsPolicy } from './rs-policies';
+
 /**
  * 実施方法のフラグ（CSV列25-30）
  */
@@ -53,7 +55,7 @@ export interface ProjectDetail {
   /** 開始年度不明フラグ（列20） */
   startYearUnknown: boolean;
 
-  /** 事業終了(予定)年度（列21） - 終了予定なしの場合はnull */
+  /** 事業終了（予定）年度（列21）。「終了予定なし」と併記の場合も原票の年度を保持する */
   endYear: number | null;
 
   /** 終了予定なしフラグ（列22） */
@@ -70,6 +72,12 @@ export interface ProjectDetail {
 
   /** 旧事業番号（列31） */
   oldProjectNumber: string;
+
+  /** 属する施策（府省の政策体系）。/api/project-details が rs-policies-{年}.json から付け足す。データの無い事業は null */
+  rsPolicies?: ProjectRsPolicy[] | null;
+
+  /** AI による1行要約（RS の事業名・目的・概要から生成）。/api/project-details が project-oneliners.json から付け足す。無い事業は null */
+  oneLiner?: string | null;
 }
 
 /**

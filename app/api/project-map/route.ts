@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { API_CACHE_CONTROL, parseYear, serverErrorResponse } from '@/app/lib/api/api-notes';
-import { joinProjectMap, type MapQualityRow } from '@/app/lib/project-map';
+import { API_CACHE_CONTROL, parseYear, serverErrorResponse, YEAR_ERROR } from '@/app/lib/api/api-notes';
+import { joinProjectMap } from '@/app/lib/project-map';
+import { loadQualityScores } from '@/app/lib/api/quality-scores-loader';
 import type { ProjectMapFile, ProjectMapResponse } from '@/types/project-map';
 import type { SupportedYear } from '@/types/rs-year';
 // パス解決は data-file.ts に一元化する（Vercel の関数バンドルは data/server の .gz のみ）
@@ -12,28 +13,13 @@ import { loadPolicyEvaluations } from '@/app/lib/api/policy-evaluations-loader';
  *
  * /api/quality-scores は1事業40項目超を返すため全件で約9MB あり、
  * 5,794個のバブルを描くためだけに読ませるには重い。
- * ここでは描画に要る11フィールドだけに絞って返す。
+ * ここでは描画に要るフィールドだけに絞って返す。
  *
  * 座標ファイルが無い年度（AI評価が未生成の年度）は 404 を返す。
  * 年度タブから切り替えたときに、UI 側で「未生成」を出し分けるため。
  */
 
 const cache = new Map<string, ProjectMapResponse>();
-
-
-type DetailPeriod = { startYear?: number | null };
-
-/** 事業詳細の開始年度から継続年数を作る。開始年度が無い事業は載せない＝判定不能 */
-function buildYearsRunning(year: string): Record<string, number> {
-  const details = readDataJson<Record<string, DetailPeriod>>(`rs${year}-project-details.json`);
-  const out: Record<string, number> = {};
-  if (!details) return out;
-  const target = Number(year);
-  for (const [pid, d] of Object.entries(details)) {
-    if (d?.startYear) out[pid] = Math.max(1, target - d.startYear + 1);
-  }
-  return out;
-}
 
 /** 座標ファイルが無い年度を呼び出し側で 404 にするための番兵 */
 class MapNotGenerated extends Error {}
@@ -50,16 +36,12 @@ function loadData(year: SupportedYear): ProjectMapResponse {
     );
   }
 
-  const quality = readDataJson<MapQualityRow[]>(`project-quality-scores-${year}.json`);
-  if (!quality) {
-    throw new Error(`project-quality-scores-${year}.json が見つかりません。`);
-  }
-
+  // 評価一覧と同じ読込処理で、金額の空欄と0円を区別する。継続年数もここで取得できる。
+  const { items: quality } = loadQualityScores(year);
   const result = joinProjectMap({
     map,
     quality,
     policies: loadPolicyEvaluations(year),
-    yearsRunning: buildYearsRunning(year),
   });
   cache.set(year, result);
   return result;
@@ -70,7 +52,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const year = parseYear(url.searchParams.get('year'));
     if (year === null) {
-      return NextResponse.json({ error: '対応していない年度です（2024 | 2025）' }, { status: 400 });
+      return NextResponse.json({ error: YEAR_ERROR }, { status: 400 });
     }
     return NextResponse.json(loadData(year), {
       headers: { 'Cache-Control': API_CACHE_CONTROL },

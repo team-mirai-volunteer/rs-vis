@@ -1,3 +1,4 @@
+import { LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
 import { unifiedProjectNameFilterUrl, unifiedRecipientNameFilterUrl } from '@/app/lib/unified-budget/links';
 /**
  * API応答に埋め込む関連リンク（HATEOAS）の組み立て。
@@ -22,7 +23,7 @@ export function absoluteUrl(path: string, origin?: string): string {
 }
 
 /**
- * 応答の metadata に入れる AI 向け案内（/ai）のありか。版は /analyze の依頼文の ?v= と同じ定数。
+ * 応答の metadata に入れる AI 向け案内（/ai）のありかと版。
  * 要約された /ai の代わりに、API の応答から案内へたどれるようにする。
  */
 export function aiGuideMeta(origin: string): { docs: string; docsVersion: string } {
@@ -58,14 +59,14 @@ export function recipientLinks(key: string, year?: string, origin?: string): {
 
 /**
  * 統合ビュー（/budget-sankey）を名前で絞り込んだ状態で開くディープリンク。
- * かつては /sankey-svg（fnp / fnr）を指していた。year は RS シート年度（未指定は 2025）。
+ * かつては /sankey-svg（fnp / fnr）を指していた。year は RS シート年度（未指定は最新の版）。
  */
 export function sankeyProjectViewLink(projectName: string, year?: string, origin?: string): string {
-  return absoluteUrl(unifiedProjectNameFilterUrl(projectName, year ?? '2025'), origin);
+  return absoluteUrl(unifiedProjectNameFilterUrl(projectName, year ?? String(LATEST_SHEET_YEAR)), origin);
 }
 
 export function sankeyRecipientViewLink(recipientName: string, year?: string, origin?: string): string {
-  return absoluteUrl(unifiedRecipientNameFilterUrl(recipientName, year ?? '2025'), origin);
+  return absoluteUrl(unifiedRecipientNameFilterUrl(recipientName, year ?? String(LATEST_SHEET_YEAR)), origin);
 }
 
 /** 法人番号から外部サイト（gBizINFO）へのリンク */

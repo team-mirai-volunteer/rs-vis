@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 export const SIDE_PANEL_INSET = 12;
 /** ボトムシートを最小にしたときの高さ（切替ボタンの帯だけ） */
 const SHEET_BAR_PX = 40;
-const SHEET_BUTTON_CLS = 'h-auto min-h-9 flex-1 rounded-none px-3 text-xs font-bold text-primary-accent hover:bg-mirai-surface-teal';
+const SHEET_BUTTON_CLS = 'h-auto min-h-9 min-w-0 flex-1 whitespace-normal text-balance rounded-none px-2 text-xs font-bold text-primary-accent hover:bg-mirai-surface-teal';
 
 export interface SidePanelChromeProps {
   /** パネルの画面上の位置。境界線・リサイズハンドル・開閉タブの向きが side に応じて鏡映する */
@@ -47,6 +47,8 @@ export interface SidePanelChromeProps {
   zIndex?: number;
   /** ヘッダー下からさらに下げる量(px)。検索ボックスなど上部の浮島を押しのけずに、その下から始めたいときに使う */
   topOffset?: number;
+  /** 呼び出し元が図のサイズから判定したシート表示。高さが足りないときは図と詳細を切り替える。 */
+  sheetMode?: 'adjustable' | 'full';
   /** ルート要素に付与する data-testid 等の識別用途 */
   testId?: string;
   children: ReactNode;
@@ -62,12 +64,17 @@ export function SidePanelChrome({
   onResetWidth,
   zIndex = 25,
   topOffset = 0,
+  sheetMode,
   testId,
   children,
 }: SidePanelChromeProps) {
   const isLeft = side === 'left';
-  const narrow = useIsNarrow();
+  // 回転時に画面幅だけ先に変わっても、図が再計測されるまでシートを維持する。
+  const narrow = useIsNarrow() || sheetMode !== undefined;
   const [sheet, setSheet] = useState<'min' | 'half' | 'full'>('half');
+
+  const halfHeight = sheetMode ? 'max(45dvh, 240px)' : '45dvh';
+  const expanded = sheetMode === 'full' || sheet === 'full';
 
   // 浮島型: ヘッダー（下余白込み）の下から画面下端 INSET まで、画面端から INSET 離して浮かせる。
   // 折りたたみ機能は無い（閉じる＝選択解除はページ側の × ボタンが担う）
@@ -77,7 +84,7 @@ export function SidePanelChrome({
         left: SIDE_PANEL_INSET,
         right: SIDE_PANEL_INSET,
         bottom: SIDE_PANEL_INSET,
-        height: sheet === 'full' ? 'calc(100dvh - var(--app-header-h, 118px) - 24px)' : sheet === 'half' ? '45dvh' : SHEET_BAR_PX,
+        height: sheet === 'min' ? SHEET_BAR_PX : expanded ? '100dvh' : halfHeight,
         maxHeight: 'calc(100dvh - var(--app-header-h, 118px) - 24px)',
         zIndex: Math.max(zIndex, 35),
         overflow: 'visible',
@@ -137,11 +144,11 @@ export function SidePanelChrome({
           <Button variant="ghost" aria-pressed={sheet === 'min'} onClick={() => setSheet(sheet === 'min' ? 'half' : 'min')} className={SHEET_BUTTON_CLS}>
             {sheet === 'min' ? '詳細を表示' : '図を見る（詳細を畳む）'}
           </Button>
-          {sheet !== 'min' && <Button variant="ghost" aria-expanded={sheet === 'full'} onClick={() => setSheet(sheet === 'full' ? 'half' : 'full')} className={SHEET_BUTTON_CLS}>
+          {sheetMode !== 'full' && sheet !== 'min' && <Button variant="ghost" aria-expanded={sheet === 'full'} onClick={() => setSheet(sheet === 'full' ? 'half' : 'full')} className={SHEET_BUTTON_CLS}>
             {sheet === 'full' ? '詳細を小さく表示' : '詳細を大きく表示'}
           </Button>}
         </div>}
-        <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
+        <div hidden={narrow && sheet === 'min'} className="min-h-0 flex-1 overflow-hidden">{children}</div>
       </div>
     </div>
   );

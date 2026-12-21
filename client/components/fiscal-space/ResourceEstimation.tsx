@@ -3,7 +3,8 @@ import type { ResourceAssumptions } from '@/types/fiscal-space';
 import { RESOURCE_REFERENCE, RESOURCE_REGIONS, RESOURCE_SECTORS } from '@/app/lib/fiscal-space/resource-estimate';
 import { SECTOR_LABELS } from '@/app/lib/fiscal-space/assumptions';
 import { RangeField } from './Controls';
-import { fieldClass, money, percent, points } from './format';
+import { fieldClass, percent, points } from './format';
+import { envelopeAmount } from '@/client/lib/fiscal-space-display';
 
 export function ResourceEstimation({ result, value }: {
   result: FiscalCalculation; value: ResourceAssumptions;
@@ -20,7 +21,7 @@ export function ResourceEstimation({ result, value }: {
         <thead><tr><th scope="col" className="py-2 text-left">概算負荷</th><th scope="col">参考上限</th><th scope="col">境界の制約</th></tr></thead>
         <tbody>{result.resourceSensitivity.map(row => <tr key={row.loadScale} className="border-t border-mirai-border">
           <th scope="row" className="py-2 text-left">{row.loadScale === .5 ? '低位' : row.loadScale === 1 ? '標準' : '高位'}（{row.loadScale}倍）</th>
-          <td>{row.space.status === 'unevaluated' ? '算出不可' : money(row.space.recommendedEnvelope, 1)}</td><td>{row.space.constraints.filter(c => c.status === 'violated').map(c => c.label).join('・') || (row.space.status === 'unevaluated' ? '負荷が未評価' : row.space.status === 'revenue-cap' ? '減収対象の収入' : row.space.status === 'empty-mix' ? '配分未入力' : '探索範囲の端')}</td>
+          <td>{row.space.status === 'unevaluated' ? '算出不可' : envelopeAmount(row.space.recommendedEnvelope)}</td><td>{row.space.constraints.filter(c => c.status === 'violated').map(c => c.label).join('・') || (row.space.status === 'unevaluated' ? '負荷が未評価' : row.space.status === 'revenue-cap' ? '減収対象の収入' : row.space.status === 'empty-mix' ? '配分未入力' : '探索範囲の端')}</td>
         </tr>)}</tbody>
       </table><p className="mt-2 text-xs">0.5～1.5倍は未推定の感度幅です。信頼区間ではありません。手入力した政策の係数は固定します。別の制約が先に効けば、参考上限は変わりません。</p>
     </div>}
