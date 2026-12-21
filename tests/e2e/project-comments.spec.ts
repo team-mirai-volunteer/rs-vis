@@ -8,6 +8,32 @@ const comments = Array.from({ length: 5 }, (_, i) => ({
   id: `c${i}`, body: `意見その${i + 1}`, createdAt: new Date(Date.now() - i * 3_600_000).toISOString(), year: i === 0 ? 2024 : 2025,
 }));
 
+test('評価一覧の詳細では、閉じた意見欄はスクロールせず、長い一覧だけがスクロールする', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route('**/api/projects/*/comments?*', route => route.fulfill({
+    json: { comments, total: comments.length, nextCursor: null },
+  }));
+  await page.goto('/quality?fiscalYear=2025&detail=1503');
+  const card = page.getByRole('complementary', { name: 'みんなの意見' });
+  const toggle = card.getByRole('button', { name: /みんなの意見\s*5件/ });
+  const overflow = () => card.evaluate(el => el.scrollHeight - el.clientHeight);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(await overflow()).toBe(0);
+
+  // ボタンの説明は欄の外まで表示でき、見出しは一覧の末尾を読んでも隠れない。
+  await card.getByRole('button', { name: '意見を伝える' }).hover();
+  await expect(card.getByRole('tooltip')).toBeInViewport({ ratio: 0.99 });
+  await toggle.click();
+  await card.getByRole('button', { name: 'すべて表示（5件）' }).click();
+  const last = card.getByText('意見その5', { exact: true });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(toggle).toBeInViewport();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(await overflow()).toBe(0);
+});
+
 test('みんなの意見 is collapsed by default and opens as an accordion', async ({ page }) => {
   const requested: string[] = [];
   await page.route('**/api/projects/*/comments?*', route => {

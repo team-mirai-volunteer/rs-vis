@@ -144,6 +144,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
       {recipientsAvailable ? (
         <ProjectComments
           bare
+          listClassName="lg:max-h-[calc(36dvh-3.5rem)] lg:overflow-y-auto"
           headingPx={SECTION_HEADING_PX}
           scaleFont={scaleFont}
           context={{
@@ -200,10 +201,9 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
               </details>
             ) : metadata}
           </div>
-          {/* みんなの意見（AIインタビューで集めた匿名意見）。デスクトップは見出しの右上に置き、開いた瞬間に評価と並べて見えるようにする。
-              一覧を開くと伸びるので、高さに上限を付けて本文のスクロール領域を潰さない */}
+          {/* 見出しとボタンの説明は枠で切らず、展開した意見一覧だけをスクロールさせる。 */}
           {desktop && (
-            <aside aria-label="みんなの意見" className="w-[26rem] shrink-0 max-h-[36dvh] overflow-y-auto rounded-2xl border border-mirai-border bg-card px-4 py-3 [&:has(>div:empty)]:hidden">
+            <aside aria-label="みんなの意見" className="w-[26rem] shrink-0 rounded-2xl border border-mirai-border bg-card px-4 py-3 [&:has(>div:empty)]:hidden">
               {comments}
             </aside>
           )}
