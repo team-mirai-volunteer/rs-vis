@@ -27,13 +27,15 @@ export interface ProjectCommentsProps {
   scaleFont?: (px: number) => number;
   /** 一覧に出す件数（既定 3） */
   previewCount?: number;
+  /** 展開した意見一覧だけに適用するレイアウト */
+  listClassName?: string;
   /** 外側の余白・罫線を消す（ダイアログ内など、親がレイアウトを持つ場合） */
   bare?: boolean;
   /** 見出し「みんなの意見」の文字サイズ（px）。親が節の見出しの大きさをそろえるときに渡す。既定は scaleFont(13) */
   headingPx?: number;
 }
 
-export function ProjectComments({ context, scaleFont = px => px, previewCount = 3, bare = false, headingPx }: ProjectCommentsProps) {
+export function ProjectComments({ context, scaleFont = px => px, previewCount = 3, listClassName, bare = false, headingPx }: ProjectCommentsProps) {
   const enabled = FEATURE_PROJECT_COMMENTS;
   const state = useProjectComments(enabled ? context.pid : null);
   const [open, setOpen] = useState(false);
@@ -97,7 +99,7 @@ export function ProjectComments({ context, scaleFont = px => px, previewCount = 
           </>
         )}
         <span className="flex-1" />
-        {/* 送った意見がどう扱われるかを、ボタンに乗せたとき（フォーカス時も）浮かせて出す */}
+        {/* 非表示の説明が親のスクロール範囲に入らないよう、ホバー・フォーカス時だけ表示する */}
         <span className="group relative">
           <Button
             variant="default"
@@ -110,7 +112,7 @@ export function ProjectComments({ context, scaleFont = px => px, previewCount = 
             意見を伝える
           </Button>
           <span id={handlingId} role="tooltip"
-            className="pointer-events-none invisible absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-mirai-border bg-card p-3 text-left font-normal leading-relaxed text-mirai-text-secondary opacity-0 shadow-soft transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+            className="pointer-events-none absolute right-0 top-full z-50 mt-1.5 hidden w-64 rounded-xl border border-mirai-border bg-card p-3 text-left font-normal leading-relaxed text-mirai-text-secondary shadow-soft group-focus-within:block group-hover:block"
             style={{ fontSize: META_PX }}>
             <span className="mb-1 block font-bold text-mirai-text">送った意見の扱い</span>
             AIインタビューで聞き取った内容を整え、最後にあなたが確認してから<strong className="font-bold">匿名</strong>でこの欄に公開します。
@@ -123,7 +125,7 @@ export function ProjectComments({ context, scaleFont = px => px, previewCount = 
       {state.error && <div role="alert" className="mt-1.5 text-destructive" style={{ fontSize: META_PX }}>{state.error} <Button variant="link" className="text-[length:inherit] font-medium text-current" onClick={() => void state.refresh()}>再読み込みする</Button></div>}
 
       {/* 0件のときに案内文の行は出さない（パネル上段が1行伸び、フル HD でもスクロールが出るため）。案内はボタンの title に寄せる */}
-      {listOpen && <div id={listId}>
+      {listOpen && <div id={listId} className={listClassName}>
       {shown.length > 0 && (
         <ul className="m-0 mt-1.5 flex list-none flex-col gap-1.5 p-0">
           {shown.map(c => (
