@@ -171,6 +171,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
   );
   const recipientSection = (
     <RecipientsSection key={`rc-${sectionKey}`} id={SECTION.recipients} item={item} recipients={recipients}
+      openList={recipientsFirst}
       recipientsError={recipientsError} recipientsAvailable={recipientsAvailable} year={year} sourceYear={sourceYear} />
   );
 
