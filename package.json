@@ -93,7 +93,7 @@
     "test:procurement": "tsx --test tests/procurement.test.ts tests/procurement-vendor.test.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.78.0",
+    "@anthropic-ai/sdk": "^1.22.0",
     "@dagrejs/dagre": "^2.0.4",
     "@modelcontextprotocol/server": "^2.3.1",
     "@next/third-parties": "15.5.29",
