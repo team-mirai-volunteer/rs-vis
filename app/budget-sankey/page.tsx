@@ -85,7 +85,7 @@ const UNVERIFIED_AMOUNTS: BrowserAmountStatus = { budget: {}, execution: {}, ini
 
 async function fetchAmounts(sheetYear: number, signal: AbortSignal): Promise<BrowserAmountStatus | null> {
   try {
-    const response = await fetch(`/data/rs${sheetYear}-amount-status.json`, { signal });
+    const response = await fetch(`/data/rs${sheetYear}-amount-status.json`, { signal, cache: 'no-cache' });
     if (!response.ok) return null;
     const status: BrowserAmountStatus = await response.json();
     return status?.initial && status.supplementary && status.budget && status.execution ? status : null;
@@ -96,8 +96,9 @@ async function fetchAmounts(sheetYear: number, signal: AbortSignal): Promise<Bro
 }
 
 async function fetchGraph(year: number, basis: UnifiedBasis, signal: AbortSignal): Promise<GraphEntry> {
+  // 前回の閲覧時と同じURLでも、デプロイで参照する年版や収録列が変わるため再検証する。
   const [data, amounts] = await Promise.all([
-    fetch(`/data/${unifiedGraphFileName(year, basis)}`, { signal }),
+    fetch(`/data/${unifiedGraphFileName(year, basis)}`, { signal, cache: 'no-cache' }),
     year <= LATEST_ACTUAL_FISCAL_YEAR ? fetchAmounts(year + 1, signal) : undefined,
   ]);
   if (!data.ok) throw new Error(`統合グラフ（${year}年度・${UNIFIED_BASIS_LABELS[basis]}）を取得できませんでした: ${data.status}`);

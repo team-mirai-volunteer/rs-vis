@@ -88,6 +88,28 @@ test('入口は支出実績を追える最新年度。決算を明示した場�
   await expect(columnHeader(page, '事業_2024').first()).toContainText('当初予算');
 });
 
+test('再訪時は同じURLの統合グラフと金額の記載状態を両方とも再検証する', async ({ page }) => {
+  // page.route はHTTPキャッシュを無効化するため、実際の fetch の設定を記録する。
+  await page.addInitScript(() => {
+    const modes: Record<string, RequestCache> = {};
+    Object.assign(window, { graphCacheModes: modes });
+    const original = window.fetch;
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname.startsWith('/data/')) modes[url.pathname] = new Request(input, init).cache;
+      return original(input, init);
+    };
+  });
+  await page.goto('/budget-sankey?year=2025&b=initial&sel=project-spending-20464');
+  await expect(columnHeader(page, '支出先_2025').first()).toContainText('支出額', { timeout: RENDER_TIMEOUT });
+  await expect(page).toHaveURL(/sel=project-spending-20464/);
+  const modes = await page.evaluate(() => (window as Window & { graphCacheModes?: Record<string, RequestCache> }).graphCacheModes);
+  expect(modes).toMatchObject({
+    '/data/unified-budget-2025-initial-graph.json': 'no-cache',
+    '/data/rs2026-amount-status.json': 'no-cache',
+  });
+});
+
 test('range track clicks step once and holding accelerates to the pointer', async ({ page }) => {
   const errors = await openPage(page, 'year=2024&cols=mi,pr,ps,re');
   const slider = page.getByRole('slider', { name: '事業の表示開始位置', exact: true });
