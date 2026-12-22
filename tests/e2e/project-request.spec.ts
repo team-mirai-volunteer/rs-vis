@@ -28,6 +28,25 @@ test('幅320pxで事業額と出典が先に読め、科目を開くと事業の
   await expect(block.locator('strong')).toHaveText('297,977,000円');
 });
 
+test('PCで概算要求の科目を開閉しても、目次は予算・執行の推移を選択したままにする', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 820 });
+  const block = await openRequest(page, '5516');
+  const nav = page.getByRole('dialog').getByRole('navigation', { name: 'この事業の目次' });
+  const money = nav.getByRole('button', { name: '予算・執行の推移', exact: true });
+  const toggle = block.getByRole('button', { name: /関連する予算科目と原資料/ });
+  await expect(money).toHaveAttribute('aria-current', 'true');
+  await toggle.click();
+  const item = block.getByRole('listitem').filter({ hasText: '地方創生支援委託費' });
+  await item.scrollIntoViewIfNeeded();
+  await expect(item).toBeInViewport({ ratio: 1 });
+  await expect(money).toHaveAttribute('aria-current', 'true');
+  await toggle.click();
+  await expect(item).toHaveCount(0);
+  await expect(money).toHaveAttribute('aria-current', 'true');
+  await nav.getByRole('button', { name: 'AI 評価', exact: true }).click();
+  await expect(money).not.toHaveAttribute('aria-current', 'true');
+});
+
 test('事業の要求額は対応科目がなくても読め、0円・空欄・年度行なしを区別できる', async ({ page }) => {
   for (const [pid, value, note] of [
     ['715', '75,220,560,000円', '明細表で対応する目を確認できませんでした'],

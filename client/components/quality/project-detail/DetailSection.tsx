@@ -53,14 +53,14 @@ function scrollToSection(root: HTMLElement, id: string, behavior: ScrollBehavior
 export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: readonly DetailNavItem[], projectKey: string, initialSection?: string) {
   const [visible, setVisible] = useState<string[]>(() => items.map(i => i.id));
   const [active, setActive] = useState<string | null>(items[0]?.id ?? null);
-  const jumpTarget = useRef<string | null>(null);
+  const selection = useRef<{ id: string; keepPosition: boolean } | null>(null);
   const selector = items.map(i => `#${i.id}`).join(',');
 
   useLayoutEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
     // URL・前後の事業への移動は描画前に反映する。指定がないときは本文の先頭から。
-    jumpTarget.current = initialSection ?? null;
+    selection.current = initialSection ? { id: initialSection, keepPosition: true } : null;
     if (initialSection) scrollToSection(root, initialSection, 'instant');
     else root.scrollTo({ top: 0, behavior: 'instant' });
     const update = () => {
@@ -74,7 +74,7 @@ export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: re
       let currentTop = -Infinity;
       for (const el of els) {
         const top = el.getBoundingClientRect().top - rootTop;
-        const selectedInRow = el.id === jumpTarget.current && Math.abs(top - currentTop) <= 1;
+        const selectedInRow = el.id === selection.current?.id && Math.abs(top - currentTop) <= 1;
         if (top <= 96 && (top > currentTop + 1 || selectedInRow)) { current = el.id; currentTop = top; }
       }
       // 一番下までスクロールしたら最後の節（短い節は上端まで来ない）
@@ -86,12 +86,11 @@ export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: re
     const controller = new AbortController();
     const options = { passive: true, signal: controller.signal };
     root.addEventListener('scroll', update, options);
-    const release = () => { jumpTarget.current = null; };
-    // リンクや目次で移動した直後に上の節が読み込まれても、表示位置を保つ。
-    // 自分でスクロール・タップ・キー操作を始めた後は位置を補正しない。
+    // 操作後は位置の補正を止める。科目の開閉で高さが変わっても、同じ行で選んだ節は覚えておく。
+    const release = () => { if (selection.current) selection.current.keepPosition = false; };
     for (const event of ['wheel', 'pointerdown', 'keydown']) root.addEventListener(event, release, options);
     const ro = new ResizeObserver(() => {
-      if (jumpTarget.current) scrollToSection(root, jumpTarget.current, 'instant');
+      if (selection.current?.keepPosition) scrollToSection(root, selection.current.id, 'instant');
       update();
     });
     ro.observe(root);
@@ -101,7 +100,7 @@ export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: re
 
   const jump = (id: string) => {
     if (!scrollRef.current) return;
-    jumpTarget.current = id;
+    selection.current = { id, keepPosition: true };
     setActive(id);
     scrollToSection(scrollRef.current, id, 'smooth');
   };
