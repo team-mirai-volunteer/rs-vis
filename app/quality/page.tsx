@@ -32,7 +32,7 @@ import { matchesAiListFilter } from '@/client/lib/ai/list-filter';
 import { AiFilterChip } from '@/client/components/ai/AiFilterChip';
 import { MobileQualityList } from '@/client/components/quality/MobileQualityList';
 import { transparencyNote, scoreBand, scoreColor, formatAmount, formatScoreBudget, formatGrossSpending, formatNetSpending, spendingComparisonNote, formatScoreExecution, pct } from '@/client/components/quality/score-format';
-import { AMOUNT_FILTERS, matchesAmountStatus, reportedAmount, type AmountFilter } from '@/app/lib/quality-amounts';
+import { AMOUNT_FILTERS, amountFilterOptions, matchesAmountStatus, reportedAmount, type AmountFilter } from '@/app/lib/quality-amounts';
 import {
   AI_EVALUATION_NATURE, AXIS_META, TRANSPARENCY_RULE, COL_DESC, UNUSED_TREND_META, COL_WIDTHS,
   RECOMMENDATION_LABELS, IMPROVEMENT_ACTION_LABELS,
@@ -211,9 +211,7 @@ export default function QualityPage() {
   /** sm 未満でヒストグラム・絞り込み列を開いているか（PC では常に表示） */
   const [filterOpen, setFilterOpen] = useState(false);
   // 実績年度と要求年度で意味の異なる記載状況を持ち越さない。
-  const amountOptions: AmountFilter[] = isRequestYear
-    ? ['all', 'requestBlank']
-    : ['all', 'budgetBlank', 'executionBlank', 'noRow'];
+  const amountOptions = amountFilterOptions(isRequestYear);
   const activeAmountFilter = amountOptions.includes(amountFilter) ? amountFilter : 'all';
   const ranges = useMemo(() => prepareRanges(rangeInputs, isRequestYear), [rangeInputs, isRequestYear]);
   const invalidRanges = ranges.filter(field => field.range.error);

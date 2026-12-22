@@ -8,7 +8,7 @@
  * 資料には「手動取得」の注記を残し、取得日時はファイルの更新日時を使う。ファイルが無い資料は飛ばす（既存の状態を保つ）。
  *
  * 使い方: npx tsx scripts/import-budget-request-manual.ts [--fy 2027] [--dir data/budget-requests/manual]
- * 実行後: npm run validate:budget-requests && npm run generate-budget-request-links
+ * 実行後: npm run generate-budget-request-links && npm run validate:budget-requests
  */
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

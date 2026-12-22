@@ -141,13 +141,13 @@ export function RequestKouPanel({ row, requestedFY, detail, loading, error, onCl
             </>
           ) : detail.projects.length ? (
             <>
-              <p className="px-1 pb-2 text-[11px] leading-relaxed text-mirai-text-muted">行政事業レビュー（{detail.rsSheetYear}年度シート）で、この項の目を使っている事業です。目は複数の事業で共有されるため、要求額を事業ごとには分けられません。金額は RS 記載の{detail.rsSheetYear}年度当初予算（この項の目の分）。</p>
+              <p className="px-1 pb-2 text-[11px] leading-relaxed text-mirai-text-muted">行政事業レビュー（RS {detail.rsSheetYear}年版）で、この項の目を使っている事業です。金額はこの項に対応した目の記載分です。事業全体の要求額は各事業の詳細で確認できます。</p>
               <ul className="space-y-1.5">
                 {detail.projects.map(project => (
                   <li key={project.pid} className="rounded-lg border border-border p-2.5">
                     <a href={unifiedProjectUrlForSheet(project.pid, detail.rsSheetYear)} className="text-[13px] font-medium leading-snug text-primary-accent underline-offset-4 hover:underline">{project.name}</a>
                     <p className="mt-1 flex flex-wrap gap-1">{project.moku.map(moku => <span key={moku} className="rounded bg-mirai-surface px-1.5 py-0.5 text-[10px] text-mirai-text-subtle">{moku}</span>)}</p>
-                    <p className="mt-1 text-[11px] tabular-nums text-mirai-text-muted">RS 当初予算 {formatYen(project.rsBudgetYen)} ／ 翌年度要求 {formatYen(project.rsNextRequestYen)}</p>
+                    <p className="mt-1 text-[11px] tabular-nums text-mirai-text-muted">{detail.rsSheetYear}年度当初 {project.rsBudgetYen === null ? '記載なし' : formatYen(project.rsBudgetYen)} ／ {detail.rsSheetYear + 1}年度要求 {project.rsNextRequestYen === null ? '記載なし' : formatYen(project.rsNextRequestYen)}</p>
                   </li>
                 ))}
               </ul>

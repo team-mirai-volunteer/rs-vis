@@ -129,6 +129,14 @@ test('要求年度と実績年度で記載状況を混ぜず、軽量APIと同�
     const single = await request.get(`/api/quality-scores/${pid}?year=r2027`);
     expect((await single.json()).score.requestAmountMissing).toBe(pid === '11');
   }
+  for (const [filter, count] of [['requestPositive', '4,418'], ['requestZero', '92'], ['requestEmpty', '1,266'], ['requestNoRow', '50']]) {
+    await status.selectOption(filter);
+    await expect(page.getByTestId('quality-match-count')).toHaveText(count);
+    await expect(page).toHaveURL(new RegExp('amount=' + filter));
+  }
+  await page.reload();
+  await expect(status).toHaveValue('requestNoRow');
+  await expect(page.locator('tbody tr').first()).toContainText('前年度の行なし');
   await year.selectOption('2026');
   await expect(status).toHaveValue('all');
   await expect(page.getByTestId('quality-match-count')).toHaveText('5,826');

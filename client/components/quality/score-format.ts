@@ -52,7 +52,9 @@ function formatReportedAmount(amount: number | null, status?: AmountStatus): str
   return amount === 0 ? '0円' : formatAmount(amount);
 }
 
-export function formatScoreBudget(item: Pick<QualityAmounts, 'budgetAmount' | 'requestAmountMissing' | 'budgetAmountStatus'>): string {
+export function formatScoreBudget(item: Pick<QualityAmounts, 'budgetAmount' | 'requestAmountMissing' | 'requestAmountStatus' | 'budgetAmountStatus'>): string {
+  if (item.requestAmountStatus === 'no-row') return '前年度の行なし';
+  if (item.requestAmountStatus === 'unverified') return '未確認';
   if (item.requestAmountMissing) return '記載なし';
   return formatReportedAmount(item.budgetAmount, item.budgetAmountStatus);
 }

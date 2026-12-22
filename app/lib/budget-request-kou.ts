@@ -8,6 +8,7 @@
  */
 import type { BudgetRequestDataset, BudgetRequestRecord, RequestAmount } from '@/types/budget-requests';
 import type { BudgetRequestLinksFile } from '@/types/budget-request-links';
+import { addReportedYen } from './budget-requests';
 import type {
   BudgetRequestHistoryFile, RequestKouHistoryPoint, RequestJikouRow, RequestKouDetail, RequestKouListResponse, RequestKouPattern, RequestKouProject, RequestKouRow, RequestMokuRow,
 } from '@/types/budget-request-kou';
@@ -176,16 +177,17 @@ export function buildRequestKouIndex(data: BudgetRequestDataset, links: BudgetRe
       for (const group of targets) {
         const perKou = projects.get(group.row.id) ?? new Map<string, RequestKouProject>();
         const label = projectLabels?.get(pid);
-        const project = perKou.get(pid) ?? { pid, name: label?.name ?? `事業 ${pid}`, ministry: label?.ministry ?? item.ministry, moku: [], rsBudgetYen: 0, rsNextRequestYen: 0 };
+        const project = perKou.get(pid) ?? { pid, name: label?.name ?? `事業 ${pid}`, ministry: label?.ministry ?? item.ministry, moku: [], rsBudgetYen: null, rsNextRequestYen: null };
         if (!project.moku.includes(item.moku)) project.moku.push(item.moku);
-        project.rsBudgetYen += item.rsBudgetYen; project.rsNextRequestYen += item.rsNextRequestYen;
+        project.rsBudgetYen = addReportedYen(project.rsBudgetYen, item.rsBudgetYen);
+        project.rsNextRequestYen = addReportedYen(project.rsNextRequestYen, item.rsNextRequestYen);
         perKou.set(pid, project); projects.set(group.row.id, perKou);
       }
     }
   }
   const projectsByKou = new Map<string, RequestKouProject[]>();
   for (const [id, perKou] of projects) {
-    const list = [...perKou.values()].sort((a, b) => b.rsBudgetYen - a.rsBudgetYen);
+    const list = [...perKou.values()].sort((a, b) => (b.rsBudgetYen ?? -1) - (a.rsBudgetYen ?? -1));
     projectsByKou.set(id, list);
   }
   const byId = new Map<string, KouGroup>();

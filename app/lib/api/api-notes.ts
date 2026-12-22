@@ -40,6 +40,7 @@ export const RECIPIENT_NOTES: readonly string[] = [
 /** 品質スコア系APIに追加する留意事項 */
 export const QUALITY_SCORE_NOTES: readonly string[] = [
   '金額が0でも、実績はbudgetAmountStatus・execAmountStatusがreported、要求額はrequestAmountMissingがfalseの場合だけ原票に0円の記載があります',
+  '要求年度のrequestAmountStatusは、reportedが金額記載あり、blankが要求欄の空欄、no-rowが前年度の行なし、unverifiedが未確認です',
   '支出先合計と再委託を除く支出は spendTotalStatus・spendNetTotalStatus が reported のときに金額を確認できます。blank は未記載、no-route は直接の経路を確認できない場合です',
   'spendingCheck がある場合は執行額との比較を保留します。no-direct-route は直接の経路不明、no-direct-amount は直接支出額未記載で、spendNetTotal の0は実支出0円を示しません。matches-next-level は次の段階の合計と執行額が一致しています',
   'axisBudget と totalScore は機械計算を含む内部の品質指標です。評価一覧の総合点 overallScore には収支の一致を算入していません',

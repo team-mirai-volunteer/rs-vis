@@ -34,6 +34,18 @@ const data: BudgetRequestDataset = { schemaVersion: 1, requestedFY: 2027, genera
 const links = { schemaVersion: 1, requestedFY: 2027, sheetYear: 2025, generatedAt: '', crawledMinistries: ['甲省'], ministries: [], stats: { projects: 1, linked: 1, noMatch: 0, notCrawled: 0, keys: 1, matchedKeys: 1 },
   byPid: { '42': { coverage: 'linked', unmatched: [], items: [{ ministry: '甲省', organization: '本省', kou: '振興費', moku: '補助金', rsBudgetYen: 90, rsNextRequestYen: 95, requestYen: 100, previousYen: 100, rows: 1, url: A, page: 3, documentTitle: '要求書', matchedBy: 'kou-moku' }] } } } as unknown as BudgetRequestLinksFile;
 
+test('項から見た事業の金額も記載分を合算し、すべて空欄ならnullを返す', () => {
+  const sample = structuredClone(links);
+  const item = sample.byPid['42'].items[0];
+  item.rsBudgetYen = null;
+  item.rsNextRequestYen = 0;
+  sample.byPid['42'].items.push({ ...item, moku: '庁費', rsNextRequestYen: null });
+  const index = buildRequestKouIndex(data, sample);
+  const project = requestKouDetail(index, requestKouList(data, index).rows[0].id)!.projects[0];
+  assert.equal(project.rsBudgetYen, null);
+  assert.equal(project.rsNextRequestYen, 0);
+});
+
 test('項の額が空欄なら子の額で補い、目細とは二重に数えない', () => {
   const children = new Map<string, BudgetRequestRecord[]>();
   for (const r of records) if (r.parentId) children.set(r.parentId, [...(children.get(r.parentId) ?? []), r]);

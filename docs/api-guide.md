@@ -25,6 +25,24 @@
 
 条件に合う件数・金額・上位の事業は MCP の `run_sankey_query` で取得できる。財務省の予算全体図には次の API を使う。
 
+## GET /api/budget-request-links/{pid}
+
+`/api/budget-request-links/5516` では、次の3つの金額を区別する。単位は円。MCP の `get_budget_request` も同じ年度と金額を返す。
+
+| フィールド | 年度と範囲 | 5516の値（2026年12月22日版） |
+|---|---|---:|
+| `projectRequest.amountYen` | 2026年版 RS 2-1 の2026年度行、2027年度の事業全体の翌年度要求額（合計） | 297,977,000 |
+| `items[].rsNextRequestYen` | 照合元 RS 2-2 の `rsNextRequestFY` 年度分。この事業の「地方創生支援委託費」の記載分 | 295,194,000 |
+| `items[].requestYen` | 明細表の `requestedFY` 年度分。複数事業が共有し得る同じ目全体の通常要求額 | 261,865,000 |
+
+`projectRequest` の `requestedFY` が要求年度、`sheetYear` が参照した年版、`fiscalYear` が前年度の行。出典は `sourceUrl`、`sourceSha256`、`retrievedAt`。記載状態 `status` は `reported`（0円を含む金額あり）、`blank`（要求欄が空欄）、`no-row`（前年度行なし）、`unverified`（事業IDや出典を確認できない）。後ろの3つは `amountYen: null`。要求の有無を空欄から判断しない。
+
+最上位の `sheetYear` は科目照合に使った2-2の年版で、`rsNextRequestFY = sheetYear + 1`。旧対応表では明細の `requestedFY` と異なることがある。`rsBudgetYen` と `rsNextRequestYen` は科目の記載分。未記載は `null`。目名だけで照合した `matchedBy=moku-unique` は候補として扱い、原資料の `url` と `page` で確認する。
+
+`coverage` は科目の照合状況。対応あり `linked`、候補なし `no-match`、府省の明細未取得 `not-crawled`、照合に使える当初予算の目なし `no-line-items`、対応表なし `unavailable` のいずれでも、事業額は2-1から独立して返す。目全体の金額を事業額に加算・代用しない。
+
+`items[].rows` は数値を読めた通常要求の行数。同じ目で要求額を読めない行数は `missingRequestRows`、前年度額を読めない行数は `missingPreviousRows`。各年の金額は記載分を集計する。どちらかの行数が正なら前年比の算出を避ける。
+
 ## GET /api/budget-requests
 
 2027年度の概算要求を探す。`q` でキーワード、`ministry` で府省を指定する。`records` は省略時に掲載順。`sort=request` では検索結果全体を要求額の大きい順に並べ、同額は掲載順を保ち、金額未定の事項要求は末尾に置く。並べ替えてから `page`（1始まり）と `limit`（既定50、最大100）を適用する。`/api/budget-requests?fy=2027&q=教育&sort=request&limit=10` は MCP の `search_budget_requests` と同じ要求額順の上位10件を返す。
@@ -59,7 +77,7 @@
 
 - 個別と `pids` 指定時は `policy=1` を付けると同じ年版の評価一覧の総合点 `overallScore` と5軸、推奨判断 `recommendation` も返す。例は `/api/quality-scores?sheetYear=2026&pids=11,20105&policy=1`。`totalScore` は報告書の品質指標。全事業の評価一覧には `/api/policy-summary?sheetYear=2026` の `items[pid].o` を使う。
 - 実績では `budgetAmountStatus` と `execAmountStatus` がそれぞれ予算現額・執行額の記載状況を表す。`reported` は金額の記載あり、`blank` は合計欄が空欄、`no-row` は対象年度の行なし、`unverified` は未確認。金額下限や上限の判定には `reported` の値だけを使う。
-- 要求額が未記載なら `requestAmountMissing` は `true`。例として `?year=r2027&pids=11,773` の `budgetAmount` は両事業とも0だが、未記載は11だけで、773は明記された0円。要求年度の `execAmount` は `null`。
+- 要求年度の `requestAmountStatus` は事業別APIと共通の `reported`、`blank`、`no-row`、`unverified`。要求額が未記載なら `requestAmountMissing` は `true`。例として `?year=r2027&pids=11,773` の `budgetAmount` は両事業とも0だが、未記載は11だけで、773は明記された0円。要求年度の `execAmount` は `null`。
 - `spendTotal` は再委託を含む支出先合計、`spendNetTotal` は担当組織から直接受け取った支出先の合計。両者を足すと重複する。それぞれ `spendTotalStatus`、`spendNetTotalStatus` が `reported` の場合だけ金額を集計する。合計額の記載がなければ `blank`、直接支出の経路を確認できなければ `no-route`、照合状況が不明なら `unverified` となる。要求年度の支出先は参照元の実績を使う。
 - `spendingCheck` があれば、執行額と直接支出額の比較を保留する。`no-direct-route` は直接の経路を確認できない場合、`no-direct-amount` は直接支出額が未記載の場合、`matches-next-level` は直接支出額との乖離が大きく、その直下の合計が執行額に一致した場合。直下の金額による補完は行わない。
 - `?sheetYear=2026&pids=11,20105,20361,21269` で、予算が空欄でも執行額のある事例と、上記の3種類の確認対象を取得できる。採点用に0を補った値と原票の0円は記載状況で区別する。圧縮データを直接読む場合は、同じ年版の `project-quality-scores-{年版}.json.gz` と `rs{年版}-quality-amount-status.json.gz` を組み合わせる。
@@ -239,7 +257,7 @@ Streamable HTTP（ステートレス・セッション無し）。認証なし�
 | `search_funds` | `q` または `pid` | 基金の検索（残高・国庫返納・終了予定・点検シグナル。上位 10 件） |
 | `get_fund` | `key` | 基金 1 件の詳細（年度別の残高・収支・保有割合、造成の経緯、必要性・点検の記載、関連事業） |
 | `get_vendor` | `q` または `key` | 事業者の検索（上位 10 件）／ 1 件の詳細（年度別の受注額、1 者応札の件数、主な府省、1 者応札が続く事業） |
-| `get_budget_request` | `pid` | 来年度（2027 年度）概算要求。レビューシートの要求額と財務省明細表の 目 ごとの額の突き合わせ |
+| `get_budget_request` | `pid` | 2027年度の事業額と記載状態は `projectRequest`。関連する目全体の通常要求額は `items` |
 | `search_budget_requests` | `q`、`ministry` | 金額行は要求額順に上位 10 件。空欄の見出し（`headings`）と直下行はそれぞれ先頭 3 件まで別に返す。小計を含むため合算しない |
 | `search_tax_expenditures` | `q`、`year` | 法人税の租税特別措置の検索（上位 10 件。適用件数・適用額（千円）・AI 評価・関連 RS 事業） |
 | `search_rs_policies` | `q`、`ministry` | 府省の政策・施策とその事業数、予算・執行、総合点の加重平均。複数施策で事業が重なるため施策間の金額は合算しない |

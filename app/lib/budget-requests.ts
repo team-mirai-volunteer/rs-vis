@@ -6,6 +6,12 @@
 import type { AcquisitionStatus, BudgetRequestDataset, BudgetRequestDocument, BudgetRequestRecord, RequestAmount, RequestDocumentType } from '@/types/budget-requests';
 import { REQUEST_ATTRIBUTION } from './budget-request-sources';
 
+/** 同じ科目の記載分だけを合算する。全行が空欄のときは未記載のまま残す。 */
+export function addReportedYen(a: number | null, b: number | null): number | null {
+  if (a === null || b === null) return a ?? b;
+  return a + b;
+}
+
 export const REQUESTED_FY = 2027;
 export const REQUEST_DOWNLOAD_PATH = `/downloads/budget-requests-${REQUESTED_FY}.json.gz`;
 export const DOCUMENT_TYPE_LABELS: Record<RequestDocumentType, string> = {

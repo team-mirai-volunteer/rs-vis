@@ -14,7 +14,7 @@
  * 原本から抽出し直して置き換える。手で保存した原本がある場合は import-budget-request-manual.ts を使う。
  *
  * 使い方: npx tsx scripts/import-budget-request-igomuni.ts --dir <reference-v0.tar.gz を展開したフォルダ> [--fy 2027]
- * 実行後: npm run validate:budget-requests && npm run generate-budget-request-links
+ * 実行後: npm run generate-budget-request-links && npm run validate:budget-requests
  *
  * MIT は同プロジェクトのコードに適用。データの利用条件は各原資料の掲載元に従う。
  */

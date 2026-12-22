@@ -267,7 +267,12 @@ def smoke_all(rpc, path):
     policy = probe("search_rs_policies", "items", year=year, q="環境")["items"][0]
     probe("get_rs_policy", "projects", year=year, policyId=policy["policyId"])
     probe("get_vendor", "items", q="東京大学")
-    probe("get_budget_request", "items", pid="1")
+    request = probe("get_budget_request", "projectRequest", pid="5516")
+    results["get_budget_request"] = (
+        request.get("projectRequest", {}).get("amountYen") == 297_977_000
+        and request.get("requestedFY") == request.get("rsNextRequestFY") == 2027
+        and request.get("sheetYear") == 2026
+    )
     probe("search_budget_requests", "records", q="教育")
     probe("search_tax_expenditures", "measures", year="2024", q="研究開発")
     probe("estimate_tax_burden", "input", income=5_000_000, household="single")
@@ -422,6 +427,19 @@ def endpoints(base, check=False):
     result["history_3352"] = [len(old["points"]), len(old.get("previousEdition", {}).get("points", []))]
     if check:
         source = dataset("rs2024-project-budget-history")
+        result["project_requests"] = {}
+        for pid, amount, status in (("5516", 297_977_000, "reported"), ("715", 75_220_560_000, "reported"),
+                                    ("773", 0, "reported"), ("4347", None, "blank"), ("3954", None, "no-row")):
+            rest = json.loads(read("/api/budget-request-links/" + pid))
+            mcp = call("get_budget_request", pid=pid)
+            req = rest.get("projectRequest", {})
+            result["project_requests"][pid] = (
+                req == mcp.get("projectRequest")
+                and req.get("status") == status and req.get("amountYen") == amount
+                and req.get("requestedFY") == rest.get("rsNextRequestFY") == mcp.get("rsNextRequestFY") == 2027
+                and req.get("sheetYear") == req.get("fiscalYear") == rest.get("sheetYear") == mcp.get("sheetYear") == 2026
+                and rest.get("coverage") == mcp.get("coverage")
+            )
         result["archived_histories"] = {}
         for pid in ("42", "20124"):
             rest = json.loads(read("/api/project-budget-history/" + pid))
@@ -533,6 +551,7 @@ def checks(report):
     yield "終了事業の参照版", (site["history_3352"] == [0, 5] and site["matched_projects"] == 6
                            and site["projects_with_history"] == 4 and site["pollen_sheet_years"] == {
                                2021: 2024, 2022: 2024, 2023: 2024, 2024: 2025, 2025: 2026, 2026: 2026})
+    yield "概算要求の事業額・記載状態・年度", all(site["project_requests"].values())
     yield "最古の収録版にだけ残る事業", site["archived_histories"] == {"42": True, "20124": True}
     yield "租税特別措置の適用年度", (site["tax_2022"], site["tax_2023"], site["tax_2024"],
                                   site["tax_2025_rejected"]) == ("2022", "2023", "2024", True)

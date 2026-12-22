@@ -5,7 +5,7 @@
  */
 import { readDataJson, tryReadDataJson } from '@/app/lib/api/data-file';
 import { isRequestYear, qualitySourceYear, type QualityYear } from './quality-year';
-import { loadRequestAmounts, projectBudgetHistory } from './budget-history-loader';
+import { projectRequestFor, projectBudgetHistory } from './budget-history-loader';
 import { fiscalYear, LATEST_SHEET_YEAR } from '@/app/lib/rs-fiscal-year';
 import { yearsRunning, type ProjectPeriod } from '@/app/lib/project-period';
 import type { GraphData } from '@/types/sankey-svg';
@@ -126,6 +126,7 @@ export function toQualityScoreProjection(i: QualityScoreItem): QualityScoreProje
     budgetAmount: i.budgetAmount,
     execAmount: i.execAmount,
     requestAmountMissing: i.requestAmountMissing,
+    requestAmountStatus: i.requestAmountStatus,
     budgetAmountStatus: i.budgetAmountStatus,
     execAmountStatus: i.execAmountStatus,
     spendingCheck: i.spendingCheck,
@@ -249,10 +250,10 @@ export function loadQualityScores(year: QualityYear): QualityScoresResponse {
     // 要求ベースの仮想年度: 採点はシート年度のまま、予算額だけ翌年度要求額に置き換える。
     // 執行額は存在しないので null（執行率・不用の判定は「判定不能」になる）
     // 要求額は採点したシートの予算推移（前年度の行の翌年度要求額）から引く
-    const requests = loadRequestAmounts(fiscalYear(year), Number(sourceYear));
+    const requestedFY = fiscalYear(year);
     items = items.map(i => {
-      const amount = requests.get(i.pid);
-      return { ...i, budgetAmount: amount ?? 0, requestAmountMissing: amount === undefined, execAmount: null };
+      const { amountYen, status } = projectRequestFor(i.pid, requestedFY, Number(sourceYear));
+      return { ...i, budgetAmount: amountYen ?? 0, requestAmountMissing: amountYen === null, requestAmountStatus: status, execAmount: null };
     });
   }
   attachDuration(items, year);

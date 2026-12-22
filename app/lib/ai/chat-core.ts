@@ -518,7 +518,7 @@ export const TOOLS: LlmToolDef[] = [
     type: 'function',
     function: {
       name: 'get_budget_request',
-      description: '事業の来年度（2027年度）概算要求。レビューシートの要求額と、財務省の概算要求明細表の 目 ごとの要求額・前年度額との突き合わせ結果を返す。「来年度いくら要求しているか」「増える／減るか」の問いに使う。',
+      description: '事業の2027年度概算要求。事業全体には projectRequest.amountYen（RS 2-1）を使い、status と年度を確認する。items は科目の照合結果。目全体の額や別年度の内訳で事業額を補わない。科目の一致なしでも要求額がある場合がある。',
       parameters: {
         type: 'object',
         properties: { pid: { type: 'string', description: '事業ID' } },
@@ -937,7 +937,7 @@ export async function executeToolCall(
     }
     case 'get_budget_request': {
       const pid = typeof args.pid === 'string' ? args.pid.trim() : '';
-      return { payload: pid ? await executor.getBudgetRequest(pid) : { error: 'pid（事業ID）を指定してください' } };
+      return { payload: /^\d{1,8}$/.test(pid) ? await executor.getBudgetRequest(pid) : { error: 'pid（事業ID）を指定してください' } };
     }
     case 'search_budget_requests': {
       const q = typeof args.q === 'string' ? args.q.trim().slice(0, 200) : '';

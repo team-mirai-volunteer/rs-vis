@@ -131,7 +131,7 @@ claude mcp add --transport http rs-vis-local http://localhost:3000/api/mcp
 - **「支出先が偏っている事業」「『その他』が多い事業」**: `get_highlights` の `concentration` / `otherRatio`。
 - **「○○省で 1 者応札が続いている事業は」**: `get_vendor`（q で事業者を特定 → key で詳細）の `repeatSingle` に 2 年度以上 1 者応札が続く事業が載る。事業側からは `get_project_recipients` で支出先ごとの契約方式・応札者数（`applicants` が 1 なら 1 者応札）・落札率を見る。
 - **「この基金は余っていないか」**: `search_funds` → `get_fund`。残高（`balance`）と同じ年度の支出（`expense`）、国庫返納（`returned`）、各年度の `years[].ownership` と算定根拠（`ownershipBasis`）、終了予定日を見る。
-- **「来年度はいくら要求しているか」**: `get_budget_request`。`items[].rsNextRequestYen` がレビューシートの要求額、`items[].requestYen` は財務省明細表の 目 全体（複数事業で共有）の額なので、事業単体の額と混同しない。
+- **「来年度はいくら要求しているか」** は `get_budget_request` の `projectRequest.amountYen`（事業全体、円）を使い、`projectRequest.requestedFY` と `status` を併記する。記載ありは `reported`（0円を含む）。空欄・前年度行なし・未確認は `null`。`items[].rsNextRequestYen` は `rsNextRequestFY` 年度の科目別内訳、`items[].requestYen` は複数事業で共有し得る目全体の通常要求額。科目が未照合でも要求額が存在する場合がある。
 
 ## 答え方の注意
 

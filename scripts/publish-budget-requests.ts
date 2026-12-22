@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const UPDATE_BRANCH = 'automation/official-budget-requests';
-const DATA_FILE = 'public/data/budget-requests-2027.json.gz';
+const DATA_FILES = ['public/data/budget-requests-2027.json.gz', 'public/data/budget-request-links-2027.json.gz'];
 type CommandResult = { status: number; stdout: string };
 export type CommandRunner = (command: string, args: string[]) => CommandResult;
 interface PublishOptions { run?: CommandRunner; checks?: () => void; }
@@ -31,7 +31,7 @@ function commands(run: CommandRunner) {
     const exists = remoteBranch();
     if (exists) {
       git('fetch', '--no-tags', 'origin', `refs/heads/${UPDATE_BRANCH}:refs/remotes/origin/${UPDATE_BRANCH}`);
-      const unexpected = git('diff', '--name-only', `origin/main...origin/${UPDATE_BRANCH}`).split('\n').filter(path => path && path !== DATA_FILE);
+      const unexpected = git('diff', '--name-only', `origin/main...origin/${UPDATE_BRANCH}`).split('\n').filter(path => path && !DATA_FILES.includes(path));
       if (unexpected.length) throw new Error(`The update branch contains non-data changes; refusing to publish: ${unexpected.join(', ')}`);
     }
     return exists;
@@ -56,14 +56,14 @@ export function publishBudgetUpdate({ run = systemRun, checks }: PublishOptions 
   const { checked, git, fetchRefs, merge } = commands(run);
   if (git('branch', '--show-current') !== UPDATE_BRANCH) throw new Error(`Expected dedicated branch ${UPDATE_BRANCH}`);
   const changed = git('diff', '--name-only', 'HEAD').split('\n').filter(Boolean);
-  if (changed.some(path => path !== DATA_FILE)) throw new Error('Refusing to publish changes outside the budget dataset');
-  git('add', '--', DATA_FILE);
+  if (changed.some(path => !DATA_FILES.includes(path))) throw new Error('Refusing to publish changes outside the budget dataset');
+  git('add', '--', ...DATA_FILES);
   if (git('diff', '--cached', '--name-only')) git('commit', '-m', 'data: refresh official FY2027 budget requests');
   for (let attempt = 1; attempt <= 3; attempt++) {
     const exists = fetchRefs();
     merge('origin/main');
     if (exists) merge(`origin/${UPDATE_BRANCH}`);
-    if (!git('diff', '--name-only', 'origin/main', 'HEAD', '--', DATA_FILE)) return { published: false };
+    if (!git('diff', '--name-only', 'origin/main', 'HEAD', '--', ...DATA_FILES)) return { published: false };
     // Run gates on the exact candidate, including every remotely merged change. GITHUB_TOKEN-created
     // PRs/pushes do not trigger ordinary pull_request workflows; these gates must not be skipped.
     if (checks) checks();

@@ -1,24 +1,13 @@
 'use client';
 
-/**
- * 事業の詳細に出す「2027年度概算要求（原資料）」。閉じた状態では見出しと件数だけの 1 行（みんなの意見と同じアコーディオン）。
- * 原資料が未取得の府省や、一致する行が無い事業では何も出さない（行が無いことは要求が無いことを意味しないので、注記より非表示を選ぶ）。
- * 開くと、事業が使う歳出予算項目（項・目）ごとに、歳出概算要求額明細表に記載された 目 全体の要求額と前年度額を並べ、
- * 原資料の PDF（ページ指定）へリンクする。目 は複数の事業で共有されるため、事業への按分はしない。
- * 対応づけは scripts/generate-budget-request-links.ts（RS 2-2 と明細表の 項・目 の名前で突き合わせ）。
- */
 import { useId, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { comparisonRate, comparisonYen } from '@/client/lib/formatBudgetChange';
 import { requestChangeRate } from '@/app/lib/budget-request-kou-filter';
 import { Button } from '@/components/ui/button';
-import type { BudgetRequestProjectLinks } from '@/types/budget-request-links';
-import { useCached } from './policy-summary-cache';
-
-type Payload = BudgetRequestProjectLinks & { requestedFY: number; sheetYear: number };
-const cache = new Map<string, Payload | null>();
-const extract = (d: unknown) => d as Payload;
+import { useProjectBudgetRequest } from '@/client/hooks/useProjectBudgetRequest';
+import type { BudgetRequestProjectReport, ProjectRequest } from '@/types/budget-request-links';
 
 const change = (requestYen: number | null, previousYen: number | null): string => {
   if (requestYen === null || previousYen === null) return '';
@@ -27,79 +16,136 @@ const change = (requestYen: number | null, previousYen: number | null): string =
   return rate === null ? '' : comparisonRate(rate);
 };
 
-const amount = (value: number | null) => value === null ? '記載なし' : formatBudgetFromYen(value);
+const exactYen = (value: number | null) => value === null ? '記載なし' : value.toLocaleString('ja-JP') + '円';
 
-/**
- * @param inline 開閉をやめて 1 行にまとめる（評価一覧の詳細）。目ごとの内訳はツールチップに出す。サイドパネルは既定のアコーディオン
- */
-export function ProjectBudgetRequest({ pid, scaleFont, padding = 'px-3.5 py-2', inline = false }: { pid: number; scaleFont: (px: number) => number; padding?: string; inline?: boolean }) {
-  const data = useCached(cache, String(pid), `/api/budget-request-links/${pid}`, extract);
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-  if (!data || data.coverage !== 'linked' || !data.items.length) return null;
+function ItemSummary({ data }: { data: BudgetRequestProjectReport }) {
   const title = `${data.requestedFY}年度概算要求`;
-  const metaPx = scaleFont(10);
-  const common = padding;
-  const summary = `歳出予算項目${data.items.length}件が明細表と一致${data.unmatched.length ? `・${data.unmatched.length}件は一致なし` : ''}`;
-  const explanation = `事業が使う歳出予算項目（目）ごとの、歳出概算要求額明細表に記載された 目 全体の${data.requestedFY}年度要求額。目は他の事業と共有されることがあり、この事業だけの額ではありません`;
-  if (inline) {
-    // 未記載・未対応の目は小計から外す。前年度と対象範囲が一致するときだけ比較する。
-    const known = data.items.map(item => item.requestYen).filter(v => v !== null);
-    const total = data.items.length + data.unmatched.length;
-    const partial = known.length < total;
-    const request = known.length ? known.reduce((a, v) => a + v, 0) : null;
-    const previousAmounts = data.items.map(item => item.previousYen);
-    const previous = previousAmounts.every(v => v !== null) ? previousAmounts.reduce((a, v) => a + v, 0) : null;
-    const exclusions = [
-      known.length < data.items.length && `要求額の記載なし${data.items.length - known.length}件`,
-      data.unmatched.length > 0 && `明細表と一致しない項目${data.unmatched.length}件`,
-    ].filter(Boolean).join('、');
-    const first = data.items[0];
-    const href = first.page ? `${first.url}#page=${first.page}` : first.url;
-    const breakdown = data.items.map(item => `・${item.moku}（${item.kou}） ${amount(item.requestYen)}（前年度 ${amount(item.previousYen)}）`).join('\n');
-    const diff = partial ? '' : change(request, previous);
-    const base = previous === 0 ? '予算0円から' : '予算比';
-    return <p aria-label={title} className={`m-0 ${common}`} style={{ fontSize: scaleFont(11) }}
-      title={`${data.requestedFY}年度概算要求。${explanation}\n${breakdown}${data.unmatched.length ? `\n明細表に対応する行が無い目　${data.unmatched.map(item => item.moku).join('、')}` : ''}`}>
-      <span className="font-bold text-mirai-text-subtle">{title}（目全体）</span>
-      <span className="ml-1.5 tabular-nums text-mirai-text">
-        {partial && request !== null && `記載分の小計（${known.length}/${total}件） `}{amount(request)}
-      </span>
-      {diff && <span className="ml-1 text-mirai-text-muted">（{data.requestedFY - 1}年度{base} {diff}）</span>}
-      <a href={href} target="_blank" rel="noopener noreferrer" className="ml-1.5 text-primary underline-offset-4 hover:underline hover:text-primary-accent" title={first.documentTitle}>原資料 ↗</a>
-      <span className="block text-xs text-mirai-text-subtle">
-        {partial ? `${exclusions}。`
-          : previous === null ? '前年度予算に記載のない項目があるため比較できません。' : '明細表で一致した予算項目の合計です。'}
-        他の事業の分も含む場合があります。
-      </span>
+  if (data.items.some(item => item.matchedBy === 'moku-unique')) {
+    return <p aria-label={title} className="m-0 mt-1 text-xs text-mirai-text-subtle">
+      目の名前だけで照合した候補があるため、目全体の合計や前年度比は表示していません。
     </p>;
   }
-  return <section aria-label={title} title={explanation} className={common} style={{ fontSize: scaleFont(11) }}>
-    <Button variant="ghost" size="xs" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(v => !v)} title={`${open ? '概算要求の内訳を閉じる' : '概算要求の内訳を開く'}。${explanation}`}
-      className="h-auto max-w-full flex-wrap justify-start gap-x-[5px] gap-y-0.5 whitespace-normal rounded-md p-0 text-left font-normal hover:bg-transparent hover:text-mirai-text has-[>svg]:px-0">
-      <span className="font-bold text-mirai-text-subtle" style={{ fontSize: scaleFont(11) }}>{title}</span>
-      <span className="text-mirai-text-muted" style={{ fontSize: metaPx }}>{summary}</span>
-      {open
-        ? <ChevronDown aria-hidden="true" className="shrink-0 text-mirai-text-muted" style={{ width: metaPx, height: metaPx }} />
-        : <ChevronRight aria-hidden="true" className="shrink-0 text-mirai-text-muted" style={{ width: metaPx, height: metaPx }} />}
-    </Button>
-    {open && <div id={listId} className="mt-1.5">
-      <p className="mb-1 text-mirai-text-subtle">各金額は「目」全体の額です。他の事業の分も含む場合があります。</p>
-      <ul className="space-y-0.5">
-        {data.items.map(item => {
-          const href = item.page ? `${item.url}#page=${item.page}` : item.url;
-          const diff = change(item.requestYen, item.previousYen);
-          return <li key={`${item.organization}|${item.kou}|${item.moku}`} className="flex flex-wrap items-baseline gap-x-2">
-            <span className="min-w-0 text-mirai-text-secondary" title={`${item.ministry}／${item.organization}／項「${item.kou}」／目「${item.moku}」。この事業の${data.sheetYear}年度当初予算 ${formatBudgetFromYen(item.rsBudgetYen)}、${data.sheetYear + 1}年度要求 ${formatBudgetFromYen(item.rsNextRequestYen)}（RS記載）`}>
-              {item.moku}<span className="ml-1 text-mirai-text-muted">（{item.kou}）</span>
-            </span>
-            <span className="tabular-nums text-mirai-text">{amount(item.requestYen)}</span>
-            <span className="tabular-nums text-mirai-text-muted">{data.requestedFY - 1}年度予算 {amount(item.previousYen)}{diff && `・${diff}`}</span>
-            <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4 hover:text-primary-accent" title={item.documentTitle}>原資料{item.page ? `（p.${item.page}）` : ''} ↗</a>
-          </li>;
-        })}
-      </ul>
-      {data.unmatched.length > 0 && <p className="mt-1 text-mirai-text-muted" style={{ fontSize: metaPx }}>対応する行が見つからない歳出予算項目: {data.unmatched.map(item => item.moku).join('、')}</p>}
-    </div>}
+  // 未記載・未対応の目は小計から外す。前年度と対象範囲が一致するときだけ比較する。
+  const known = data.items.map(item => item.requestYen).filter(v => v !== null);
+  const total = data.items.length + data.unmatched.length;
+  const partial = known.length < total;
+  const request = known.length ? known.reduce((a, v) => a + v, 0) : null;
+  const previousAmounts = data.items.map(item => item.previousYen);
+  const previous = previousAmounts.every(v => v !== null) ? previousAmounts.reduce((a, v) => a + v, 0) : null;
+  const exclusions = [
+    known.length < data.items.length && `要求額の記載なし${data.items.length - known.length}件`,
+    data.unmatched.length > 0 && `明細表と一致しない項目${data.unmatched.length}件`,
+  ].filter(Boolean).join('、');
+  const missingRows = data.items.some(item => item.missingRequestRows || item.missingPreviousRows);
+  const diff = partial || missingRows ? '' : change(request, previous);
+  const base = previous === 0 ? '予算0円から' : '予算比';
+  return <p aria-label={title} className="m-0 mt-1 text-xs text-mirai-text-subtle">
+    <span>{title}（目全体）</span>
+    <span className="ml-1.5 tabular-nums text-mirai-text">
+      {partial && request !== null && `記載分の小計（${known.length}/${total}件） `}{request === null ? '記載なし' : formatBudgetFromYen(request)}
+    </span>
+    {diff && <span className="ml-1 text-mirai-text-muted">（{data.requestedFY - 1}年度{base} {diff}）</span>}
+    <span className="block text-xs text-mirai-text-subtle">
+      {partial && `${exclusions}。`}
+      {missingRows ? '金額を確認できない行があるため、記載分のみを表示しています。'
+        : !partial && (previous === null ? '前年度予算に記載のない項目があるため比較できません。' : '明細表で一致した予算項目の合計です。')}
+      他の事業の分も含む場合があります。
+    </span>
+  </p>;
+}
+
+function requestText(request: ProjectRequest): string {
+  if (request.status === 'reported' && request.amountYen !== null) return exactYen(request.amountYen);
+  if (request.status === 'blank') return '要求欄が空欄';
+  if (request.status === 'no-row') return `${request.fiscalYear}年度の行なし`;
+  return '未確認';
+}
+
+const coverageNote = {
+  'no-line-items': '照合に使える当初予算の目がありません。',
+  'no-match': '明細表で対応する目を確認できませんでした。',
+  'not-crawled': 'この府省の明細表は未取得です。',
+  unavailable: '科目の対応表は未収録です。',
+};
+
+/** 事業額は2-1から表示する。科目の照合結果や開閉とは独立。 */
+export function ProjectBudgetRequest({ pid, scaleFont, padding = 'px-3.5 py-2', inline = false }: {
+  pid: number; scaleFont: (px: number) => number; padding?: string; inline?: boolean;
+}) {
+  const { data, retry } = useProjectBudgetRequest(String(pid));
+  const [openPid, setOpenPid] = useState<number>();
+  const open = openPid === pid;
+  const listId = useId();
+  if (data === undefined) return null;
+  if (!data) return <div className={`${padding} text-xs text-mirai-text-subtle`}>
+    <span role="alert">概算要求を取得できませんでした。</span>
+    <Button variant="ghost" size="xs" onClick={retry}>概算要求を再取得</Button>
+  </div>;
+  const { requestedFY, projectRequest, sheetYear, rsNextRequestFY, items, unmatched } = data;
+  const title = `${requestedFY}年度概算要求`;
+  const metaPx = scaleFont(11);
+  const Icon = open ? ChevronDown : ChevronRight;
+  return <section aria-label={title} className={`min-w-0 max-w-full leading-relaxed ${padding}`} style={{ fontSize: scaleFont(12) }}>
+    <p className="m-0 flex flex-wrap items-baseline gap-x-2">
+      <span className="font-medium text-mirai-text-subtle">{requestedFY}年度の事業要求額</span>
+      <strong className="tabular-nums text-mirai-text">{requestText(projectRequest)}</strong>
+      <a href={projectRequest.sourceUrl} target="_blank" rel="noopener noreferrer"
+        title={`予算・執行サマリ（2-1）の${projectRequest.fiscalYear}年度行「翌年度要求額」`}
+        className="text-primary underline-offset-4 hover:underline hover:text-primary-accent" style={{ fontSize: metaPx }}>
+        RS {projectRequest.sheetYear}年版 ↗
+      </a>
+    </p>
+    {data.coverage !== 'linked' ? (
+      <p className="m-0 text-mirai-text-muted" style={{ fontSize: metaPx }}>{coverageNote[data.coverage]}</p>
+    ) : <>
+      {inline && <ItemSummary data={data} />}
+      <Button variant="ghost" size="xs" aria-expanded={open} aria-controls={listId} onClick={() => setOpenPid(open ? undefined : pid)}
+        className="h-auto max-w-full flex-wrap justify-start gap-x-1 whitespace-normal rounded-md p-0 py-1 text-left font-medium text-primary hover:bg-transparent has-[>svg]:px-0"
+        style={{ fontSize: scaleFont(12) }}>
+        <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+        関連する予算科目と原資料（{items.length}件）
+        {unmatched.length > 0 && <span className="font-normal text-mirai-text-muted">ほか{unmatched.length}件は一致なし</span>}
+      </Button>
+      {open && <div id={listId}>
+        <p className="m-0 mb-1 text-mirai-text-subtle">
+          各目の金額は、原資料から読み取れた通常要求額の合計です。{(!inline || items.some(item => item.matchedBy === 'moku-unique')) && '他の事業の分も含む場合があります。'}
+          {rsNextRequestFY !== requestedFY && `照合元はRS ${sheetYear}年版で、科目別の要求は${rsNextRequestFY}年度分です。`}
+        </p>
+        <ul className="divide-y divide-mirai-border">
+          {items.map(item => {
+            const href = item.page ? `${item.url}#page=${item.page}` : item.url;
+            const missing = [
+              item.missingRequestRows && `要求額${item.missingRequestRows}行`,
+              item.missingPreviousRows && `前年度予算${item.missingPreviousRows}行`,
+            ].filter(Boolean).join('、');
+            const diff = missing ? '' : change(item.requestYen, item.previousYen);
+            return <li key={`${item.ministry}|${item.organization}|${item.kou}|${item.moku}`} className="break-words py-1.5">
+              <div className="font-medium text-mirai-text">{item.moku}</div>
+              <div className="text-mirai-text-subtle" style={{ fontSize: metaPx }}>
+                {item.organization || item.ministry}・{item.kou}{item.matchedBy === 'moku-unique' && '（目名のみで照合）'}
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 tabular-nums">
+                <span>目全体 {exactYen(item.requestYen)}</span>
+                <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary-accent underline underline-offset-4" title={item.documentTitle}>
+                  原資料{item.page ? `（p.${item.page}）` : ''} ↗
+                </a>
+              </div>
+              <div className="text-mirai-text-subtle tabular-nums" style={{ fontSize: metaPx }}>
+                <div>{requestedFY - 1}年度予算 {exactYen(item.previousYen)}{diff && `・${diff}`}</div>
+                {missing && <p className="m-0">金額未確認（{missing}）のため比較を省略</p>}
+                <div className="mt-1 rounded-md bg-mirai-surface px-2 py-1">
+                  <p className="m-0 font-medium">この事業の内訳（RS記載分）</p>
+                  <div className="flex flex-wrap justify-between gap-x-1"><span>{rsNextRequestFY}年度要求 </span><span>{exactYen(item.rsNextRequestYen)}</span></div>
+                  <div className="flex flex-wrap justify-between gap-x-1"><span>{sheetYear}年度当初 </span><span>{exactYen(item.rsBudgetYen)}</span></div>
+                </div>
+              </div>
+            </li>;
+          })}
+        </ul>
+        {unmatched.length > 0 && <p className="mt-1 text-mirai-text-muted" style={{ fontSize: metaPx }}>
+          明細表と一致しない目　{unmatched.map(item => item.moku).join('、')}
+        </p>}
+      </div>}
+    </>}
   </section>;
 }

@@ -42,15 +42,15 @@ import type { HighlightsResult } from '@/app/lib/highlights';
 import type { RecipientRow } from '@/app/lib/api/quality-recipients-loader';
 import type { Fund } from '@/types/funds';
 import type { Vendor } from '@/types/vendors';
-import type { BudgetRequestProjectLinks } from '@/types/budget-request-links';
+import { fetchProjectBudgetRequest } from '@/client/lib/project-budget-request';
 import type { VendorRow } from '@/app/lib/vendors';
-import { BUDGET_REQUEST_FY, shapeBudgetRequest, shapeFund, shapeFundSearch, shapeProjectRecipients, shapeVendor, shapeVendorSearch } from '@/app/lib/ai/tool-shaping-extra';
+import { shapeBudgetRequest, shapeFund, shapeFundSearch, shapeProjectRecipients, shapeVendor, shapeVendorSearch } from '@/app/lib/ai/tool-shaping-extra';
 import { BUDGET_REQUEST_SEARCH_LIMIT, estimateTaxBurdenWith, searchTaxExpenditures, shapeBudgetRequestSearch } from '@/app/lib/ai/tool-shaping-secondary';
 import { shapeProjectRsPolicies, shapeRsPolicyDetail, shapeRsPolicySearch } from '@/app/lib/ai/tool-shaping-policy';
 import type { RsPoliciesResponse } from '@/app/api/rs-policies/route';
 import type { RsPolicyDetailResponse } from '@/app/api/rs-policies/[policyId]/route';
 import type { ProjectRsPolicy } from '@/types/rs-policies';
-import type { BudgetRequestResponse } from '@/app/lib/budget-requests';
+import { REQUESTED_FY, type BudgetRequestResponse } from '@/app/lib/budget-requests';
 import type { ConsumptionDataset, TaxParameters } from '@/types/tax-burden';
 
 export type ClientGraphSource = (year: SupportedYear) => Promise<GraphData>;
@@ -386,12 +386,11 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
     },
 
     async getBudgetRequest(pid) {
-      const r = await fetchApi(`/api/budget-request-links/${encodeURIComponent(pid)}`);
-      if ('fetchError' in r) return apiError(r);
-      if (r.status === 404) return shapeBudgetRequest(pid, null, BUDGET_REQUEST_FY);
-      if (r.status !== 200) return apiError(r);
-      const json = r.json as { requestedFY?: number } & BudgetRequestProjectLinks;
-      return shapeBudgetRequest(pid, { coverage: json.coverage, items: json.items, unmatched: json.unmatched }, json.requestedFY ?? BUDGET_REQUEST_FY);
+      try {
+        return shapeBudgetRequest(await fetchProjectBudgetRequest(pid));
+      } catch {
+        return { error: '事業の概算要求を確認できませんでした。再取得してください' };
+      }
     },
 
     // ── 補助ビュー: 公開 API と静的データで、サーバ実装と同じ形に整形する ──
@@ -403,7 +402,7 @@ export function createClientToolExecutor(getGraph: ClientGraphSource): ChatToolE
       if ('fetchError' in r || r.status !== 200) return apiError(r, { error: '2027年度の概算要求データはまだ取得されていません' });
       const json = r.json as Partial<BudgetRequestResponse> | null;
       const records = json?.records ?? [];
-      return shapeBudgetRequestSearch(records, json?.pagination?.matchingRecords ?? records.length, json?.requestedFY ?? BUDGET_REQUEST_FY, q, ministry, json ?? undefined);
+      return shapeBudgetRequestSearch(records, json?.pagination?.matchingRecords ?? records.length, json?.requestedFY ?? REQUESTED_FY, q, ministry, json ?? undefined);
     },
 
     async searchTaxExpenditures(q, year) {

@@ -5,14 +5,15 @@
 import { readDataJson } from '@/app/lib/api/data-file';
 import { LATEST_SHEET_YEAR, RS_SHEET_YEARS } from '@/app/lib/rs-fiscal-year';
 import { BUDGET_AMOUNT_FIELDS } from '@/app/lib/project-budget-fields';
+import type { ProjectRequest } from '@/types/budget-request-links';
 import type { ProjectBudgetEdition, ProjectBudgetHistoryData, ProjectBudgetHistoryReport, ProjectBudgetHistoryResponse } from '@/types/project-budget-history';
 
 const cache = new Map<number, ProjectBudgetHistoryData>();
 
 function projectEdition(projectId: string, sheetYear: number): ProjectBudgetEdition {
-  const { projects, projectNames, ...source } = loadBudgetHistory(sheetYear);
+  const { projects, projectNames, sourceUrl, sourceSha256, retrievedAt, hasCarryoverToNextColumn } = loadBudgetHistory(sheetYear);
   return {
-    ...source,
+    sheetYear, sourceUrl, sourceSha256, retrievedAt, hasCarryoverToNextColumn,
     projectId: Number(projectId),
     projectName: projectNames[projectId] ?? null,
     points: projects[projectId] ?? [],
@@ -75,15 +76,21 @@ export function loadBudgetHistory(sheetYear: number = LATEST_SHEET_YEAR): Projec
   return data;
 }
 
-/**
- * 予算年度 requestFiscalYear の要求額（pid → 円）。前年度の行にある「翌年度要求額」を使う。
- * 記載の無い事業は入れない。
- */
-export function loadRequestAmounts(requestFiscalYear: number, sheetYear: number = LATEST_SHEET_YEAR): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const [pid, points] of Object.entries(loadBudgetHistory(sheetYear).projects)) {
-    const amount = points.find(p => p.fiscalYear === requestFiscalYear - 1)?.nextYearRequest;
-    if (amount != null) map.set(pid, amount);
+/** RS 2-1 の前年度行にある翌年度要求額（合計）。終了事業を旧版の要求額で補完しない。 */
+export function projectRequestFor(pid: string, requestedFY: number, sheetYear: number = LATEST_SHEET_YEAR): ProjectRequest {
+  const history = loadBudgetHistory(sheetYear);
+  const { projects, omittedFiscalYears, sourceUrl, sourceSha256, retrievedAt } = history;
+  const fiscalYear = requestedFY - 1;
+  const source = { requestedFY, fiscalYear, sheetYear: history.sheetYear, sourceUrl, sourceSha256, retrievedAt };
+  if (history.sheetYear !== sheetYear || fiscalYear > sheetYear || fiscalYear < sheetYear - 5) {
+    return { ...source, amountYen: null, status: 'unverified' };
   }
-  return map;
+  const row = projects[pid]?.find(p => p.fiscalYear === fiscalYear);
+  if (row?.nextYearRequest != null) return { ...source, amountYen: row.nextYearRequest, status: 'reported' };
+  // 旧生成物には原票の行の有無や翌年度要求額の列がないことがある。
+  if (row?.nextYearRequest === null || omittedFiscalYears?.[pid]?.includes(fiscalYear)) {
+    return { ...source, amountYen: null, status: 'blank' };
+  }
+  const knownAbsent = !row && omittedFiscalYears && (projects[pid] || omittedFiscalYears[pid]);
+  return { ...source, amountYen: null, status: knownAbsent ? 'no-row' : 'unverified' };
 }

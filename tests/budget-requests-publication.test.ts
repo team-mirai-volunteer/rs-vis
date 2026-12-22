@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { prepareBudgetUpdate, publishBudgetUpdate, UPDATE_BRANCH, type CommandRunner } from '../scripts/publish-budget-requests';
 
 const DATA = 'public/data/budget-requests-2027.json.gz';
+const LINKS = 'public/data/budget-request-links-2027.json.gz';
 async function repository(t: { after: (fn: () => Promise<void>) => void }) {
   const dir = await mkdtemp(join(tmpdir(), 'budget-publication-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -22,6 +23,7 @@ async function repository(t: { after: (fn: () => Promise<void>) => void }) {
   git(dir, 'clone', remote, work);
   for (const cwd of [work]) { git(cwd, 'config', 'user.name', 'Test'); git(cwd, 'config', 'user.email', 'test@example.invalid'); }
   await mkdir(join(work, 'public/data'), { recursive: true });
+  await writeFile(join(work, LINKS), 'original links');
   await writeFile(join(work, DATA), 'original'); await writeFile(join(work, 'README.md'), 'original');
   git(work, 'add', '.'); git(work, 'commit', '-m', 'initial'); git(work, 'push', 'origin', 'main');
   git(dir, 'clone', remote, concurrent);
@@ -41,9 +43,11 @@ test('publication gates the exact SHA, changes only dedicated branch and creates
   const before = repo.git(repo.work, 'rev-parse', 'origin/main');
   prepareBudgetUpdate({ run: repo.run });
   await writeFile(join(repo.work, DATA), 'new data');
+  await writeFile(join(repo.work, LINKS), 'new links');
   const gated: string[] = [];
   const result = publishBudgetUpdate({ run: repo.run, checks: () => { gated.push(repo.git(repo.work, 'rev-parse', 'HEAD')); } });
   assert.equal(result.published, true); assert.deepEqual(gated, [result.sha]);
+  assert.equal(repo.git(repo.work, 'show', `${result.sha}:${LINKS}`), 'new links');
   assert.equal(repo.git(repo.work, 'ls-remote', '--heads', 'origin', 'main').split(/\s/)[0], before);
   assert.equal(repo.git(repo.work, 'ls-remote', '--heads', 'origin', UPDATE_BRANCH).split(/\s/)[0], result.sha);
   assert.ok(repo.calls.some(call => call.command === 'gh' && call.args[1] === 'create'));
