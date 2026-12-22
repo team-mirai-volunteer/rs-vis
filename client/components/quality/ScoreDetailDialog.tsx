@@ -74,7 +74,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
   onClose: () => void;
   year: string;
   navigation?: React.ReactNode;
-  /** 節を指定した共有URLで開くときだけ、その節を先頭に置く。 */
+  /** 節を指定した共有URLは、通常の並びのまま、その節までスクロールする。 */
   initialSection?: DetailSectionId;
 }) {
   // 取得はフックに閉じる（再利用可能UIから直接APIを叩かない）
@@ -92,9 +92,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
   useDialogFocus(dialogRef, onClose);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sectionKey = `${item.pid}-${year}`;
-  const nav = useDetailNav(scrollRef, NAV_ITEMS, `${sectionKey}-${initialSection ?? ''}`);
-  // 事業が切り替わったら（前後移動）本文を先頭に戻す
-  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }); }, [item.pid, year, initialSection]);
+  const nav = useDetailNav(scrollRef, NAV_ITEMS, sectionKey, initialSection);
 
   // ダイアログは開いた後にクライアントで描くので初回から実際の幅で分岐する（false → true の切り替えで「みんなの意見」が作り直され、取得が二重になるのを防ぐ）
   const desktop = useMediaQuery(DESKTOP_QUERY, true);
@@ -161,18 +159,10 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
     </div>
   );
 
-  // 後から読み込む節の高さに依存しないよう、スクロール位置ではなく本文の順番を変える。
-  // 目次も useDetailNav が本文と同じ順に並べる。
-  const moneyFirst = initialSection === SECTION.money;
-  const recipientsFirst = initialSection === SECTION.recipients;
+  const openRecipients = initialSection === SECTION.recipients;
   const money = (
     <MoneySection id={SECTION.money} item={item} policy={policy} recipientsAvailable={recipientsAvailable}
-      year={year} sourceYear={sourceYear} scaleFont={scaleFont} className={moneyFirst ? 'lg:border-r' : 'lg:border-l'} />
-  );
-  const recipientSection = (
-    <RecipientsSection key={`rc-${sectionKey}`} id={SECTION.recipients} item={item} recipients={recipients}
-      openList={recipientsFirst}
-      recipientsError={recipientsError} recipientsAvailable={recipientsAvailable} year={year} sourceYear={sourceYear} />
+      year={year} sourceYear={sourceYear} scaleFont={scaleFont} className="lg:border-l" />
   );
 
   return (
@@ -226,13 +216,11 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
             {desktop && <div className="w-44 shrink-0 border-r border-mirai-border"><DetailNav nav={nav} variant="side" /></div>}
 
             <div className="min-w-0 lg:flex-1">
-              {recipientsFirst && recipientSection}
               {/* デスクトップは AI 評価と「予算・執行」（数字・推移・予算内訳・概算要求）を横に並べ、点数と金額を一緒に読めるようにする。狭い画面の予算・執行は事業内容の後 */}
               <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                {moneyFirst && money}
                 <AiEvaluationSection key={`ai-${sectionKey}`} id={SECTION.ai} item={item} policy={policy} policyError={policyError}
                   policyExpected={recipientsAvailable} sourceYear={sourceYear} onShowOutcomes={() => setOutcomeFocusTick(t => t + 1)} />
-                {desktop && !moneyFirst && money}
+                {desktop && money}
               </div>
 
               <DetailSection id={SECTION.about} title="事業内容">
@@ -247,7 +235,7 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
 
               {!desktop && <div className="border-b border-mirai-border px-6 py-4 [&:has(>div:empty)]:hidden">{comments}</div>}
 
-              {!desktop && !moneyFirst && money}
+              {!desktop && money}
 
               {/* 成果目標・実績（RS 3-1）。見出しは部品側が持つ。記載が無い事業は部品が null を返し、枠ごと消える */}
               <div id={SECTION.outcomes} className="scroll-mt-14 lg:scroll-mt-0 border-b border-mirai-border px-6 py-2 lg:px-8 lg:py-4 [&:not(:has(*))]:hidden">
@@ -262,8 +250,9 @@ export function ScoreDetailDialog({ item, policy: policyProp, onClose, year, nav
                 <ProjectRelatedPages pid={Number(item.pid)} scaleFont={scaleFont} padding="py-1.5" />
               </DetailSection>
 
-              {/* 支出先の表は長いので、指定がない限り最後に置く */}
-              {!recipientsFirst && recipientSection}
+              {/* 支出先の表は常に最後。支出先へのリンクでは検索できる一覧タブを開く。 */}
+              <RecipientsSection key={`rc-${sectionKey}-${openRecipients}`} id={SECTION.recipients} item={item} recipients={recipients}
+                openList={openRecipients} recipientsError={recipientsError} recipientsAvailable={recipientsAvailable} year={year} sourceYear={sourceYear} />
             </div>
 
           </div>

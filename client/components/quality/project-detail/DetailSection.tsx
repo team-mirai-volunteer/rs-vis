@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -37,35 +37,45 @@ export const SECTION_HEADING_PX = 16;
 
 export interface DetailNavItem { id: string; label: string }
 
+/** 背後のページは動かさず、本文の中で見出しを固定目次のすぐ下に合わせる。 */
+function scrollToSection(root: HTMLElement, id: string, behavior: ScrollBehavior) {
+  const section = root.querySelector<HTMLElement>(`#${id}`);
+  if (!section?.offsetHeight) return;
+  const navHeight = parseFloat(root.style.getPropertyValue('--detail-nav-h')) || 0;
+  const top = root.scrollTop + section.getBoundingClientRect().top - root.getBoundingClientRect().top - navHeight;
+  root.scrollTo({ top, behavior });
+}
+
 /**
  * 目次の状態。描かれていない（隠れた・未取得で null の）節は目次から外し、
  * スクロール位置から今読んでいる節を出す。
  */
-export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: readonly DetailNavItem[], projectKey: string) {
+export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: readonly DetailNavItem[], projectKey: string, initialSection?: string) {
   const [visible, setVisible] = useState<string[]>(() => items.map(i => i.id));
   const [active, setActive] = useState<string | null>(items[0]?.id ?? null);
-  const jumpTarget = useRef<HTMLElement | null>(null);
-  const key = items.map(i => i.id).join(',');
+  const jumpTarget = useRef<string | null>(null);
+  const selector = items.map(i => `#${i.id}`).join(',');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
+    // URL・前後の事業への移動は描画前に反映する。指定がないときは本文の先頭から。
+    jumpTarget.current = initialSection ?? null;
+    if (initialSection) scrollToSection(root, initialSection, 'instant');
+    else root.scrollTo({ top: 0, behavior: 'instant' });
     const update = () => {
       const rootTop = root.getBoundingClientRect().top;
-      // 画面の幅で節の並び（DOM の順）が変わるので、目次は items の順ではなく描かれている順に並べる
-      const els = items
-        .map(({ id }) => document.getElementById(id))
-        .filter((el): el is HTMLElement => !!el && el.getClientRects().length > 0 && el.offsetHeight > 0
-          // スクロール領域の外（デスクトップでは見出しの右上にあるみんなの意見）は常に見えているので目次に出さない
-          && root.contains(el))
-        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      // 本文内にある節だけを DOM 順で拾う。PC でヘッダーに移る「みんなの意見」は含まない。
+      const els = Array.from(root.querySelectorAll<HTMLElement>(selector))
+        .filter(el => el.offsetHeight > 0);
       const shown = els.map(el => el.id);
-      // 頭が上端から 96px 以内まで来た節のうち一番下のもの。横に並んだ節（AI 評価｜予算・執行）は頭が同じ高さなので先の方を取る
+      // 同じ高さに並ぶ AI 評価と予算・執行は、URLや目次で指定した方を優先する。
       let current: string | null = shown[0] ?? null;
       let currentTop = -Infinity;
       for (const el of els) {
         const top = el.getBoundingClientRect().top - rootTop;
-        if (top <= 96 && top > currentTop + 1) { current = el.id; currentTop = top; }
+        const selectedInRow = el.id === jumpTarget.current && Math.abs(top - currentTop) <= 1;
+        if (top <= 96 && (top > currentTop + 1 || selectedInRow)) { current = el.id; currentTop = top; }
       }
       // 一番下までスクロールしたら最後の節（短い節は上端まで来ない）
       if (root.scrollTop + root.clientHeight >= root.scrollHeight - 4 && shown.length > 0) current = shown[shown.length - 1];
@@ -77,24 +87,23 @@ export function useDetailNav(scrollRef: RefObject<HTMLElement | null>, items: re
     const options = { passive: true, signal: controller.signal };
     root.addEventListener('scroll', update, options);
     const release = () => { jumpTarget.current = null; };
-    // 目次を押した直後に上の節が読み込まれても、選んだ節を見失わないようにする。
+    // リンクや目次で移動した直後に上の節が読み込まれても、表示位置を保つ。
     // 自分でスクロール・タップ・キー操作を始めた後は位置を補正しない。
     for (const event of ['wheel', 'pointerdown', 'keydown']) root.addEventListener(event, release, options);
     const ro = new ResizeObserver(() => {
-      const target = jumpTarget.current;
-      if (target && root.contains(target) && target.offsetHeight > 0) {
-        target.scrollIntoView({ behavior: 'instant', block: 'start' });
-      }
+      if (jumpTarget.current) scrollToSection(root, jumpTarget.current, 'instant');
       update();
     });
+    ro.observe(root);
     Array.from(root.children).forEach(c => ro.observe(c));
     return () => { release(); controller.abort(); ro.disconnect(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- items は key で比較する
-  }, [scrollRef, key, projectKey]);
+  }, [scrollRef, selector, projectKey, initialSection]);
 
   const jump = (id: string) => {
-    jumpTarget.current = document.getElementById(id);
-    jumpTarget.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!scrollRef.current) return;
+    jumpTarget.current = id;
+    setActive(id);
+    scrollToSection(scrollRef.current, id, 'smooth');
   };
   const byId = new Map(items.map(i => [i.id, i]));
   return { items: visible.map(id => byId.get(id)).filter((i): i is DetailNavItem => !!i), active, jump };
@@ -108,21 +117,21 @@ export function DetailNav({ nav, variant }: { nav: ReturnType<typeof useDetailNa
     const bar = barRef.current;
     const host = bar?.parentElement;
     if (!bar || !host) return;
-    const update = () => host.style.setProperty('--detail-nav-h', `${bar.offsetHeight}px`);
+    const update = () => {
+      host.style.setProperty('--detail-nav-h', `${bar.offsetHeight}px`);
+      // 項目の追加や画面の回転でも、今の節が横並びの目次からはみ出さないようにする。
+      const item = bar.querySelector<HTMLElement>('[aria-current="true"]');
+      if (!item) return;
+      const left = item.offsetLeft;
+      const right = left + item.offsetWidth;
+      if (left < bar.scrollLeft) bar.scrollLeft = left - 16;
+      else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth + 16;
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(bar);
     return () => { observer.disconnect(); host.style.removeProperty('--detail-nav-h'); };
-  }, [variant]);
-  // 目次バーは横に流れるので、いま読んでいる節の項目が見える位置まで横に送る（縦のスクロールは動かさない）
-  useEffect(() => {
-    const bar = barRef.current;
-    const item = bar?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!bar || !item) return;
-    const left = item.offsetLeft; // 目次バーは sticky（位置指定あり）なので項目の位置はバーの左端から
-    if (left < bar.scrollLeft) bar.scrollTo({ left: left - 16, behavior: 'smooth' });
-    else if (left + item.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: left + item.offsetWidth - bar.clientWidth + 16, behavior: 'smooth' });
-  }, [nav.active]);
+  }, [variant, nav.active, nav.items.length]);
   if (variant === 'bar') {
     return (
       <nav ref={barRef} aria-label="この事業の目次" className="sticky top-0 z-20 flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-mirai-border bg-card px-4 py-2">
