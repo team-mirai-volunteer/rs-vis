@@ -26,6 +26,8 @@ export type QualityAmounts = {
   /** 要求年度で執行透明性の判定にだけ参照する実績年度の執行額。 */
   transparencyExecution?: number | null;
   requestAmountMissing?: boolean;
+  /** 要求年度の2-1の記載状態。実績の budgetAmountStatus とは分ける。 */
+  requestAmountStatus?: AmountStatus;
 };
 
 export type QualityAmountKey = 'budgetAmount' | 'execAmount' | 'spendTotal' | 'spendNetTotal';
@@ -71,8 +73,18 @@ export const AMOUNT_FILTERS = {
   executionBlank: '執行の合計欄が空欄',
   noRow: '対象年度の行なし',
   requestBlank: '要求額の記載なし',
+  requestPositive: '要求額が0円超',
+  requestZero: '要求額が0円と明記',
+  requestEmpty: '要求欄が空欄',
+  requestNoRow: '前年度の行なし',
 } as const;
 export type AmountFilter = keyof typeof AMOUNT_FILTERS;
+
+export function amountFilterOptions(request: boolean): AmountFilter[] {
+  return request
+    ? ['all', 'requestPositive', 'requestZero', 'requestBlank', 'requestEmpty', 'requestNoRow']
+    : ['all', 'budgetBlank', 'executionBlank', 'noRow'];
+}
 
 export function matchesAmountStatus(item: QualityAmounts, filter: AmountFilter): boolean {
   switch (filter) {
@@ -80,6 +92,10 @@ export function matchesAmountStatus(item: QualityAmounts, filter: AmountFilter):
     case 'executionBlank': return item.execAmountStatus === 'blank';
     case 'noRow': return item.budgetAmountStatus === 'no-row';
     case 'requestBlank': return item.requestAmountMissing === true;
+    case 'requestPositive': return item.requestAmountStatus === 'reported' && item.budgetAmount > 0;
+    case 'requestZero': return item.requestAmountStatus === 'reported' && item.budgetAmount === 0;
+    case 'requestEmpty': return item.requestAmountStatus === 'blank';
+    case 'requestNoRow': return item.requestAmountStatus === 'no-row';
     case 'all': return true;
   }
 }

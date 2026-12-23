@@ -259,7 +259,7 @@ N-1シートから引き継がれたN-1行だけ。予算年度N行には N+1 �
 | N（例: 2025） | 予算年度N行 | 予算額（当初・補正） | 当初・補正 | 予算のみ |
 | N+1（例: 2026） | 予算年度N行 | **翌年度要求額** | 当初予算 | 要求→査定対比（`metadata.rsAmountKind = 'request'`） |
 
-`npm run generate-mof-rs-kou-moku-linkage` は 予算年度2024を2025シートから、2025・2026を2026シートから生成する（各予算年度に最新のシートを使う）。2027要求の対比は `generate-budget-request-links -- --sheet 2026`。
+`npm run generate-mof-rs-kou-moku-linkage` は 予算年度2024を2025シートから、2025・2026を2026シートから生成する（各予算年度に最新のシートを使う）。2027年度の事業額は2026年版2-1の「翌年度要求額（合計）」を使う。`python scripts/generate-project-budget-history.py --year 2026` で合計欄がすべて空のため推移から省いた年度を `omittedFiscalYears` に残す。科目の対比は2026年版2-2から `npm run generate-budget-request-links` で生成し、`npm run validate:budget-requests` で明細・対応表・原票の版を確認する。[概算要求の更新手順](budget-requests.md#実行)も参照。
 予算年度2023以前はシートが旧様式で項・目が半分以上空欄のため、カバレッジは構造的に低い（2023: 金額47.7%）。
 
 **出力の要点**

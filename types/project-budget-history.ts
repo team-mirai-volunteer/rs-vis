@@ -26,6 +26,8 @@ export interface ProjectBudgetHistorySource {
 export interface ProjectBudgetHistoryData extends ProjectBudgetHistorySource {
   projectNames: Record<string, string>;
   projects: Record<string, ProjectBudgetHistoryPoint[]>;
+  /** 原票に年度行があり、合計欄が空のため推移に含めなかった年度。基本情報行のみの事業は []。旧生成物にはない。 */
+  omittedFiscalYears?: Record<string, number[]>;
 }
 
 export interface ProjectBudgetEdition extends ProjectBudgetHistorySource {

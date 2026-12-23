@@ -13,6 +13,20 @@ def row(year='2024', **values):
 
 
 class BudgetHistoryTest(unittest.TestCase):
+    def test_blank_summary_years_do_not_disappear_or_duplicate_account_totals(self):
+        blank = {'当初予算（合計）': '', '計（歳出予算現額合計）': '', '執行額（合計）': ''}
+        omitted = {}
+        projects = history.build_projects([
+            row('2024', **blank), row('2024', **blank),
+            row('2025', **blank), row('2025', **blank, **{'翌年度要求額（合計）': '0'}),
+            row('', **blank, **{'予算事業ID': '2'}),
+            row('2025', **blank, **{'予算事業ID': '3'}),
+        ], omitted_fiscal_years=omitted)
+        self.assertEqual(omitted, {'1': [2024], '2': [], '3': [2025]})
+        self.assertEqual(list(projects), ['1'])
+        self.assertEqual(len(projects['1']), 1)
+        self.assertEqual(projects['1'][0]['nextYearRequest'], 0)
+
     def test_account_detail_is_not_double_counted(self):
         detail = row(**{'当初予算（合計）': '', '計（歳出予算現額合計）': '', '執行額（合計）': '', '歳出予算現額': '120'})
         points = history.build_projects([row(), detail])['1']

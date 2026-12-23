@@ -7,7 +7,7 @@
  * たどり直し、資料と行を差し替える。別の府省の資料には触れない。
  *
  * 使い方: npx tsx scripts/ingest-budget-request-ministry.ts 内閣官房 [--fy 2027] [--depth 3]
- * 実行後: npm run validate:budget-requests && npm run generate-budget-request-links
+ * 実行後: npm run generate-budget-request-links && npm run validate:budget-requests
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';

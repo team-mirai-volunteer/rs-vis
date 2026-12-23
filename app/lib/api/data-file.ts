@@ -54,7 +54,7 @@ export function dataFileCandidates(fileName: string): string[] {
 function shouldReadRawData(base: string, fileName: string): boolean {
   if (fileName === 'astra-quality-scores-2026.json' || !fs.existsSync(base)) return false;
   const compareDates = fileName.endsWith('-project-budget-history.json') || fileName.endsWith('-quality-amount-status.json')
-    || /^budget-requests-\d{4}\.json$/.test(fileName);
+    || /^budget-request(?:s|-links)-\d{4}\.json$/.test(fileName);
   if (!compareDates || !fs.existsSync(base + '.gz')) return true;
   return fs.statSync(base).mtimeMs >= fs.statSync(base + '.gz').mtimeMs;
 }

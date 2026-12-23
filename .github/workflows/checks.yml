@@ -20,6 +20,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run validate:budget-requests
   browser:
     runs-on: ubuntu-latest
     env:

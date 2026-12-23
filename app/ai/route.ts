@@ -82,7 +82,8 @@ ${RS_CSV_SUMMARIES.map(file => `- ${file.sheetYear}年版 ${file.url}`).join('\n
 - 抽出した全明細の加工データ（gzip を展開すると JSON） ${base}${REQUEST_DOWNLOAD_PATH}
 - records の request が要求額、previousYear が原表の前年度予算額です。valueYen と status を一緒に読みます。成立予算や執行実績と区別し、見出し・小計・総計と内訳を合算しないでください。
 - records の documentId を documents の id に照合し、掲載元・原資料の URL と明細の page を示してください。財務省の年度索引から一般会計・特別会計の掲載先もたどれます。 ${REQUEST_INDEX_URL}
-- RS 事業と要求書の対応例 ${base}/api/budget-request-links/1 は2025年版シートの項・目を照合した結果です。要求額は複数事業で共有する「目」全体の額です。対応なしは要求なしを意味しません。
+- 事業別の例 ${base}/api/budget-request-links/5516 の \`projectRequest.amountYen\` が事業全体の要求額（円、RS 2-1）です。対象年度は \`projectRequest.requestedFY\`、参照した行は \`projectRequest.fiscalYear\`。status は reported が記載あり（0円を含む）、blank が要求欄の空欄、no-row が前年度行なし、unverified が未確認です。
+- 科目の照合結果 \`items\` の requestYen は複数事業で共有し得る「目」全体の通常要求額、rsNextRequestYen は rsNextRequestFY 年度の科目別内訳です。目全体の額を事業額に代用しないでください。科目の対応なしは要求なしを意味しません。要求欄が空欄の場合も同様です。missingRequestRows または missingPreviousRows が正の目は、読み取れた記載分として扱い、前年比を出さないでください。
 - 各府省・機関の明細表をチームみらいが整理・円換算しています。経済産業省と公正取引委員会の抽出元 ${IGOMUNI_URL}
 - 再利用時は原資料の表示と掲載元ごとの条件を確認してください。 ${base}${REQUEST_TERMS_PATH}
 

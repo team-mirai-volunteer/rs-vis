@@ -85,7 +85,7 @@
     "test:tax-burden:browser": "node tests/tax-burden-browser.mjs",
     "fetch:budget-requests": "node --import tsx scripts/fetch-budget-requests.ts --year 2027",
     "validate:budget-requests": "node --import tsx scripts/validate-budget-requests.ts 2027",
-    "test:budget-requests": "node --import tsx --test tests/budget-requests*.test.ts",
+    "test:budget-requests": "node --import tsx --test tests/budget-request*.test.ts tests/project-request.test.ts",
     "reprocess:budget-requests": "node --import tsx scripts/reprocess-budget-requests.ts 2027",
     "import:budget-requests-manual": "node --import tsx scripts/import-budget-request-manual.ts --fy 2027",
     "fetch:procurement": "tsx scripts/fetch-procurement.ts",

@@ -11,13 +11,16 @@
  * 目 は 5-4-2-4 桁の科目コードを持つ行とする。同じ 項・目 の複数行（事項ごとの内訳）は合算する。
  * 項 で一致しない場合だけ、組織内で 目 の名前が一意なら採用する（matchedBy: 'moku-unique'）。
  *
- * 使い方: npx tsx scripts/generate-budget-request-links.ts [--fy 2027] [--sheet 2025]
+ * 使い方: npx tsx scripts/generate-budget-request-links.ts [--fy 2027] [--sheet 2026]
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { readShiftJISCSV, parseAmount } from './csv-reader';
+import { readShiftJISCSV, parseOptionalAmount } from './csv-reader';
+import { addReportedYen, REQUESTED_FY } from '../app/lib/budget-requests';
+import catalog from '../public/rs-csv-links.json';
 import type { BudgetRequestDataset, BudgetRequestRecord } from '../types/budget-requests';
 import type { BudgetRequestLinkItem, BudgetRequestLinksFile, BudgetRequestMinistryTotal, BudgetRequestProjectLinks, BudgetRequestUnmatchedItem } from '../types/budget-request-links';
 
@@ -30,7 +33,16 @@ export function normalizeName(value: string | null | undefined): string {
   return (value ?? '').normalize('NFKC').replace(/[\s　]/g, '').replace(/[・･]/g, '');
 }
 
-interface PdfMoku { requestYen: number; previousYen: number | null; rows: number; url: string; page: number | null; documentTitle: string }
+interface PdfMoku {
+  requestYen: number;
+  previousYen: number | null;
+  rows: number;
+  missingRequestRows: number;
+  missingPreviousRows: number;
+  url: string;
+  page: number | null;
+  documentTitle: string;
+}
 /** byKouMoku: (所管,組織,項,目) → 合算。byMoku: (所管,組織,目) → 項ごとの合算（項が1つだけなら 目 の名前で引ける） */
 /** bySubKouMoku / bySubMoku: 特別会計の (勘定, 項, 目)。共管の特会は複数府省の掲載から同じ資料が入るので、行は出典（URL・ページ・コード・名前）で重複排除する */
 interface PdfIndex { byKouMoku: Map<string, PdfMoku>; byMoku: Map<string, Map<string, PdfMoku>>; bySubKouMoku: Map<string, PdfMoku>; bySubMoku: Map<string, Map<string, PdfMoku>>; ministries: Set<string>; subaccounts: Set<string> }
@@ -40,11 +52,19 @@ const key3 = (ministry: string, organization: string, moku: string) => [ministry
 
 function accumulate(map: Map<string, PdfMoku>, key: string, record: BudgetRequestRecord, documentTitle: string) {
   const previous = record.previousYear.status === 'numeric' ? record.previousYear.valueYen : null;
+  const request = record.amounts.request.status === 'numeric' ? record.amounts.request.valueYen : null;
   const existing = map.get(key);
-  if (!existing) { map.set(key, { requestYen: record.amounts.request.valueYen!, previousYen: previous, rows: 1, url: record.provenance.url, page: record.provenance.page, documentTitle }); return; }
-  existing.requestYen += record.amounts.request.valueYen!;
-  existing.previousYen = existing.previousYen === null ? previous : previous === null ? existing.previousYen : existing.previousYen + previous;
-  existing.rows += 1;
+  if (!existing) {
+    if (request === null) return; // 要求額の数値行がない目は候補に増やさない。
+    map.set(key, { requestYen: request, previousYen: previous, rows: 1,
+      missingRequestRows: 0, missingPreviousRows: previous === null ? 1 : 0,
+      url: record.provenance.url, page: record.provenance.page, documentTitle });
+    return;
+  }
+  if (request === null) existing.missingRequestRows++;
+  else { existing.requestYen += request; existing.rows++; }
+  if (previous === null) existing.missingPreviousRows++;
+  existing.previousYen = addReportedYen(existing.previousYen, previous);
 }
 
 /** 明細表の行から (所管, 組織, 項, 目) ごとの要求額を集める */
@@ -72,17 +92,25 @@ export function indexRequestRecords(data: BudgetRequestDataset): PdfIndex {
   const ministries = new Set<string>();
   const subaccounts = new Set<string>();
   const seenSubRows = new Set<string>();
+  // 先に数値行で照合対象と先頭ページを決める。次に同じ目の要求欄が空の行からも前年度予算を拾う。
+  const priced: BudgetRequestRecord[] = [];
+  const unpriced: BudgetRequestRecord[] = [];
   for (const record of data.records) {
-    const code = record.itemCodes.at(-1);
-    if (!code || !FULL_CODE.test(code) || record.amounts.request.status !== 'numeric' || record.amounts.request.valueYen === null) continue;
-    ministries.add(record.ministry);
+    if (!FULL_CODE.test(record.itemCodes.at(-1) ?? '')) continue;
+    const { status, valueYen } = record.amounts.request;
+    if (status === 'numeric' && valueYen !== null) {
+      priced.push(record);
+      ministries.add(record.ministry);
+      if (record.subaccount) subaccounts.add(normalizeName(record.subaccount));
+    } else unpriced.push(record);
+  }
+  for (const record of [...priced, ...unpriced]) {
     const documentTitle = docs.get(record.documentId)?.title ?? '';
     const kou = kouOf(record) ?? '';
     if (record.subaccount) {
-      const rowKey = `${record.provenance.url}|${record.provenance.page}|${record.itemCodes.join('/')}|${record.projectName}|${record.amounts.request.valueYen}`;
+      const rowKey = `${record.provenance.url}|${record.provenance.page}|${record.itemCodes.join('/')}|${record.projectName}|${record.amounts.request.valueYen}|${record.previousYear.valueYen}`;
       if (!seenSubRows.has(rowKey)) {
         seenSubRows.add(rowKey);
-        subaccounts.add(normalizeName(record.subaccount));
         if (kou) accumulate(bySubKouMoku, [record.subaccount, kou, record.projectName].map(normalizeName).join('|'), record, documentTitle);
         const subKey = [record.subaccount, record.projectName].map(normalizeName).join('|');
         const perKou = bySubMoku.get(subKey) ?? new Map<string, PdfMoku>();
@@ -100,22 +128,27 @@ export function indexRequestRecords(data: BudgetRequestDataset): PdfIndex {
   return { byKouMoku, byMoku, bySubKouMoku, bySubMoku, ministries, subaccounts };
 }
 
-interface RsLine { pid: string; ministry: string; organization: string; kou: string; moku: string; budgetYen: number; nextRequestYen: number }
+interface RsLine { pid: string; ministry: string; organization: string; kou: string; moku: string; budgetYen: number | null; nextRequestYen: number | null }
 
 /** RS 2-2 の当初予算行（シート年度の予算年度）を (事業, 所管, 組織, 項, 目) で合算する */
 export function readRsLineItems(csvPath: string, sheetYear: number): RsLine[] {
   const rows = readShiftJISCSV(csvPath);
+  for (const column of ['予算種別', '予算年度', '予算事業ID', '所管', '組織・勘定', '項', '目', '予算額(歳出予算項目ごと)', '翌年度要求額(歳出予算項目ごと)']) {
+    if (!rows.length || !Object.hasOwn(rows[0], column)) throw new Error(`RS 2-2 に ${column} 列がありません`);
+  }
   const grouped = new Map<string, RsLine>();
   for (const row of rows) {
     if (row['予算種別'] !== '当初予算' || row['予算年度'] !== String(sheetYear)) continue;
     const pid = row['予算事業ID']; const moku = (row['目'] ?? '').trim();
     if (!pid || !moku) continue;
     const line: RsLine = { pid, ministry: row['所管'] ?? '', organization: row['組織・勘定'] ?? '', kou: row['項'] ?? '', moku,
-      budgetYen: parseAmount(row['予算額(歳出予算項目ごと)'] ?? '0'), nextRequestYen: parseAmount(row['翌年度要求額(歳出予算項目ごと)'] ?? '0') };
+      budgetYen: parseOptionalAmount(row['予算額(歳出予算項目ごと)']), nextRequestYen: parseOptionalAmount(row['翌年度要求額(歳出予算項目ごと)']) };
     const key = `${pid}|${key4(line.ministry, line.organization, line.kou, line.moku)}`;
     const existing = grouped.get(key);
-    if (existing) { existing.budgetYen += line.budgetYen; existing.nextRequestYen += line.nextRequestYen; }
-    else grouped.set(key, line);
+    if (existing) {
+      existing.budgetYen = addReportedYen(existing.budgetYen, line.budgetYen);
+      existing.nextRequestYen = addReportedYen(existing.nextRequestYen, line.nextRequestYen);
+    } else grouped.set(key, line);
   }
   return [...grouped.values()];
 }
@@ -155,7 +188,9 @@ export function buildLinks(data: BudgetRequestDataset, lines: RsLine[], sheetYea
     if (match) {
       matchedKeys += 1;
       entry.items.push({ ministry: line.ministry, organization: line.organization, kou: line.kou, moku: line.moku, rsBudgetYen: line.budgetYen, rsNextRequestYen: line.nextRequestYen,
-        requestYen: match.requestYen, previousYen: match.previousYen, rows: match.rows, url: match.url, page: match.page, documentTitle: match.documentTitle, matchedBy });
+        requestYen: match.requestYen, previousYen: match.previousYen, rows: match.rows,
+        missingRequestRows: match.missingRequestRows, missingPreviousRows: match.missingPreviousRows,
+        url: match.url, page: match.page, documentTitle: match.documentTitle, matchedBy });
     } else {
       const unmatched: BudgetRequestUnmatchedItem = { ministry: line.ministry, organization: line.organization, kou: line.kou, moku: line.moku, rsBudgetYen: line.budgetYen, rsNextRequestYen: line.nextRequestYen };
       entry.unmatched.push(unmatched);
@@ -166,7 +201,7 @@ export function buildLinks(data: BudgetRequestDataset, lines: RsLine[], sheetYea
     if (entry.items.length) { entry.coverage = 'linked'; linked += 1; }
     else if (entry.unmatched.length) { entry.coverage = 'no-match'; noMatch += 1; }
     else if (entry.coverage === 'not-crawled') notCrawled += 1;
-    entry.items.sort((a, b) => (b.rsBudgetYen - a.rsBudgetYen) || a.moku.localeCompare(b.moku, 'ja'));
+    entry.items.sort((a, b) => ((b.rsBudgetYen ?? -1) - (a.rsBudgetYen ?? -1)) || a.moku.localeCompare(b.moku, 'ja'));
   }
   const docs = new Map(data.documents.map(document => [document.id, document]));
   const ministries: BudgetRequestMinistryTotal[] = data.records.filter(record => record.aggregationFlag === 'total').map(record => ({
@@ -179,18 +214,38 @@ export function buildLinks(data: BudgetRequestDataset, lines: RsLine[], sheetYea
     byPid, ministries, stats: { projects: Object.keys(byPid).length, linked, noMatch, notCrawled, keys, matchedKeys } };
 }
 
-function readDataset(fy: number): BudgetRequestDataset {
-  const base = path.join(process.cwd(), 'public', 'data', `budget-requests-${fy}.json`);
-  if (existsSync(base)) return JSON.parse(readFileSync(base, 'utf8'));
-  return JSON.parse(gunzipSync(readFileSync(`${base}.gz`)).toString('utf8'));
+export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+export function linkSheetYear(fy: number, sheetYear = fy - 1): number {
+  if (!Number.isInteger(fy) || fy < 2020 || fy > 2100 || sheetYear !== fy - 1) {
+    throw new Error(`要求年度 ${fy} の照合元は RS ${fy - 1}年版を指定してください`);
+  }
+  return sheetYear;
 }
 
 function main() {
   const args = process.argv.slice(2);
   const option = (name: string, fallback: number) => { const i = args.indexOf(name); return i < 0 ? fallback : Number(args[i + 1]); };
-  const fy = option('--fy', 2027); const sheetYear = option('--sheet', 2025);
-  const csv = path.join(process.cwd(), 'data', `year_${sheetYear}`, `2-2_RS_${sheetYear}_予算・執行_予算種別・歳出予算項目.csv`);
-  const result = buildLinks(readDataset(fy), readRsLineItems(csv, sheetYear), sheetYear);
+  const fy = option('--fy', REQUESTED_FY);
+  const sheetYear = linkSheetYear(fy, option('--sheet', fy - 1));
+  const rs = catalog.files.find(file => file.sheetYear === sheetYear && file.code === '2-2');
+  if (!rs) throw new Error(`RS ${sheetYear}年版 2-2 の配布先とハッシュが未確認です`);
+  const csv = path.join('data', `year_${sheetYear}`, rs.filename.replace(/\.zip$/, '.csv'));
+  // 2026年版2-2の正規化はUTF-8のBOMを除くのみ。配布元CSVそのものと照合する。
+  const rawCsv = readFileSync(csv);
+  if (sha256(rawCsv) !== rs.csvSha256 && sha256(Buffer.concat([Buffer.from('\uFEFF'), rawCsv])) !== rs.csvSha256) {
+    throw new Error('RS 2-2 が public/rs-csv-links.json の確認済みCSVと一致しません');
+  }
+  // Git管理下の .gz を正本とし、古い展開済みファイルを参照しない。
+  const raw = gunzipSync(readFileSync(`public/data/budget-requests-${fy}.json.gz`));
+  const data: BudgetRequestDataset = JSON.parse(raw.toString('utf8'));
+  if (data.requestedFY !== fy || data.schemaVersion !== 1) throw new Error('概算要求明細の年度または形式が一致しません');
+  const result = buildLinks(data, readRsLineItems(csv, sheetYear), sheetYear);
+  if (!result.stats.linked) throw new Error('対応する事業がないため上書きできません');
+  result.sources = {
+    requestsSha256: sha256(raw), requestsGeneratedAt: data.generatedAt,
+    rsCsvSha256: rs.csvSha256, rsZipSha256: rs.sha256, rsUrl: rs.url,
+  };
   const output = path.join(process.cwd(), 'public', 'data', `budget-request-links-${fy}.json`);
   const json = JSON.stringify(result);
   writeFileSync(output, json);

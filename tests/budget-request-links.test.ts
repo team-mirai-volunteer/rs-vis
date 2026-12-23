@@ -1,7 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLinks, indexRequestRecords, normalizeName } from '../scripts/generate-budget-request-links';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildLinks, indexRequestRecords, linkSheetYear, normalizeName, readRsLineItems } from '../scripts/generate-budget-request-links';
+import { validateBudgetRequestLinks } from '../scripts/validate-budget-requests';
+import catalog from '../public/rs-csv-links.json';
 import type { BudgetRequestDataset, BudgetRequestDocument, BudgetRequestRecord } from '../types/budget-requests';
+
+test('2-2の金額は空欄と明記0円を分け、同じ目の記載分だけを合算する', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'rs-lines-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, '2-2.csv');
+  const header = '予算事業ID,予算年度,予算種別,所管,組織・勘定,項,目,予算額（歳出予算項目ごと）,翌年度要求額（歳出予算項目ごと）';
+  writeFileSync(file, [header,
+    '1,2026,当初予算,甲省,本省,調査費,庁費,,0',
+    '1,2026,当初予算,甲省,本省,調査費,庁費,,',
+    '1,2026,当初予算,甲省,本省,調査費,委託費,0,',
+    '1,2026,当初予算,甲省,本省,調査費,旅費,300,',
+    '1,2026,当初予算,甲省,本省,調査費,旅費,200,400',
+    '1,2025,当初予算,甲省,本省,調査費,庁費,100,200',
+  ].join('\n'));
+  const lines = readRsLineItems(file, 2026);
+  assert.deepEqual(lines.map(l => [l.moku, l.budgetYen, l.nextRequestYen]),
+    [['庁費', null, 0], ['委託費', 0, null], ['旅費', 500, 400]]);
+  writeFileSync(file, header.replace('翌年度要求額', '金額不明') + '\n1,2026,当初予算,甲省,本省,調査費,委託費,0,');
+  assert.throws(() => readRsLineItems(file, 2026), /翌年度要求額/);
+});
 
 const doc: BudgetRequestDocument = { id: 'doc-1', url: 'https://www.mext.go.jp/content/req.pdf', title: '令和9年度歳出概算要求書', ministry: '文部科学省', account: '一般会計', documentType: 'accounting_table', parentUrl: null, requestedFY: 2027, status: 'extracted', retrievedAt: '2026-10-09T00:00:00Z', lastAttemptAt: '2026-10-09T00:00:00Z', hash: 'a'.repeat(64), revision: 1, revisions: [], contentType: 'application/pdf', recordCount: 5, error: null, validation: [] };
 const amount = (yen: number | null) => yen === null ? { valueYen: null, status: 'blank' as const, raw: '' } : { valueYen: yen, status: 'numeric' as const, raw: String(yen / 1000) };
@@ -33,6 +58,49 @@ const lines = [
   { pid: '1527', ministry: '文部科学省', organization: '文部科学本省', kou: '初等中等教育振興費', moku: '情報処理業務庁費', budgetYen: 9_150_000, nextRequestYen: 9_727_000 },
   { pid: '3730', ministry: '経済産業省', organization: '経済産業本省', kou: '燃料安定供給対策費', moku: '燃料油価格激変緩和対策費補助金', budgetYen: 1, nextRequestYen: 1 },
 ];
+
+test('配布時に要求年度と2つの原本の版を照合し、明細と対応表の片方だけの更新を止める', () => {
+  assert.equal(linkSheetYear(2027), 2026);
+  assert.throws(() => linkSheetYear(2027, 2025), /2026年版/);
+  const rs = catalog.files.find(f => f.sheetYear === 2026 && f.code === '2-2')!;
+  const digest = 'b'.repeat(64);
+  const links = buildLinks(dataset, [{
+    pid: '1', ministry: '文部科学省', organization: '文部科学本省', kou: '公立文教施設整備費',
+    moku: '公立学校施設整備費負担金', budgetYen: null, nextRequestYen: 100,
+  }], 2026);
+  links.sources = { requestsSha256: digest, requestsGeneratedAt: dataset.generatedAt, rsUrl: rs.url,
+    rsZipSha256: rs.sha256, rsCsvSha256: rs.csvSha256 };
+  assert.deepEqual(validateBudgetRequestLinks(dataset, digest, links), []);
+  assert.match(validateBudgetRequestLinks(dataset, digest, { ...links, sheetYear: 2025 }).join(), /fiscal year/);
+  assert.match(validateBudgetRequestLinks(dataset, 'c'.repeat(64), links).join(), /dataset changed/);
+  assert.match(validateBudgetRequestLinks(dataset, digest, { ...links, sources: undefined }).join(), /RS 2-2/);
+  assert.match(validateBudgetRequestLinks(dataset, digest, { ...links, byPid: {} }).join(), /counts/);
+  links.sources.rsCsvSha256 = 'c'.repeat(64);
+  assert.match(validateBudgetRequestLinks(dataset, digest, links).join(), /RS 2-2/);
+});
+
+test('目の前年度予算は要求が空欄の行も集計し、比較できない行数を記録する', () => {
+  const name = '公立学校施設整備費負担金';
+  const codes = ['010', '540', '01-14', '14071-1825-16-7543'];
+  const records = [
+    record('before', codes, name, null, 500, 'r-jiko', 212),
+    ...dataset.records,
+    record('request', codes, name, 0, null, 'r-jiko', 216),
+    record('unpriced', codes, '金額のない目', null, 22, 'r-jiko'),
+  ];
+  const line = { pid: '42', ministry: '文部科学省', organization: '文部科学本省', kou: '公立文教施設整備費',
+    moku: name, budgetYen: null, nextRequestYen: 30 };
+  const entry = buildLinks({ ...dataset, records }, [line, { ...line, moku: '金額のない目' }], 2026).byPid['42'];
+  assert.equal(entry.items.length, 1);
+  assert.equal(entry.unmatched.length, 1);
+  const [item] = entry.items;
+  assert.equal(item.requestYen, 71_221_716_000);
+  assert.equal(item.previousYen, 62_345_886_500);
+  assert.equal(item.rows, 2);
+  assert.equal(item.missingRequestRows, 1);
+  assert.equal(item.missingPreviousRows, 1);
+  assert.equal(item.page, 214);
+});
 
 test('項と目で明細表の行を引き、同じ目の複数行は合算し、目は組織内で一意なら項が違っても引ける', () => {
   const result = buildLinks(dataset, lines, 2025, '2026-10-10T00:00:00Z');

@@ -6,14 +6,12 @@
 import type { RecipientRow } from '@/app/lib/api/quality-recipients-loader';
 import type { Fund } from '@/types/funds';
 import type { Vendor, VendorYear } from '@/types/vendors';
-import type { BudgetRequestProjectLinks } from '@/types/budget-request-links';
+import type { BudgetRequestProjectReport } from '@/types/budget-request-links';
 import { CONTRACT_METHOD_LABELS, isContractMethodCode } from '@/app/lib/contract-method';
 import { FUND_SIGNAL_LABELS, fundSearchEntries, fundSignals, fundsOfProject, latestYear, matchFundSearch } from '@/app/lib/funds';
 import { matchVendor, unpackVendorYear, type VendorRow } from '@/app/lib/vendors';
 import { clampText } from '@/app/lib/ai/tool-shaping';
 
-/** 概算要求の対象年度。ローダー（fs を使う）側の BUDGET_REQUEST_LINKS_FY と同じ値。ブラウザ実装はこちらを使う */
-export const BUDGET_REQUEST_FY = 2027;
 export const RECIPIENT_LIMIT = 20;
 export const FUND_SEARCH_LIMIT = 10;
 export const VENDOR_SEARCH_LIMIT = 10;
@@ -166,26 +164,34 @@ export function shapeVendor(v: Vendor) {
 }
 
 /** 事業の来年度概算要求（レビューシートの要求額と財務省明細表の突き合わせ） */
-export function shapeBudgetRequest(pid: string, links: BudgetRequestProjectLinks | null, requestedFY: number) {
-  if (!links) return { pid, requestedFY, coverage: 'not-crawled' as const, items: [], notes: ['この事業の府省は原資料を取得できていない'] };
-  const COVERAGE_NOTE: Record<BudgetRequestProjectLinks['coverage'], string> = {
-    linked: '明細表の 目 と対応づけできた',
+export function shapeBudgetRequest(links: BudgetRequestProjectReport) {
+  const { pid, requestedFY, sheetYear, rsNextRequestFY, projectRequest } = links;
+  const COVERAGE_NOTE: Record<BudgetRequestProjectReport['coverage'], string> = {
+    linked: '明細表と対応する目がある',
     'no-match': '府省の明細表は取得済みだが、この事業の 目 に一致する行が無い',
     'not-crawled': 'この府省の原資料をまだ取得できていない',
-    'no-line-items': 'この事業のレビューシートに 目 の明細が無い',
+    'no-line-items': 'この事業で科目の照合に使える当初予算の目がない',
+    unavailable: '科目の対応表を取得できない',
   };
   return {
-    pid,
-    requestedFY,
+    pid, requestedFY, projectRequest, sheetYear, rsNextRequestFY,
     coverage: links.coverage,
     notes: [
-      COVERAGE_NOTE[links.coverage],
-      'rsBudgetYen = レビューシートの当初予算（目から受けている額）、rsNextRequestYen = レビューシートの翌年度要求額、requestYen / previousYen = 財務省明細表の 目 全体の要求額と前年度額（事業単位ではなく 目 単位）',
+      `${requestedFY}年度の事業全体の要求額は projectRequest.amountYen（円、RS 2-1）。成立予算・執行額とは区別する。`,
+      'status は reported が金額の記載あり（0円を含む）、blank が要求欄の空欄、no-row が前年度行なし、unverified が未確認。null を0円や要求なしと扱わない。',
+      `科目の照合状況（coverage）は事業の要求の有無を表さない。${COVERAGE_NOTE[links.coverage]}。`,
+      ...(links.items.some(i => i.missingRequestRows || i.missingPreviousRows)
+        ? ['明細表の missingRequestRows / missingPreviousRows は各年の金額を確認できない行数。1行でもあれば記載分として示し、前年比を出さない。']
+        : []),
+      ...(sheetYear === null ? [] : [
+        `RS 2-2の科目別内訳は記載分のみ（全行空欄ならnull）。rsBudgetYen は${sheetYear}年度当初、rsNextRequestYen は${rsNextRequestFY}年度要求。明細表の requestYen / previousYen は複数事業で共有し得る目全体の${requestedFY}年度通常要求額 / ${requestedFY - 1}年度予算額。事業額に加算・代用しない。`,
+      ]),
     ],
     items: links.items.map(i => ({
       ministry: i.ministry, organization: i.organization, kou: i.kou, moku: i.moku,
       rsBudgetYen: i.rsBudgetYen, rsNextRequestYen: i.rsNextRequestYen,
       requestYen: i.requestYen, previousYen: i.previousYen, rows: i.rows, matchedBy: i.matchedBy,
+      missingRequestRows: i.missingRequestRows, missingPreviousRows: i.missingPreviousRows,
       source: { url: i.url, page: i.page, documentTitle: i.documentTitle },
     })),
     unmatched: links.unmatched,

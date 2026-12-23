@@ -1,5 +1,5 @@
 import { POLICY_CATEGORY_LABELS, RECOMMENDATION_ORDER, IMPROVEMENT_ACTION_ORDER } from '@/app/lib/policy-evaluation';
-import { AMOUNT_FILTERS, type AmountFilter } from '@/app/lib/quality-amounts';
+import { amountFilterOptions, type AmountFilter } from '@/app/lib/quality-amounts';
 import type { RangeInputs } from '@/app/lib/quality-filter-range';
 import type { SortField, SortDir } from '@/client/components/quality/score-meta';
 
@@ -56,8 +56,7 @@ export function readQualityList(p: URLSearchParams, request: boolean): QualityLi
     scoreRange: bands.find(v => v === p.get('band')) ?? 'all',
     distMetric: metrics.find(v => v === p.get('metric')) ?? 'overallScore',
     rangeInputs,
-    amountFilter: (Object.keys(AMOUNT_FILTERS) as AmountFilter[]).find(k =>
-      k === p.get('amount') && (k === 'requestBlank') === request) ?? 'all',
+    amountFilter: amountFilterOptions(request).find(k => k === p.get('amount')) ?? 'all',
     listSort: readSort(p, 'sort', LIST_SORT),
     topicSort: readSort(p, 'topicSort', BUDGET_SORT),
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
@@ -82,7 +81,7 @@ export function writeQualityList(p: URLSearchParams, state: QualityListState, re
   put('category', state.selectedCategory);
   put('band', state.scoreRange !== 'all' ? state.scoreRange : '');
   put('metric', state.distMetric !== 'overallScore' ? state.distMetric : '');
-  put('amount', state.amountFilter !== 'all' && (state.amountFilter === 'requestBlank') === request ? state.amountFilter : '');
+  put('amount', state.amountFilter !== 'all' && amountFilterOptions(request).includes(state.amountFilter) ? state.amountFilter : '');
   for (const [key, values] of [['recommendation', state.selectedRecommendation], ['action', state.selectedAction]] as const) {
     p.delete(key);
     for (const value of values) p.append(key, value);

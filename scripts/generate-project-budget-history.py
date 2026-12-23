@@ -43,18 +43,31 @@ def amount(value):
     return int(number)
 
 
-def build_projects(rows, sheet_year=2025, project_names=None):
+def build_projects(rows, sheet_year=2025, project_names=None, omitted_fiscal_years=None):
     projects = {}
     seen = set()
+    source_years = {}
     for raw in rows:
         row = {unicodedata.normalize('NFKC', k).strip(): v for k, v in raw.items()}
         if row.get('事業年度') != str(sheet_year):
             raise ValueError('Unexpected RS sheet year')
-        if not any(row.get(field, '').strip() for field in FIELDS.values()):
-            continue  # 会計内訳行。合計を二重計上しない。
-        pid, year = row['予算事業ID'], int(row['予算年度'])
-        if not pid.isdigit() or not sheet_year - 5 <= year <= sheet_year:
+        # 全合計欄が空の年度も、年度行なしと区別する。年度自体が空の基本情報行もある。
+        pid = row['予算事業ID']
+        if not pid.isdigit():
+            raise ValueError(f'Invalid project ID: {pid}')
+        years = source_years.setdefault(pid, set())
+        has_totals = any(row.get(field, '').strip() for field in FIELDS.values())
+        raw_year = row['予算年度'].strip()
+        if not raw_year:
+            if has_totals:
+                raise ValueError(f'Missing fiscal year: {pid}')
+            continue
+        year = int(raw_year)
+        if not sheet_year - 5 <= year <= sheet_year:
             raise ValueError(f'Unexpected project/year: {pid}/{year}')
+        years.add(year)
+        if not has_totals:
+            continue  # 会計内訳行・合計欄がすべて空の行は予算推移に含めない。
         if (pid, year) in seen:
             raise ValueError(f'Duplicate project/year: {pid}/{year}')
         seen.add((pid, year))
@@ -70,6 +83,11 @@ def build_projects(rows, sheet_year=2025, project_names=None):
         projects.setdefault(pid, []).append(point)
     for points in projects.values():
         points.sort(key=lambda point: point['fiscalYear'])
+    if omitted_fiscal_years is not None:
+        for pid, years in source_years.items():
+            omitted = sorted(y for y in years if (pid, y) not in seen)
+            if omitted or pid not in projects:
+                omitted_fiscal_years[pid] = omitted
     return projects
 
 
@@ -81,6 +99,7 @@ def main():
     source_zip = Path(f'data/download/RS_{sheet_year}/{name}.zip')
     source_csv = Path(f'data/year_{sheet_year}/{name}.csv')
     project_names = {}
+    omitted_fiscal_years = {}
     with source_csv.open(encoding='utf-8-sig', newline='') as f:
         rows = csv.DictReader(f)
         headers = {unicodedata.normalize('NFKC', k).strip() for k in rows.fieldnames}
@@ -88,7 +107,7 @@ def main():
         missing = set(FIELDS.values()) - headers - {FIELDS['carryoverToNext']}
         if missing:
             raise ValueError(f'Missing summary columns: {sorted(missing)}')
-        projects = build_projects(rows, sheet_year, project_names)
+        projects = build_projects(rows, sheet_year, project_names, omitted_fiscal_years)
     if not projects:
         raise ValueError('No project history found')
     data = {
@@ -99,6 +118,7 @@ def main():
         'hasCarryoverToNextColumn': FIELDS['carryoverToNext'] in headers,
         'projectNames': project_names,
         'projects': projects,
+        'omittedFiscalYears': omitted_fiscal_years,
     }
     output = Path(f'public/data/rs{sheet_year}-project-budget-history.json')
     encoded = json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')

@@ -39,6 +39,7 @@ export const MCP_INSTRUCTIONS = [
   RS_EDITION_NOTE,
   '成果目標と実績は get_project_indicators で確認してください。各指標の単位と年度別の値を使い、未記載とゼロを区別してください。',
   '1事業の年度別の予算・補正・繰越・執行は get_project_budget_history に事業IDを渡して確認します。前年度からの繰越額を当年度の補正予算に含めないでください。',
+  'get_budget_request の事業要求額は projectRequest.amountYen と status で確認します。目全体の額と分け、空欄や科目の不一致から要求なしと判断しないでください。',
   'AI 評価は独自基準による試行です。評価一覧の総合点は overallScore、報告書の品質指標は totalScore です。政府の公式評価ではありません。scoredFindingWithheld は点数に含まれる所見の一部を保留中です。',
   `回答で数字を示すときは「${ATTRIBUTION_TEXT}」と出典を明記してください。`,
   '進め方: search_projects / search_recipients で候補を探し、get_project_detail・get_subcontract_chain・get_quality_scores で深掘りし、条件が固まったら run_sankey_query で件数・金額を確かめます。',

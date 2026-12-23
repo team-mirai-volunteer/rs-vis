@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import type { BudgetRequestDataset, RequestAmount } from '../types/budget-requests';
+import type { BudgetRequestLinksFile } from '../types/budget-request-links';
+import { sha256 } from './generate-budget-request-links';
+import catalog from '../public/rs-csv-links.json';
 import { isCurrentRequestDocument, isCurrentRequestSource, officialUrl } from './budget-requests-discover';
 
 export function validateBudgetRequests(data: BudgetRequestDataset): string[] {
@@ -41,12 +44,39 @@ export function validateBudgetRequests(data: BudgetRequestDataset): string[] {
   if (data.coverage.discoveredDocuments !== data.documents.length || data.coverage.records !== data.records.length) errors.push('Coverage counts disagree');
   return errors;
 }
+/** 明細と対応表は同じ更新で配布する。原票のないCIでも年度と両方の入力を検証できる。 */
+export function validateBudgetRequestLinks(data: BudgetRequestDataset, digest: string, links: BudgetRequestLinksFile): string[] {
+  const errors: string[] = [];
+  if (links.schemaVersion !== 1 || links.requestedFY !== data.requestedFY || links.sheetYear !== data.requestedFY - 1) {
+    errors.push('Budget request links fiscal year mismatch');
+  }
+  const { sources, stats } = links;
+  if (sources?.requestsSha256 !== digest || sources.requestsGeneratedAt !== data.generatedAt) {
+    errors.push('Budget request dataset changed. Run npm run generate-budget-request-links');
+  }
+  const rs = catalog.files.find(f => f.sheetYear === data.requestedFY - 1 && f.code === '2-2');
+  if (!rs || sources?.rsCsvSha256 !== rs.csvSha256 || sources.rsZipSha256 !== rs.sha256 || sources.rsUrl !== rs.url) {
+    errors.push('RS 2-2 source differs from public/rs-csv-links.json');
+  }
+  const entries = Object.values(links.byPid);
+  const matched = entries.reduce((count, entry) => count + entry.items.length, 0);
+  const missing = entries.reduce((count, entry) => count + entry.unmatched.length, 0);
+  if (!matched || stats.projects !== entries.length || stats.matchedKeys !== matched || stats.keys !== matched + missing
+      || stats.linked !== entries.filter(entry => entry.items.length).length) {
+    errors.push('Budget request link counts disagree or no projects linked');
+  }
+  return errors;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const year = Number(process.argv[2] ?? '2027');
   if (!Number.isInteger(year) || year < 2020 || year > 2100) throw new Error('Invalid year');
-  const data = JSON.parse(gunzipSync(readFileSync(`public/data/budget-requests-${year}.json.gz`)).toString('utf8')) as BudgetRequestDataset;
-  const errors = validateBudgetRequests(data);
+  const raw = gunzipSync(readFileSync(`public/data/budget-requests-${year}.json.gz`));
+  const data: BudgetRequestDataset = JSON.parse(raw.toString('utf8'));
+  const links: BudgetRequestLinksFile = JSON.parse(gunzipSync(readFileSync(`public/data/budget-request-links-${year}.json.gz`)).toString('utf8'));
+  const errors = [...validateBudgetRequests(data), ...validateBudgetRequestLinks(data, sha256(raw), links)];
+  if (data.requestedFY !== year) errors.push('Unexpected requested fiscal year');
   if (!data.records.length || !data.coverage.ministries) errors.push('No extracted requests or ministry catalogue; do not publish an empty replacement');
   if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
-  else console.log(`Budget requests validated: ${data.documents.length} source documents, ${data.records.length} records. Coverage remains partial.`);
+  else console.log(`Budget requests validated: ${data.documents.length} source documents, ${data.records.length} records, ${links.stats.linked} projects linked (RS ${links.sheetYear}). Coverage remains partial.`);
 }

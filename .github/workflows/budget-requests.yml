@@ -79,6 +79,14 @@ jobs:
             data/budget-requests/sources/
             !data/budget-requests/sources/*.tmp
           retention-days: 30
+      - name: Refresh RS links when the request dataset changed
+        if: steps.acquisition-plan.outputs.run == 'true'
+        run: |
+          if ! git diff --quiet HEAD -- public/data/budget-requests-2027.json.gz; then
+            python3 tools/check-rs-csv-links.py --save-zip 2026 2-2
+            python3 scripts/extract-rs-csv.py 2026
+            npm run generate-budget-request-links
+          fi
       - name: Gate candidate and publish update PR
         if: steps.acquisition-plan.outputs.run == 'true'
         # Tests/typecheck/data validation run on the exact candidate before every non-force push.
@@ -93,4 +101,5 @@ jobs:
             data/budget-requests/sources/last-run-2027.json
             data/budget-requests/sources/checkpoint-2027.json.gz
             public/data/budget-requests-2027.json.gz
+            public/data/budget-request-links-2027.json.gz
           retention-days: 30

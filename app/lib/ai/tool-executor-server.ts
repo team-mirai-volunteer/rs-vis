@@ -31,7 +31,7 @@ import { policyScoreFields } from '@/app/lib/api/policy-evaluations-loader';
 import { loadSankeyPolicyScores } from '@/app/lib/api/sankey-policy-scores';
 import type { SankeyPolicyScores } from '@/app/lib/sankey-query';
 import { loadVendors } from '@/app/lib/api/vendors-loader';
-import { BUDGET_REQUEST_LINKS_FY, budgetRequestLinksFor } from '@/app/lib/api/budget-request-links-loader';
+import { budgetRequestReport } from '@/app/lib/api/budget-request-links-loader';
 import { toVendorRow } from '@/app/lib/vendors';
 import { shapeBudgetRequest, shapeFund, shapeFundSearch, shapeProjectRecipients, shapeVendor, shapeVendorSearch } from '@/app/lib/ai/tool-shaping-extra';
 import { estimateTaxBurdenWith, searchTaxExpenditures, shapeBudgetRequestSearch } from '@/app/lib/ai/tool-shaping-secondary';
@@ -266,7 +266,7 @@ export const serverToolExecutor: ChatToolExecutor = {
   },
 
   getBudgetRequest(pid) {
-    return shapeBudgetRequest(pid, budgetRequestLinksFor(pid), BUDGET_REQUEST_LINKS_FY);
+    return shapeBudgetRequest(budgetRequestReport(pid));
   },
 
   // ── 補助ビュー: 概算要求の検索・租税特別措置・国民負担（整形は tool-shaping-secondary に委譲） ──

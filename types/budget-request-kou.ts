@@ -82,10 +82,10 @@ export interface RequestKouProject {
   ministry: string;
   /** その事業が使う、この項の目 */
   moku: string[];
-  /** RS 記載のその事業の当初予算（この項の目の分の合計） */
-  rsBudgetYen: number;
-  /** RS 記載のその事業の翌年度要求額（この項の目の分の合計） */
-  rsNextRequestYen: number;
+  /** RS 記載のその事業の当初予算（この項に対応した目の記載分） */
+  rsBudgetYen: number | null;
+  /** RS 記載のその事業の翌年度要求額（この項に対応した目の記載分） */
+  rsNextRequestYen: number | null;
 }
 
 export interface RequestKouDetail {

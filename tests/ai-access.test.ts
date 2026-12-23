@@ -62,6 +62,16 @@ test('MCP はツールの読み取り専用属性を返し、チャット限定�
   }
 });
 
+test('MCP の事業要求額は事業の合計。科目の照合年版と翌年度も明示する', async () => {
+  const result = await rpc('tools/call', { name: 'get_budget_request', arguments: { pid: '5516' } });
+  assert.ok(!result.isError);
+  const payload = JSON.parse(result.content[0].text);
+  assert.equal(payload.projectRequest?.amountYen, 297_977_000);
+  assert.equal(payload.projectRequest.requestedFY, 2027);
+  assert.equal(payload.rsNextRequestFY, payload.sheetYear + 1);
+  assert.match(payload.notes.join(' '), /目全体/);
+});
+
 test('MCP の租税特別措置は指定した適用年度を使い、未対応の年度を最新版に置き換えない', async () => {
   const search = (year?: string) => rpc('tools/call', {
     name: 'search_tax_expenditures', arguments: { q: '研究開発', year },

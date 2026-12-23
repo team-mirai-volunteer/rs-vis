@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 function requestData(amounts: (number | null)[][], missing = false) {
   const item = { ministry: '府省', organization: '本省', kou: '調査費', rsBudgetYen: 10, rsNextRequestYen: 15 };
   return {
-    requestedFY: 2027, sheetYear: 2026, coverage: 'linked',
+    pid: '6494', requestedFY: 2027, sheetYear: 2026, rsNextRequestFY: 2027, coverage: 'linked',
+    projectRequest: { sheetYear: 2026, fiscalYear: 2026, requestedFY: 2027, amountYen: 15, status: 'reported', sourceUrl: 'https://rssystem.go.jp/download-csv/2026' },
     items: amounts.map(([requestYen, previousYen], index) => ({
       ...item, moku: '調査項目' + index, requestYen, previousYen,
       rows: 1, page: 1, url: 'https://example.invalid/source.pdf', documentTitle: '概算要求', matchedBy: 'kou-moku',
@@ -56,7 +57,7 @@ test('収支を直接比較できない事業は、理由と確認対象を示�
 
 test('サンキー図の概算要求でも前年度0円と空欄を区別する', async ({ page }) => {
   await page.route('**/api/budget-request-links/1', route => route.fulfill({
-    json: requestData([[130, 0], [null, 50], [50, null]]),
+    json: { ...requestData([[130, 0], [null, 50], [50, null]]), pid: '1' },
   }));
   await page.goto('/budget-sankey?year=2024&b=initial&sel=project-budget-1');
   const block = page.getByTestId('unified-side-panel').getByRole('region', { name: '2027年度概算要求' });
