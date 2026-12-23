@@ -37,7 +37,8 @@ export function relatedNodeIds(links: SankeyLink[], selectedId: string, nodes: U
     const related = relatedAwardIds({ nodes, links }, [selected]);
     if (related) return related;
   }
-  const related = relatedByLinks(links, selectedId);
+  const related = relatedByLinks(selected?.details.column === 'account'
+    ? links.filter(l => l.inferred !== 'award-office') : links, selectedId);
   const twins = projectTwins(nodes, related);
   // 予算と支出の間に線がない事業をまとめてたどる。事業数だけ全リンクを走査しない。
   if (twins.size) {
@@ -118,6 +119,8 @@ export function descendantsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[
       projectRatios.set(n.details.projectId, ratio);
     }
     for (const l of outs) {
+      // 発注所管に対する参照は、その所管を選択した場合に限って表示する。
+      if (l.inferred === 'award-office' && n.id !== selectedId) continue;
       let share = ratio;
       const contracts = nodeById.get(l.target)?.details.award?.contracts;
       if (contracts?.length && n.details.column === 'recipient' && projectRatios.size) {
@@ -182,6 +185,7 @@ export function ancestorsByColumn(nodes: UnifiedViewNode[], links: SankeyLink[],
     const w = weight.get(n.id);
     if (!w) continue;
     if (seeds && n.details.column === 'recipient') continue;
+    if (selected?.details.award?.fiscalEvidence && n.id !== selectedId) continue;
     const ins = incoming.get(n.id) ?? [];
     const total = ins.reduce((s, l) => s + l.value, 0);
     if (total <= 0) continue;

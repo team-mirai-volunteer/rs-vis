@@ -33,10 +33,12 @@ export function presetOf(visible: UnifiedColumn[], available: UnifiedColumn[] = 
 export function UnifiedViewSelect({
   visibleColumns,
   availableColumns,
+  isRequest = false,
   onChange,
 }: {
   visibleColumns: UnifiedColumn[];
   availableColumns: UnifiedColumn[];
+  isRequest?: boolean;
   onChange: (preset: UnifiedPreset, columns: UnifiedColumn[]) => void;
 }) {
   const preset = presetOf(visibleColumns, availableColumns);
@@ -53,7 +55,7 @@ export function UnifiedViewSelect({
       >
         {(Object.keys(UNIFIED_PRESET_LABELS) as UnifiedPreset[]).map(p => (
           <option key={p} value={p}>
-            {UNIFIED_PRESET_LABELS[p]}
+            {isRequest && p === 'mof' ? '要求書のみ' : UNIFIED_PRESET_LABELS[p]}
           </option>
         ))}
       </select>

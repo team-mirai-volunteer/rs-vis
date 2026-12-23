@@ -16,6 +16,7 @@ import { ancestorsByColumn, descendantsByColumn, relatedThroughAggregates } from
 import { awardColumnsToReveal } from '@/app/lib/unified-budget/node-search';
 import { formatMinistryShare, ministryShares } from '@/app/lib/unified-budget/ministry-shares';
 import { BudgetHistoryButton } from './BudgetHistoryButton';
+import { RequestFacts } from './RequestFacts';
 import { selectionPan, type SelectionAnchor } from '@/app/lib/unified-budget/selection-viewport';
 import { columnIndex } from '@/app/lib/unified-budget/transform';
 import { twinConnectorPath, twinConnectors, type TwinConnector } from '@/app/lib/unified-budget/twin-connectors';
@@ -30,11 +31,13 @@ import { formatBudgetFromYen } from '@/client/lib/formatBudget';
 import { FLOW_SCALE_BASE, FLOW_SCALE_DEFAULT } from '@/client/lib/unified-flow-scale';
 import { UnifiedSearch } from './UnifiedSearch';
 import { UnifiedAwardList } from './UnifiedAwardList';
+import { RequestAwardEvidence } from './RequestAwards';
+import { EVIDENCE_LABELS, requiresAwardAllocation } from '@/app/lib/unified-budget/request-awards';
 import { useAiPageState } from '@/client/lib/ai/result-handler';
 import { sankeyPageState } from '@/client/lib/ai/sankey-page-state';
 import Link from 'next/link';
 import { qualityDetailUrl } from '@/app/lib/quality-detail';
-import { projectVendorsUrl } from '@/app/lib/rs-fiscal-year';
+import { projectVendorsUrl, requestYearKey } from '@/app/lib/rs-fiscal-year';
 import { insuranceForNode, type InsuranceSummary } from '@/app/lib/tax-burden/insurance';
 import { insuranceQuery } from '@/types/insurance-accounts';
 import type { ReactNode } from 'react';
@@ -157,6 +160,7 @@ export function UnifiedSankeyChart({
   /** 政策評価スコアの取得状況（絞り込み欄の補足表示用） */
   scoreStatus?: UnifiedScoreStatus;
 }) {
+  const isRequest = basis === 'request' || (basis === 'ministry' && rsAmountKind === 'request');
   const columnLabels = unifiedColumnLabels(basis);
   const containerRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 1900, height: 900 });
@@ -176,15 +180,10 @@ export function UnifiedSankeyChart({
   const [showMinimap, setShowMinimap] = useState(false);
   const minimapRef = useRef<HTMLCanvasElement>(null);
   const minimapDragging = useRef(false);
-  // 既定幅 520px・上限 960px（sm 未満はボトムシートになり幅は使わない）。上端はコントロール行の下
-  const sidePanel = useSidePanel({ side: 'left', viewportWidth: viewport.width, defaultWidth: 520, maxWidth: 960 });
   const panelTop = sidePanelTopOffset ?? (viewport.width >= 640 ? CONTROL_ROW_PX : SEARCH_ROW_PX);
   // 横向きでは件数の操作欄の下に見出しさえ入らない場合がある。図はシートを畳んで操作する。
   const fullHeightSheet = viewport.width > viewport.height && viewport.height - panelTop - SIDE_PANEL_INSET < 300;
   const sheetMode = fullHeightSheet ? 'full' : viewport.width < 640 ? 'adjustable' : undefined;
-  // シートを表示している間、図の横幅は狭めない。
-  const panelOpenWidth =
-    selectedId !== null && !sidePanel.collapsed && !sheetMode ? sidePanel.effectiveWidth + SIDE_PANEL_INSET * 2 : 0;
   const [isEditingZoom, setIsEditingZoom] = useState(false);
   const [zoomInputValue, setZoomInputValue] = useState('');
   const panStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
@@ -336,7 +335,15 @@ export function UnifiedSankeyChart({
     return browseNodes.find(n => n.id === selectedId) ?? null;
   }, [selectedNode, browseNodes, selectedId]);
   const selectedDetails = selectedPanelNode?.details;
-  const selectedInsurance = selectedPanelNode && insuranceForNode(selectedPanelNode, budgetYear);
+  const isRequestAward = !!selectedDetails?.award?.fiscalEvidence;
+  // 落札列の件名と価格がパネルの横に収まるよう、最右列のラベル幅を残す。
+  const sidePanel = useSidePanel({
+    side: 'left', viewportWidth: viewport.width, defaultWidth: 520, maxWidth: 960,
+    reserveWidth: isRequestAward && !sheetMode ? UNIFIED_LAYOUT.margin.right + SIDE_PANEL_INSET * 2 : undefined,
+  });
+  const panelOpenWidth =
+    selectedId !== null && !sidePanel.collapsed && !sheetMode ? sidePanel.effectiveWidth + SIDE_PANEL_INSET * 2 : 0;
+  const selectedInsurance = basis !== 'request' && selectedPanelNode ? insuranceForNode(selectedPanelNode, budgetYear) : null;
   const isBudgetAccount = selectedDetails?.column === 'account' && selectedDetails.revenueAmount !== undefined;
 
   const descendantColumns = useMemo(() => (selectedId ? descendantsByColumn(browseNodes, browseLinks, selectedId) : new Map<UnifiedColumn, UnifiedViewNode[]>()), [browseNodes, browseLinks, selectedId]);
@@ -353,8 +360,13 @@ export function UnifiedSankeyChart({
     const merged = new Map<UnifiedColumn, UnifiedViewNode[]>();
     for (const [column, items] of ancestorColumns) merged.set(column, items);
     for (const [column, items] of descendantColumns) merged.set(column, items);
+    // 通常の検索と同様、落札列を隠していても所管から案件を選んで列を開ける。
+    if (isRequest && selectedDetails?.column === 'ministry' && !merged.has('award')) {
+      const awards = filteredNodes.filter(n => n.details.award?.fiscalEvidence && n.details.ministry === selectedDetails.ministry);
+      if (awards.length) merged.set('award', awards.sort((a, b) => b.value - a.value));
+    }
     return UNIFIED_COLUMNS.filter(c => merged.has(c)).map(column => ({ column, items: merged.get(column) ?? [] }));
-  }, [ancestorColumns, descendantColumns]);
+  }, [ancestorColumns, descendantColumns, filteredNodes, selectedDetails, isRequest]);
   const shares = useMemo(() => ministryShares(
     selectedPanelNode, filteredNodes, browseLinks, orderedVisible, relatedColumnList,
   ), [selectedPanelNode, filteredNodes, browseLinks, orderedVisible, relatedColumnList]);
@@ -442,6 +454,7 @@ export function UnifiedSankeyChart({
    */
   const hasOverview = !!selectedDetails && (
     !nodeFactsEmpty(selectedDetails)
+    || (basis === 'request' && (selectedDetails.column === 'account' || selectedId?.startsWith('request-')))
     || (['account', 'ministry', 'organization', 'section', 'koumoku'].includes(selectedDetails.column) && downstreamPrograms.length > 0)
     || (isIndividualProject && selectedDetails.projectId !== undefined)
     || !!selectedDetails.aggregated
@@ -551,7 +564,7 @@ export function UnifiedSankeyChart({
         <span title={share ? item.name : undefined} className={cn('text-xs text-mirai-text-secondary',
           share ? 'line-clamp-2 min-w-0 whitespace-normal break-all' : 'truncate')}>{others?.label ?? item.name}</span>
         <span className="flex shrink-0 items-baseline justify-end gap-2 text-[11px] tabular-nums text-mirai-text-muted">
-          <span>{formatBudgetFromYen(item.value)}</span>
+          <span>{selectedDetails?.award?.fiscalEvidence ? '発注所管' : formatBudgetFromYen(item.value)}</span>
           {share && <span className="w-[5.5em] text-right text-xs font-semibold text-primary-accent">{formatMinistryShare(item.value, share.total)}</span>}
         </span>
       </Button>
@@ -613,9 +626,17 @@ export function UnifiedSankeyChart({
   }) : null, [selectedNode]);
   useLayoutEffect(() => {
     if (!selectionAnchor || viewport.height <= 0) return;
-    setPan(p => selectionPan({ pan: p, zoom: zoomRef.current, current: selectionAnchor,
-      width: viewport.width, height: viewport.height, panelWidth: panelOpenWidth }));
-  }, [selectionAnchor, viewport.width, viewport.height, panelOpenWidth]);
+    setPan(p => {
+      const next = selectionPan({ pan: p, zoom: zoomRef.current, current: selectionAnchor,
+        width: viewport.width, height: viewport.height, panelWidth: panelOpenWidth });
+      if (!isRequestAward) return next;
+      // 小画面は列送りと同じ左端に揃える。横に詳細がある場合は価格が切れる分だけ移動する。
+      const left = panelOpenWidth + UNIFIED_LAYOUT.margin.left - (selectionAnchor.x - UNIFIED_LAYOUT.nodeWidth / 2) * zoomRef.current;
+      const right = viewport.width - (selectionAnchor.x + UNIFIED_LAYOUT.margin.right) * zoomRef.current;
+      const x = viewport.width < 640 ? left : Math.max(left, Math.min(next.x, right));
+      return x === next.x ? next : { ...next, x };
+    });
+  }, [selectionAnchor, viewport.width, viewport.height, panelOpenWidth, isRequestAward]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -639,6 +660,7 @@ export function UnifiedSankeyChart({
    */
   const columnHeader = (column: UnifiedColumn): { label: string; measure?: string } => {
     const base = columnLabels[column];
+    if (column === 'award' && isRequest) return { label: `${base}_${budgetYear}`, measure: '対象年度は推定・落札価格' };
     if (column === 'revenue') return { label: `${base}_${budgetYear}`, measure: `${revenueMeasure}・会計間受入含む` };
     if (column === 'program') {
       const measure = rsAmountKind === 'request' ? '翌年度要求額' : rsMeasureLabel ?? (isExecutionYear ? '歳出予算現額' : '当初予算');
@@ -649,6 +671,7 @@ export function UnifiedSankeyChart({
     if (column === 'award') return isExecutionYear
       ? { label: `${base}`, measure: '支出額のうち落札と照合できた分' }
       : { label: `${base}_${budgetYear}`, measure: '前年度の契約から推定・税込の落札価格（事業の予算まで）' };
+    if (basis === 'request' && column === 'account') return { label: `${base}_${budgetYear}`, measure: '概算要求等・繰入含む' };
     return { label: `${base}_${budgetYear}`, measure: basisMeasureLabel ?? '当初予算' };
   };
 
@@ -741,7 +764,8 @@ export function UnifiedSankeyChart({
         setHovered(null);
       }}
     >
-      <svg data-testid={testId('unified-canvas')} width={width} height={layout.contentHeight} style={{ position: 'absolute', left: pan.x, top: pan.y, display: 'block', transform: `scale(${zoom})`, transformOrigin: '0 0' }} role="img" aria-label="歳入から会計・所管・項・目を経てRS事業・支出先に至る予算の流れ">
+      <svg data-testid={testId('unified-canvas')} width={width} height={layout.contentHeight} style={{ position: 'absolute', left: pan.x, top: pan.y, display: 'block', transform: `scale(${zoom})`, transformOrigin: '0 0' }} role="img"
+        aria-label={isRequest ? `${budgetYear}年度の概算要求と事業${visibleColumns.includes('award') ? '、この年度向けと推定した落札' : ''}` : '歳入から会計・所管・項・目を経てRS事業・支出先に至る予算の流れ'}>
         <g>
           {orderedVisible.map(column => {
             const index = displayColumnIndex.get(column) ?? 0;
@@ -760,7 +784,12 @@ export function UnifiedSankeyChart({
                   )}
                 </text>
                 <text x={x} y={headerY} fontSize={compactHeaders && column === 'program' ? 10 : 11} style={{ fill: 'var(--mirai-text-muted)' }}>
-                  {formatBudgetFromYen(columnTotal.get(index) ?? 0)}
+                  {basis === 'request' && column === 'account' && '表示計 '}
+                  {column === 'award' && isRequest
+                    ? `${browseNodes.filter(n => n.details.column === 'award').length}件（単価契約を含む）`
+                    : formatBudgetFromYen(columnTotal.get(index) ?? 0)}
+                  {basis === 'request' && column === 'account' && !filter.includeCollapsedAccounts
+                    && (!filter.accountTypes.length || filter.accountTypes.includes('special')) && '（2特会除く）'}
                   {column === 'program' && <tspan style={{ fill: 'var(--primary-accent)' }}> (RS事業 {formatBudgetFromYen(rsTotal)})</tspan>}
                 </text>
               </g>
@@ -775,16 +804,19 @@ export function UnifiedSankeyChart({
             const dim = offSelection || offHover;
             const isHovered = hoveredLink === link;
             // 落札との照合が推定（件名が似ているだけ）の帯は、薄く塗って点線で縁取る
-            const estimated = link.inferred === 'procurement';
+            const officeAward = link.inferred === 'award-office';
+            const estimated = link.inferred === 'procurement' || officeAward;
             const color = unifiedNodeColor(link.target.details);
             return (
               <path
                 key={`${link.source.id}-${link.target.id}-${i}`}
                 data-testid={testId('unified-link')}
                 data-estimated={estimated || undefined}
+                data-award-office={officeAward || undefined}
+                data-request-scaled={link.inferred === 'request-scale' || undefined}
                 d={mofRibbonPath(link)}
                 fill={color}
-                opacity={dim ? 0.06 : isHovered ? 0.5 : estimated ? 0.16 : 0.28}
+                opacity={dim ? 0.06 : isHovered || (officeAward && (related || hoveredRelated)) ? 0.7 : estimated ? 0.16 : 0.28}
                 {...(estimated ? { stroke: color, strokeWidth: 1, strokeDasharray: '4 3', strokeOpacity: dim ? 0.2 : 0.9 } : {})}
                 style={{ cursor: 'default' }}
                 onMouseEnter={mouseOnly((e: React.MouseEvent) => {
@@ -841,12 +873,15 @@ export function UnifiedSankeyChart({
             const dim = offSelection || offHover;
             const isSelected = selectedId === node.id;
             const isCategory = !!details?.kind && details.kind !== 'rs';
+            // 金額に比例した高さが1pxの行も、見た目と並びを保ったままクリックできるようにする。
+            const hitStroke = node.height < 6 ? (labelDensity === 'all' ? 8 : 3) : 0;
             return (
               <g
                 key={node.id}
                 data-testid={testId('unified-node')}
                 data-selected={isSelected ? 'true' : undefined}
                 data-column={testId(details?.column ?? '')}
+                data-node-id={testId(node.id)}
                 onMouseEnter={mouseOnly((e: React.MouseEvent) => {
                   setHovered(node);
                   setPointer({ x: e.clientX, y: e.clientY });
@@ -878,8 +913,8 @@ export function UnifiedSankeyChart({
                   rx={2}
                   fill={color}
                   opacity={dim ? 0.25 : 1}
-                  stroke={isSelected ? 'var(--mirai-text)' : details?.kind === 'transfer' ? 'var(--mirai-text-muted)' : undefined}
-                  strokeWidth={isSelected ? 1.5 : details?.kind === 'transfer' ? 1 : undefined}
+                  stroke={isSelected ? 'var(--mirai-text)' : details?.kind === 'transfer' ? 'var(--mirai-text-muted)' : hitStroke ? 'transparent' : undefined}
+                  strokeWidth={isSelected ? 1.5 : details?.kind === 'transfer' ? 1 : hitStroke || undefined}
                   strokeDasharray={!isSelected && details?.kind === 'transfer' ? '3 2' : undefined}
                 />
                 {showsLabel(node) && (
@@ -898,7 +933,8 @@ export function UnifiedSankeyChart({
                     opacity={dim ? 0.35 : 1}
                   >
                     {(() => {
-                      const { text, truncated } = truncateName(node.name, labelMaxChars.get(node.column) ?? 12);
+                      const name = details?.award?.fiscalEvidence ? shortAwardTitle(node.name) : node.name;
+                      const { text, truncated } = truncateName(name, labelMaxChars.get(node.column) ?? 12);
                       return (
                         <>
                           {text}
@@ -918,6 +954,7 @@ export function UnifiedSankeyChart({
         <div data-pan-disabled="true"
           className="absolute left-1/2 top-1/2 z-10 w-max max-w-[85%] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-mirai-border bg-card p-4 text-center text-sm text-mirai-text-secondary">
           <p role="status">{appliedFilter.awardScope === 'all' ? '条件に合う項目がありません。'
+            : isRequest && requiresAwardAllocation(appliedFilter) ? '落札の会計・事業は未確認です。会計区分や事業の条件を外して検索できます。'
             : appliedFilter.awardScope === 'exact' && !hasSpending ? 'この年度の落札と事業の対応はすべて推定です。'
               : '条件に合う落札がありません。'}</p>
           {appliedFilter.awardScope === 'exact' ? (
@@ -935,7 +972,7 @@ export function UnifiedSankeyChart({
       {!hovered && hoveredTwin && pointer && <TwinConnectorTooltip twin={hoveredTwin} x={pointer.x} y={pointer.y} />}
       {!hovered && hoveredLink && pointer && <UnifiedLinkTooltip link={hoveredLink} x={pointer.x} y={pointer.y} contractSheetYear={contractSheetYear} />}
       {/* 要求額の年度は、予算書（成立した当初予算）とRS（翌年度要求額）という基準の違う額をつないでいる。図の近くに常に出す */}
-      {rsAmountKind === 'request' && (
+      {!isRequest && rsAmountKind === 'request' && (
         <div data-testid={testId('unified-basis-notice')} className="pointer-events-none absolute bottom-2 left-2 z-10 max-w-md rounded border border-mirai-border bg-card/90 px-2 py-1 text-[11px] leading-relaxed text-mirai-text-subtle">
           {budgetYear}年度は、予算書の当初予算と、{rsSheetYear}年版レビューシートの翌年度要求額をつないでいます。成立した予算どうしの一致ではありません。
         </div>
@@ -946,6 +983,7 @@ export function UnifiedSankeyChart({
         <UnifiedSearch
           key={searchHistory.revision}
           restore={searchHistory.restore?.source === 'header' ? searchHistory.restore : undefined}
+          isRequest={isRequest}
           scope={filter.awardScope}
           filterQuery={filter.nameQuery}
           budgetYear={budgetYear}
@@ -967,7 +1005,7 @@ export function UnifiedSankeyChart({
           filterOpen={filterOpen}
           onToggleFilter={onToggleFilterOpen}
           onApplyQuery={(nameQuery, awardScope) => onFilterChange({ ...filter, nameQuery, awardScope })}
-          filterFields={<UnifiedFilterFields filter={filter} onFilterChange={onFilterChange} ministryOptions={ministryOptions} hasSpending={hasSpending} scoreStatus={scoreStatus} />}
+          filterFields={<UnifiedFilterFields filter={filter} onFilterChange={onFilterChange} ministryOptions={ministryOptions} hasSpending={hasSpending} isRequest={isRequest} scoreStatus={scoreStatus} />}
           trailing={searchAddon}
           filterActive={hasActiveUnifiedFilter(filter)}
           // 解除 × は条件だけを戻す。表示オプション（ギア側）は保つ
@@ -1047,12 +1085,16 @@ export function UnifiedSankeyChart({
                         <span className="text-xs text-mirai-text-subtle">{rsMeasureLabel}</span>
                       )}
                       <span className="text-lg font-bold text-mirai-text">{nodeAmountText(selectedPanelNode.value, selectedDetails)}</span>
-                      {selectedPanelNode.value !== 0 && <span className="hidden text-[11px] tabular-nums text-mirai-text-muted sm:inline">{Math.round(selectedPanelNode.value).toLocaleString()}円</span>}
+                      {selectedDetails.award?.fiscalEvidence && <span className="text-xs text-mirai-text-subtle">落札価格{selectedDetails.award.fiscalEvidence.unitContract && '（単価契約）'}</span>}
+                      {!selectedDetails.individualPrices && !selectedDetails.award?.fiscalEvidence && selectedPanelNode.value !== 0 && <span className="hidden text-[11px] tabular-nums text-mirai-text-muted sm:inline">{Math.round(selectedPanelNode.value).toLocaleString()}円</span>}
                       {isIndividualProject && selectedDetails.projectId !== undefined && (
                         <BudgetHistoryButton key={selectedDetails.projectId} pid={selectedDetails.projectId} name={selectedPanelNode.name} year={budgetYear} />
                       )}
                     </div>
                     {selectedDetails.linkedInflow != null && <InflowNote amount={selectedDetails.linkedInflow} />}
+                    {basis === 'request' && isIndividualProject && browseLinks.some(l => l.target === selectedId && l.inferred === 'request-scale') && (
+                      <p className="mt-1 text-xs leading-relaxed text-mirai-text-subtle">要求書の「目」の額に収めるため、事業への帯を比例縮小しています。事業額はレビューシートの記載額です。</p>
+                    )}
                     {!selectedNode && <div className="mt-1 text-[11px] text-stance-neutral">表示数の上限から溢れている、または非表示の列にあるため図には出ていません</div>}
                   </div>
                   {compactMinistry && hasOverview && (
@@ -1077,11 +1119,13 @@ export function UnifiedSankeyChart({
                           検索結果に戻る
                         </Button>
                       )}
-                      <AwardVendorLink award={selectedDetails.award} year={budgetYear} />
+                      {selectedDetails.award.fiscalEvidence
+                        ? <span className="text-xs font-semibold text-primary-accent">{budgetYear}年度向け · {EVIDENCE_LABELS[selectedDetails.award.fiscalEvidence.kind]}</span>
+                        : <AwardVendorLink award={selectedDetails.award} year={budgetYear} />}
                     </>
                   )}
                   {selectedDetails.kind && selectedDetails.kind !== 'rs' && (
-                    <span className="whitespace-nowrap rounded-full bg-mirai-surface-muted px-2 py-0.5 text-[11px] font-medium text-mirai-text">{UNIFIED_PROGRAM_KIND_LABELS[selectedDetails.kind]}</span>
+                    <span className="whitespace-nowrap rounded-full bg-mirai-surface-muted px-2 py-0.5 text-[11px] font-medium text-mirai-text">{basis === 'request' && selectedDetails.kind === 'outside' ? '翌年度要求額の未突合分' : UNIFIED_PROGRAM_KIND_LABELS[selectedDetails.kind]}</span>
                   )}
                   {selectedDetails.aggregated && <span className="whitespace-nowrap rounded-full border border-mirai-border bg-card px-2 py-0.5 text-[11px] font-medium text-mirai-text-subtle">集約</span>}
                   {selectedDetails.accountType && (
@@ -1098,8 +1142,8 @@ export function UnifiedSankeyChart({
                   {isIndividualProject && selectedDetails.projectId !== undefined && (
                     <span className="flex flex-wrap gap-x-3 text-xs text-primary-accent">
                       <Link prefetch={false} className="underline underline-offset-2"
-                        href={qualityDetailUrl(String(selectedDetails.projectId), String(rsSheetYear))}>
-                        評価一覧{!hasSpending && `（${rsSheetYear - 1}年度実績）`}
+                        href={qualityDetailUrl(String(selectedDetails.projectId), isRequest ? requestYearKey(budgetYear) : String(rsSheetYear))}>
+                        評価一覧{isRequest ? `（${budgetYear}年度要求）` : !hasSpending && `（${rsSheetYear - 1}年度実績）`}
                       </Link>
                       <Link prefetch={false} className="underline underline-offset-2"
                         href={projectVendorsUrl(selectedDetails.projectId, rsSheetYear)}>
@@ -1116,7 +1160,7 @@ export function UnifiedSankeyChart({
                   )}
                   {selectedDetails.sourceUrl && (
                     <a href={selectedDetails.sourceUrl} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-[11px] text-primary underline underline-offset-4 hover:text-primary-accent">
-                      {selectedDetails.revenueBasis === 'settlement' ? '決算書の出典' : '予算書の出典'}
+                      {basis === 'request' ? '概算要求の出典' : selectedDetails.revenueBasis === 'settlement' ? '決算書の出典' : '予算書の出典'}
                     </a>
                   )}
                   {selectedInsurance && (
@@ -1126,7 +1170,13 @@ export function UnifiedSankeyChart({
                       <span className={isBudgetAccount ? undefined : 'max-sm:hidden'}>保険料・給付の</span>内訳を見る
                     </Link>
                   )}
-                  {selectedDetails.column === 'koumoku' && (
+                  {selectedDetails.requestKouId && (
+                    <Link prefetch={false} href={`/budget-requests?kou=${selectedDetails.requestKouId}`}
+                      className="whitespace-nowrap text-xs text-primary-accent underline underline-offset-2">
+                      概算要求の項を開く
+                    </Link>
+                  )}
+                  {basis !== 'request' && selectedDetails.column === 'koumoku' && (
                     <a href={`/mof-kou-moku?year=${budgetYear}`} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-[11px] text-primary underline underline-offset-4 hover:text-primary-accent">
                       科目別内訳で開く
                     </a>
@@ -1140,7 +1190,9 @@ export function UnifiedSankeyChart({
                   （窓の高さ − ヘッダー）。1366×768（約 700px）では 62% で上段を収め、720px 窓（約 650px）では下段のタブが数行しか見えなくなるので 50% に抑える。文字の大きさはラベル文字サイズ（fontPx）に連動して各セクションが決める */}
               <div id={compactMinistry ? 'ministry-overview' : undefined} hidden={compactMinistry && expandedMinistry !== selectedId}
                 className={cn('flex-shrink-0 overflow-y-auto p-4 pb-0', (isBudgetAccount || compactMinistry) && 'max-sm:pt-2')} style={{ maxHeight: sheetMode ? '35%' : viewport.height >= 900 ? '60%' : viewport.height >= 760 ? '55%' : viewport.height >= 680 ? '62%' : '50%' }}>
-                <NodeFacts details={selectedDetails} insurance={selectedInsurance} />
+                <NodeFacts details={selectedDetails} insurance={selectedInsurance} request={basis === 'request'} />
+                {basis === 'request' && selectedId && !(selectedDetails.column === 'ministry' && filter.accountTypes.length === 1 && filter.accountTypes[0] === 'special') &&
+                  <RequestFacts id={selectedId} />}
                 {/* 支出先そのものの説明（法人番号・受注額・府省・契約方式）。支出先ノードは名前と金額しか持たないので API で引く */}
                 {selectedDetails.column === 'recipient' && !selectedDetails.aggregated && contractSheetYear !== null && selectedPanelNode &&
                   <UnifiedRecipientProfile name={selectedPanelNode.name} sheetYear={contractSheetYear} corporateNumber={selectedDetails.representativeCorporateNumber} scaleFont={px => Math.round((px * fontPx) / 11)} />}
@@ -1165,7 +1217,7 @@ export function UnifiedSankeyChart({
                 )}
                 {selectedDetails.aggregatedTop && selectedDetails.aggregatedTop.length > 0 && (
                   <div className="mt-2 border-t border-border pt-2">
-                    <div className="mb-1 text-[11px] text-mirai-text-muted">内訳（金額の大きい順）</div>
+                    <div className="mb-1 text-[11px] text-mirai-text-muted">{selectedDetails.individualPrices ? '落札価格（単価契約を含む）' : '内訳（金額の大きい順）'}</div>
                     {selectedDetails.aggregatedTop.map(member => (
                       <Button key={member.id} variant="ghost" onClick={() => onSelect(member.id)} className="flex h-auto w-full justify-between gap-3 rounded-md px-1 py-0.5 text-left text-xs font-normal text-mirai-text-secondary hover:bg-mirai-surface">
                         <span className="truncate">{member.name}</span>
@@ -1243,8 +1295,13 @@ export function UnifiedSankeyChart({
                     ) : activeTab === 'recipient' && !relatedColumnList.some(t => t.column === 'recipient') ? (
                       isIndividualProject ? <NoRecipientsNote /> : <p className="py-2 text-xs text-mirai-text-muted">支出先の記載はありません。</p>
                     ) : activeTab === 'award' && activeRows ? (
-                      <UnifiedAwardList key={`${budgetYear}-${selectedPanelNode.id}-${searchHistory.revision}`} items={activeRows.items}
-                        budgetYear={budgetYear} restore={restoredList} onSelect={selectAward} />
+                      <>
+                        {isRequest && <p className="py-1.5 text-xs text-mirai-text-subtle">
+                          この所管で{budgetYear}年度向けと推定した落札です。会計・事業との対応は未確認です。
+                        </p>}
+                        <UnifiedAwardList key={`${budgetYear}-${selectedPanelNode.id}-${searchHistory.revision}`} items={activeRows.items}
+                          budgetYear={budgetYear} restore={restoredList} onSelect={selectAward} />
+                      </>
                     ) : activeRows?.items.slice(0, PANEL_ROW_LIMIT)
                       .map(item => renderPanelRow(item))}
                   </div>
@@ -1324,7 +1381,15 @@ function InflowNote({ amount }: { amount: number }) {
   </div>;
 }
 
+/** 年度は列見出しに表示。似た件名でブロック・規格が切れないようにする。正式件名は詳細に残す。 */
+function shortAwardTitle(title: string) {
+  return title.replace(/^(?:令和[９9]|2027)年度\s*/, '')
+    .replace('労働保険の年度更新申告書の封入・封緘・発送等業務', '労働保険申告書の発送')
+    .replace('リサイクルＰＰＣ用紙供給契約（単価契約）', '再生PPC用紙 ');
+}
+
 function nodeAmountText(value: number, details?: UnifiedViewDetails) {
+  if (details?.individualPrices) return '単価契約を含むため合算なし';
   if (details?.budgetAmountStatus === 'blank') return '記載なし';
   if (details?.budgetAmountStatus === 'no-row') return '年度行なし';
   if (details?.budgetAmountStatus === 'unverified') return '未確認';
@@ -1340,7 +1405,9 @@ function nodeFactContent(details: UnifiedViewDetails) {
   if (details.revenueCategory) rows.push(['歳入区分', details.revenueCategory]);
   if (details.column === 'revenue' && details.revenueAmount !== undefined) rows.push([`${revenueAmountLabel(details)}（全額）`, formatBudgetFromYen(details.revenueAmount)]);
   if (details.column === 'account' && details.revenueAmount !== undefined) rows.push([revenueAmountLabel(details), formatBudgetFromYen(details.revenueAmount)]);
-  if (details.ministry) rows.push([details.column === 'ministry' && details.rsMinistry ? '府省庁' : '所管', details.ministry]);
+  if (details.ministry && details.ministry !== details.award?.ministry) {
+    rows.push([details.column === 'ministry' && details.rsMinistry ? '府省庁' : '所管', details.ministry]);
+  }
   if (details.organization) rows.push([details.accountType === 'special' ? '特別会計' : '組織', details.organization]);
   if (details.subAccount) rows.push(['勘定', details.subAccount]);
   if (details.sectionName) rows.push(['項', `${details.sectionName}${details.sectionCode ? `（${details.sectionCode}）` : ''}`]);
@@ -1349,15 +1416,17 @@ function nodeFactContent(details: UnifiedViewDetails) {
   if (details.purposeCode) rows.push(['使途別分類', PURPOSE_NAMES[details.purposeCode] ?? `コード ${details.purposeCode}`]);
   const aw = details.award;
   if (aw) {
-    rows.push(['落札価格', `${formatBudgetFromYen(aw.yen)}（税抜 ${Math.round(aw.yen).toLocaleString()}円）`]);
+    if (aw.fiscalEvidence) rows.push(['履行期間等', aw.fiscalEvidence.period]);
+    if (aw.fiscalEvidence) rows.push(['落札価格', `${aw.yen.toLocaleString()}円（調達ポータル記載額）`]);
+    else rows.push(['落札価格', `${formatBudgetFromYen(aw.yen)}（税抜 ${Math.round(aw.yen).toLocaleString()}円）`]);
     rows.push(['落札決定日', aw.date]);
     const fiscalYear = awardFiscalYear(aw.date);
     if (fiscalYear) rows.push(['落札年度', `${fiscalYear}年度`]);
     rows.push(['入札方式', aw.method]);
-    rows.push(['府省', aw.ministry]);
+    rows.push([aw.fiscalEvidence ? '発注機関' : '府省', aw.ministry]);
     rows.push(['落札者', `${aw.vendor}（${aw.corporateNumber}）`]);
     rows.push(['調達案件番号', aw.caseNo]);
-    rows.push(['照合', AWARD_TIER_LABELS[aw.tier]]);
+    if (!aw.fiscalEvidence) rows.push(['照合', AWARD_TIER_LABELS[aw.tier]]);
   }
   const hasNote = !!aw || details.kind === 'outside' || details.kind === 'unmatched' || details.column === 'revenue' || details.revenueKind === 'internal-transfer'
     || (details.column === 'account' && details.revenueAmount !== undefined);
@@ -1367,7 +1436,7 @@ function nodeFactsEmpty(details: UnifiedViewDetails) {
   const { rows, hasNote } = nodeFactContent(details);
   return rows.length === 0 && !hasNote;
 }
-function NodeFacts({ details, insurance }: { details: UnifiedViewDetails; insurance: InsuranceSummary | null }) {
+function NodeFacts({ details, insurance, request }: { details: UnifiedViewDetails; insurance: InsuranceSummary | null; request: boolean }) {
   const { rows, hasNote } = nodeFactContent(details);
   // 空の枠で縦を取らない
   if (rows.length === 0 && !hasNote) return null;
@@ -1389,7 +1458,7 @@ function NodeFacts({ details, insurance }: { details: UnifiedViewDetails; insura
       )}
       {details.kind === 'unmatched' && (
         <div className="mb-2 border-l-2 border-mirai-border pl-2 leading-relaxed text-mirai-text">
-          <p>予算書と行政事業レビューの事業との対応を確認できていない額です。これだけで使途が不明とは判断できません。</p>
+          <p>{request ? '概算要求書' : '予算書'}と行政事業レビューの事業との対応を確認できていない額です。これだけで使途が不明とは判断できません。</p>
           <details className="mt-1 text-mirai-text-secondary">
             <summary className="cursor-pointer">未突合に含めた範囲</summary>
             RS事業が1件も紐づかず、国債費・交付税・繰入・予備費・人件費等・給付や金融取引のいずれにも当たらない目の残余です。
@@ -1405,7 +1474,8 @@ function NodeFacts({ details, insurance }: { details: UnifiedViewDetails; insura
       )}
       {details.kind === 'outside' && (
         <p className="mt-2 text-[11px] text-mirai-text-muted">
-          事業の歳出予算現額のうち、予算書（当初予算）の目からの流入で説明できない分。補正・前年度繰越・予備費使用・RS側の項目未記載が含まれます。
+          {request ? 'レビューシートの翌年度要求額のうち、概算要求書の項・目と金額の対応を確認できなかった分と、目の金額を超えた分です。'
+            : '事業の歳出予算現額のうち、予算書（当初予算）の目からの流入で説明できない分。補正・前年度繰越・予備費使用・RS側の項目未記載が含まれます。'}
         </p>
       )}
       {details.column === 'account' && details.revenueAmount !== undefined && (
@@ -1418,7 +1488,7 @@ function NodeFacts({ details, insurance }: { details: UnifiedViewDetails; insura
           </details>
         </div>
       )}
-      {details.award && (
+      {details.award?.fiscalEvidence ? <RequestAwardEvidence evidence={details.award.fiscalEvidence} /> : details.award && (
         <div className="mt-2">
           {details.award.basis === 'prior-year' ? (
             <p className="text-[11px] text-stance-neutral">
@@ -1516,7 +1586,7 @@ function UnifiedTooltip({ node, x, y, amountLabel, contract, basis }: {
       {d?.column && (
         <div className="text-[11px] font-medium text-mirai-text-muted">
           {unifiedColumnLabels(basis)[d.column]}
-          {d.kind && d.kind !== 'rs' ? ` / ${UNIFIED_PROGRAM_KIND_LABELS[d.kind]}` : ''}
+          {d.kind && d.kind !== 'rs' ? ` / ${basis === 'request' && d.kind === 'outside' ? '翌年度要求額の未突合分' : UNIFIED_PROGRAM_KIND_LABELS[d.kind]}` : ''}
         </div>
       )}
       <div className="font-semibold text-mirai-text">{node.name}</div>
@@ -1531,8 +1601,9 @@ function UnifiedTooltip({ node, x, y, amountLabel, contract, basis }: {
       {d?.sectionName && d.column === 'koumoku' && <div className="mt-1 text-xs text-mirai-text-subtle">項: {d.sectionName}</div>}
       {d?.award && (
         <div className="mt-1 text-xs text-mirai-text-subtle">
-          落札価格 {formatBudgetFromYen(d.award.yen)}（税抜）・{d.award.date}・{d.award.method}
-          <div>{d.award.vendor}・{d.award.ministry}・{AWARD_TIER_LABELS[d.award.tier]}</div>
+          {d.award.fiscalEvidence ? '落札決定日 ' : `落札価格 ${formatBudgetFromYen(d.award.yen)}（税抜）・`}{d.award.date}・{d.award.method}
+          <div>{d.award.vendor}・{d.award.ministry}・{d.award.fiscalEvidence ? EVIDENCE_LABELS[d.award.fiscalEvidence.kind] : AWARD_TIER_LABELS[d.award.tier]}</div>
+          {d.award.fiscalEvidence && <div>{d.award.fiscalEvidence.period}</div>}
         </div>
       )}
       {contract && contract.pids.length > 0 && <RecipientContractSummary className="mt-1.5 border-t border-border pt-1.5" year={contract.year} name={node.name} pids={contract.pids} />}
@@ -1573,11 +1644,15 @@ function UnifiedLinkTooltip({ link, x, y, contractSheetYear }: { link: MOFLayout
         {link.source.name} → {link.target.name}
       </div>
       {accountTypes.length > 0 && <div className="text-xs text-mirai-text-subtle">会計区分：{accountTypes.map(type => ACCOUNT_TYPE_LABELS[type]).join(' → ')}</div>}
-      <div className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(link.value)}</div>
-      {link.target.details?.award?.basis === 'prior-year'
+      {!link.target.details?.individualPrices && <div className="text-lg font-bold text-mirai-text">{formatBudgetFromYen(link.value)}</div>}
+      {link.inferred === 'award-office'
+        ? <div className="mt-1 text-xs text-mirai-text-subtle">点線は発注所管との対応です。落札価格には単価契約を含み、支払額は未確認です。</div>
+        : link.target.details?.award?.basis === 'prior-year'
         ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：この年度の支払いの記載はまだ公開されていません。前年度に同じ法人・同じ府省へ件名の似た契約を出した事業につないでいます。帯の額は税込の落札価格（事業の予算を超える分は抑えています）で、支払額ではありません。</div>
         : link.inferred === 'procurement'
         ? <div className="mt-1 text-xs text-stance-neutral">推定の対応を含みます。前年度にも一致した場合、金額だけが合う場合、件名は似ていても支払額と落札価格が異なる場合があります。</div>
+        : link.inferred === 'request-scale'
+        ? <div className="mt-1 text-xs text-stance-neutral">要求書の「目」を超える分があるため、事業の要求額に比例して帯を縮小しています。事業額はレビューシートの記載額です。</div>
         : link.inferred
           ? <div className="mt-1 text-xs text-stance-neutral">推定の対応：レビューシートの項・目が空欄のため、{INFERRED_LABELS[link.inferred]}で予算書の目に結びつけています。</div>
           : link.target.details?.column === 'award' && <div className="mt-1 text-xs text-mirai-text-subtle">落札と一致：法人番号・府省が同じで件名も似ており、RS の支出額が落札価格の税込額（税込で落札したものは落札価格そのもの）と一致、または税込で 0.1% 以内の契約です。</div>}

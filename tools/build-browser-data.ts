@@ -6,6 +6,12 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync,
 import { dirname, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { loadBudgetRequests } from '../app/lib/api/budget-requests-loader';
+import { loadBudgetRequestLinks } from '../app/lib/api/budget-request-links-loader';
+import { loadProjectLabels } from '../app/lib/api/contract-methods-loader';
+import { projectRequestFor } from '../app/lib/api/budget-history-loader';
+import { buildRequestGraph, type RequestProject } from '../app/lib/unified-budget/build-request-graph';
+import { REQUEST_OVERVIEW_YEAR } from '../app/lib/unified-budget/request-2027';
+import { unifiedGraphFileName } from '../types/unified-budget';
 import { buildBudgetRequestExport } from '../app/lib/budget-request-export';
 import { REQUEST_DOWNLOAD_PATH } from '../app/lib/budget-requests';
 import { buildSubcontractList } from '../app/lib/subcontracts/list';
@@ -56,4 +62,21 @@ if (requests) {
   console.log(`${REQUEST_DOWNLOAD_PATH}  ${data.records.length}行`);
 } else if (existsSync(download)) {
   unlinkSync(download);
+}
+
+// 概算要求は予算書の公表前から使う。年度選択と同じファイル名で統合グラフを用意する。
+const year = REQUEST_OVERVIEW_YEAR;
+const graphFile = unifiedGraphFileName(year, 'request');
+const graphPath = join(directory, graphFile);
+if (requests?.requestedFY === year) {
+  const projects: RequestProject[] = [];
+  for (const [pid, label] of loadProjectLabels(String(year - 1)) ?? []) {
+    const { amountYen } = projectRequestFor(pid, year, year - 1);
+    if (amountYen && amountYen > 0) projects.push({ pid, ...label, amountYen });
+  }
+  const graph = buildRequestGraph(requests, loadBudgetRequestLinks(), projects);
+  writeFileSync(graphPath, JSON.stringify(graph));
+  console.log(`${graphFile}  ${graph.nodes.length}ノード・${graph.edges.length}本`);
+} else if (existsSync(graphPath)) {
+  unlinkSync(graphPath);
 }

@@ -13,6 +13,7 @@ export function awardFiscalYear(date: string): number | null {
 
 /** 支出の年度を引き継ぐ。前年度の契約に基づく推定では、その参考年度を明示して開く。 */
 export function awardVendorLink(award: UnifiedAward, graphYear: number) {
+  if (award.fiscalEvidence) return null;
   if (!/^\d{13}$/.test(award.corporateNumber)) return null;
   const year = award.basis === 'prior-year' ? graphYear - 1 : graphYear;
   // 同名だけで同一法人とみなさない。番号を確認できない年度は一覧の名前検索にとどめる。
@@ -51,7 +52,8 @@ export function filterAwards(entries: AwardEntry[], terms: string[]) {
   // 事業IDなどの短い数字を法人番号の部分一致で拾わない。
   if (/^\d{13}$/.test(joined)) return entries.filter(e => e.award.corporateNumber === joined);
   return entries.filter(({ title, vendor, award }) =>
-    terms.every(t => title.includes(t) || vendor.includes(t) || (t.length === 13 && t === award.corporateNumber)));
+    terms.every(t => title.includes(t) || vendor.includes(t) || (t.length === 13 && t === award.corporateNumber)
+      || (award.fiscalEvidence && (normalizeText(award.ministry).includes(t) || t === award.caseNo || t === award.caseNo.replace(/^0+/, '')))));
 }
 
 /** 図全体の候補は完全一致、前方一致、部分一致の順。同順位なら、帯の額と区別して税抜の落札価格順にする。 */
@@ -64,6 +66,7 @@ export function searchAwards(entries: AwardEntry[], terms: string[]) {
 
 /** 事業から支出への帯が無いと、事業(支出)を畳んだ図では照合先をたどれない。決算では予算側に金額があっても帯が無い場合がある。 */
 export function awardColumnsToReveal(node: UnifiedViewNode, visible: UnifiedColumn[], filtered: UnifiedViewNode[], hasSpending: boolean): UnifiedColumn[] {
+  if (node.details.award?.fiscalEvidence) return ['ministry', 'award'];
   if (visible.includes('program-spending')) return ['award'];
   if (!visible.includes('program')) return [hasSpending ? 'program-spending' : 'program', 'award'];
   if (hasSpending) {

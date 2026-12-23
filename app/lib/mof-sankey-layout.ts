@@ -307,6 +307,12 @@ export function computeMOFSankeyLayout<D>(
     const source = byId.get(link.source);
     const target = byId.get(link.target);
     if (!source || !target) continue;
+    // 所管と落札の関連は配分額を持たない。既存の帯の描画開始位置を動かさない。
+    if ('inferred' in link && link.inferred === 'award-office') {
+      links.push({ source, target, value: link.value, y0: source.y + source.height / 2,
+        y1: target.y + target.height / 2, width: 0, inferred: 'award-office' });
+      continue;
+    }
     const w = link.value * scale;
     const y0 = source.y + (outOffset.get(source.id) ?? 0);
     const y1 = target.y + (inOffset.get(target.id) ?? 0);

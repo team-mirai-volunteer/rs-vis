@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { awardFiscalYear, filterAwards, indexAwards, queryTerms } from '@/app/lib/unified-budget/node-search';
 import { formatBudgetFromYen } from '@/client/lib/formatBudget';
+import { EVIDENCE_LABELS } from '@/app/lib/unified-budget/request-awards';
 import { Button } from '@/components/ui/button';
 import { isImeKey } from '@/client/lib/ime';
 import type { UnifiedAward } from '@/types/unified-budget';
@@ -13,7 +14,8 @@ const PAGE_SIZE = 30;
 
 export function AwardResult({ title, award, related, budgetYear }: { title: string; award: UnifiedAward; related?: number; budgetYear: number }) {
   const fiscalYear = awardFiscalYear(award.date);
-  const match = award.basis === 'prior-year' ? '前年度から推定'
+  const match = award.fiscalEvidence ? EVIDENCE_LABELS[award.fiscalEvidence.kind]
+    : award.basis === 'prior-year' ? '前年度から推定'
     : award.tier === 'estimated' ? '事業は推定' : award.tier === 'mixed' ? '一致と推定が混在' : '事業と一致';
   return (
     <>
@@ -26,7 +28,9 @@ export function AwardResult({ title, award, related, budgetYear }: { title: stri
       <span className="line-clamp-2 whitespace-normal break-all text-mirai-text-secondary" title={title}>{title}</span>
       <span className="flex flex-wrap justify-between gap-x-2 text-[11px] tabular-nums text-mirai-text-muted">
         <span>{fiscalYear && fiscalYear !== budgetYear && <span className="mr-1 font-medium text-mirai-text-secondary">{fiscalYear}年度落札</span>}{award.date}</span>
-        <span>{related === undefined ? '落札価格（税抜）' : '関連額 '}{formatBudgetFromYen(related ?? award.yen)}</span>
+        {award.fiscalEvidence
+          ? <span>{award.fiscalEvidence.unitContract ? '単価契約' : '落札価格'} {formatBudgetFromYen(award.yen)}</span>
+          : <span>{related === undefined ? '落札価格（税抜）' : '関連額 '}{formatBudgetFromYen(related ?? award.yen)}</span>}
       </span>
     </>
   );
@@ -76,11 +80,11 @@ export function UnifiedAwardList({ items, onSelect, budgetYear, restore }: {
               }
             }} />
         </label>
-        <label className="flex cursor-pointer items-center gap-1 text-xs">
+        {!entries[0]?.award.fiscalEvidence && <label className="flex cursor-pointer items-center gap-1 text-xs">
           <input type="checkbox" className="size-3.5 accent-primary" checked={exact}
             onChange={e => { setExact(e.target.checked); updateQuery(query); }} />
           一致のみ
-        </label>
+        </label>}
         <span role="status" className="shrink-0 text-xs tabular-nums text-mirai-text-subtle">{matches.length.toLocaleString()}件</span>
       </div>
       {matches.slice(0, limit).map(({ node, award }) => (

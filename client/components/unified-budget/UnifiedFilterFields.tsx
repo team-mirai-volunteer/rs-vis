@@ -10,6 +10,7 @@ import { DURATION_HELP } from '@/app/lib/project-period';
  */
 
 import { UNIFIED_FILTER_DEFAULT, type UnifiedScoreRange, type UnifiedViewFilter , UNIFIED_SCORE_FIELDS } from '@/types/unified-budget-view';
+import { requiresAwardAllocation } from '@/app/lib/unified-budget/request-awards';
 import { Button } from '@/components/ui/button';
 import { MinMaxInput } from '@/components/filters/MinMaxInput';
 import { MultiSelectDropdown } from '@/components/filters/MultiSelectDropdown';
@@ -40,6 +41,7 @@ export function UnifiedFilterFields({
   onFilterChange,
   ministryOptions,
   hasSpending = true,
+  isRequest = false,
   scoreStatus = 'idle',
 }: {
   filter: UnifiedViewFilter;
@@ -47,6 +49,7 @@ export function UnifiedFilterFields({
   ministryOptions: string[];
   /** 事業(支出)・支出先の列がある年度か。無ければ支出額・支出先名・再委託の欄を出さない */
   hasSpending?: boolean;
+  isRequest?: boolean;
   scoreStatus?: UnifiedScoreStatus;
 }) {
   const set = (patch: Partial<UnifiedViewFilter>) => onFilterChange({ ...filter, ...patch });
@@ -89,30 +92,47 @@ export function UnifiedFilterFields({
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="font-medium">{filter.awardScope === 'all' ? '名前' : '落札の検索'}</span>
           <select aria-label="名前の検索対象" value={filter.awardScope}
-            onChange={e => set({ awardScope: e.target.value as UnifiedViewFilter['awardScope'] })}
+            onChange={e => set({ awardScope: e.target.value as UnifiedViewFilter['awardScope'], evidence: undefined })}
             className="h-7 min-w-0 rounded-md border border-mirai-border bg-card px-1 text-xs text-mirai-text">
             <option value="all">すべての名前</option>
             <option value="awards">落札（推定を含む）</option>
-            <option value="exact">落札（一致のみ）</option>
+            {!isRequest && <option value="exact">落札（一致のみ）</option>}
           </select>
         </div>
         <input
           type="text"
           value={filter.nameQuery}
           onChange={e => set({ nameQuery: e.target.value })}
-          placeholder={filter.awardScope === 'all' ? '事業名・項名・支出先名・落札者名…' : '落札者名・法人番号（13桁）・件名'}
+          placeholder={isRequest ? (filter.awardScope === 'all' ? '会計・所管・項・事業・落札者…' : '落札者・法人番号・件名・案件番号')
+            : filter.awardScope === 'all' ? '事業名・項名・支出先名・落札者名…' : '落札者名・法人番号（13桁）・件名'}
           aria-label="名前で絞り込み"
           className={INPUT_CLASS}
         />
-        {filter.awardScope !== 'all' && <p className="mt-1 text-[11px] leading-relaxed text-mirai-text-muted">
-          {hasSpending ? '案件に結びついた事業だけを表示します。「一致のみ」は推定を含む案件を除きます。'
+        {isRequest && filter.awardScope === 'awards' && (
+          <label className="mt-2 flex items-center justify-between">対象年度の根拠
+            <select aria-label="対象年度の根拠" value={filter.evidence ?? ''}
+              onChange={e => set({ evidence: (e.target.value || undefined) as UnifiedViewFilter['evidence'] })}
+              className="h-7 rounded-md border border-mirai-border bg-card px-1 text-xs text-mirai-text">
+              <option value="">すべて</option>
+              <option value="budget">予算条件</option>
+              <option value="period">履行期間</option>
+              <option value="archive">掲載記録</option>
+            </select>
+          </label>
+        )}
+        {isRequest && requiresAwardAllocation(filter) ?
+          <p className="mt-1 text-[11px] leading-relaxed text-mirai-text-muted">
+            会計・事業との対応が未確認の落札は、会計区分や事業を絞り込むと対象外になります。
+          </p> : filter.awardScope !== 'all' && <p className="mt-1 text-[11px] leading-relaxed text-mirai-text-muted">
+          {isRequest ? '該当する落札と、その所管の予算を表示します。どの事業・会計かは未確認です。'
+            : hasSpending ? '案件に結びついた事業だけを表示します。「一致のみ」は推定を含む案件を除きます。'
             : 'この年度は前年度の契約からの推定のみです。「一致のみ」にすると0件になります。'}
         </p>}
       </div>
 
       {/* ---- /sankey-svg から移植: 事業単位の絞り込み ---- */}
       <div className="flex flex-col gap-2 border-t border-mirai-border pt-3">
-        <div className="font-medium">事業（条件に合わない事業は事業(支出)・支出先ごと落とす）</div>
+        <div className="font-medium">{isRequest ? '事業' : '事業（条件に合わない事業は事業(支出)・支出先ごと落とす）'}</div>
         {filter.projectIds.length > 0 && (
           <div className="flex items-center justify-between gap-2 rounded-md bg-mirai-surface-teal px-2 py-1" data-testid="ai-selected-projects">
             <span>AI が選んだ {filter.projectIds.length} 事業だけを表示中（選び方は AI の応答を参照）</span>
@@ -127,7 +147,7 @@ export function UnifiedFilterFields({
           useRegex={filter.projectRegex}
           onToggleRegex={v => set({ projectRegex: v })}
         />
-        <AmountRow label="予算額" title="事業列の値（歳出予算現額など。基準に従う）の下限・上限。例: 100億、1兆">
+        <AmountRow label={isRequest ? '要求額' : '予算額'} title={isRequest ? 'レビューシートに記載された翌年度要求額の下限・上限' : '事業列の値（歳出予算現額など。基準に従う）の下限・上限。例: 100億、1兆'}>
           <MinMaxInput minVal={filter.budgetMin} maxVal={filter.budgetMax} onMinChange={v => set({ budgetMin: v })} onMaxChange={v => set({ budgetMax: v })} />
         </AmountRow>
         {hasSpending && (

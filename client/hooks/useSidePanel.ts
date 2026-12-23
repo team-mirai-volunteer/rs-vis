@@ -30,6 +30,8 @@ export interface UseSidePanelOptions {
    * 省略時は window.innerWidth を自前で追跡する（resize リスナ）。
    */
   viewportWidth?: number;
+  /** パネルの横で図を読めるよう、画面内に残す幅（px）。 */
+  reserveWidth?: number;
   initialCollapsed?: boolean;
 }
 
@@ -56,6 +58,7 @@ export function useSidePanel(options: UseSidePanelOptions): UseSidePanelResult {
     minWidth = SIDE_PANEL_WIDTH_MIN,
     maxWidth = SIDE_PANEL_WIDTH_MAX,
     viewportWidth,
+    reserveWidth = SIDE_PANEL_VIEWPORT_RESERVE_PX,
     initialCollapsed = false,
   } = options;
 
@@ -79,10 +82,10 @@ export function useSidePanel(options: UseSidePanelOptions): UseSidePanelResult {
 
   const effectiveViewportWidth = viewportWidth ?? trackedViewportWidth;
   const effectiveWidth = useMemo(() => {
-    const maxForViewport = Math.max(0, effectiveViewportWidth - SIDE_PANEL_VIEWPORT_RESERVE_PX);
+    const maxForViewport = Math.max(0, effectiveViewportWidth - reserveWidth);
     const minForViewport = Math.min(minWidth, maxForViewport);
     return Math.min(maxForViewport, Math.max(minForViewport, width));
-  }, [width, effectiveViewportWidth, minWidth]);
+  }, [width, effectiveViewportWidth, minWidth, reserveWidth]);
 
   const onResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault();

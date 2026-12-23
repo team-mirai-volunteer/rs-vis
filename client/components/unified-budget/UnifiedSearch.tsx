@@ -40,6 +40,7 @@ export function UnifiedSearch({
   filterActive = false,
   onClearFilter,
   contentYear = null,
+  isRequest = false,
 }: {
   nodes: UnifiedViewNode[];
   /** 絞り込み後、非表示の列を畳む前のノード。落札列を隠したままでも探せるようにする。 */
@@ -60,6 +61,7 @@ export function UnifiedSearch({
   onClearFilter?: () => void;
   /** 事業の内容（目的・概要・現状と課題）を検索する RS シート年度。null なら事業名・ノード名だけを検索する */
   contentYear?: number | null;
+  isRequest?: boolean;
 }) {
   const [query, setQuery] = useState(restore?.query ?? '');
   const [open, setOpen] = useState(!!restore);
@@ -219,11 +221,13 @@ export function UnifiedSearch({
     >
       <div className="flex items-center gap-1 rounded-full border border-mirai-border bg-card px-2.5 shadow-xs">
         <Search className="size-3.5 shrink-0 text-mirai-text-muted" aria-hidden="true" />
-        {awards.length > 0 && <span id={searchHintId} className="sr-only">事業の内容や、落札者名・法人番号（13桁）・落札の件名でも検索できます</span>}
+        {awards.length > 0 && <span id={searchHintId} className="sr-only">{isRequest
+          ? '落札者名、法人番号、調達案件番号、件名でも検索できます'
+          : '事業の内容や、落札者名・法人番号（13桁）・落札の件名でも検索できます'}</span>}
         <input
           type="search"
           value={query}
-          placeholder={onlyAwards ? '落札者名・法人番号・件名' : awards.length ? '事業・支出先・落札者を検索' : '事業・支出先・内容を検索'}
+          placeholder={onlyAwards ? '落札者名・法人番号・件名' : isRequest ? '所管・事業・落札者を検索' : awards.length ? '事業・支出先・落札者を検索' : '事業・支出先・内容を検索'}
           aria-label="事業や支出先を検索"
           aria-describedby={awards.length ? searchHintId : undefined}
           onChange={e => {
@@ -259,7 +263,7 @@ export function UnifiedSearch({
             setOpen(false);
             // パネルを開いたまま検索欄に入力したときも「絞込」で適用する。
             const apply = value && (open || !filterOpen);
-            if (apply) onApplyQuery(value, resultScope);
+            if (apply) onApplyQuery(value, isRequest && awardResults.length && !nameResults.length ? 'awards' : resultScope);
             resetResults(apply ? resultScope : scope);
             onToggleFilter();
           }}
@@ -293,7 +297,7 @@ export function UnifiedSearch({
                 className={cn('text-xs', onlyAwards && 'bg-mirai-surface-teal text-primary-accent')}>
                 落札（{awardResults.length.toLocaleString()}件）
               </Button>
-              {onlyAwards && scope === 'exact' ? (
+              {isRequest ? null : onlyAwards && scope === 'exact' ? (
                 <Button variant="ghost" size="xs" className="ml-auto text-xs text-primary-accent"
                   onClick={() => { setOpen(false); if (!filterOpen) onToggleFilter(); }}>図の条件で一致のみ</Button>
               ) : onlyAwards && (

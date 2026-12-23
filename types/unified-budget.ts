@@ -127,6 +127,10 @@ export interface UnifiedNode {
   objectiveCode?: string;
   /** MOF予算書の出典ページ（目ノード） */
   sourceUrl?: string;
+  /** 概算要求書の「項」から明細画面を直接開く。 */
+  requestKouId?: string;
+  /** 一般会計は億円単位の丸め差があるため、所管が揃う場合だけ原表の総額を表示する。 */
+  requestTotal?: { published: number; itemized: number };
   /** RS事業（program / program-spending） */
   projectId?: number;
   /** RS側の府省庁名（MOF所管と異なることがある: 林野庁→農林水産省 等） */
@@ -163,12 +167,23 @@ export interface UnifiedNode {
   award?: UnifiedAward;
 }
 
+/** 支出の公表前に、落札の対象年度を判断した根拠。予算の充当額・支払年度は未確認。 */
+export interface AwardFiscalEvidence {
+  kind: 'budget' | 'period' | 'archive';
+  period: string;
+  note: string;
+  source: { label: string; url: string };
+  /** 調達ポータルの落札実績（全件または差分） */
+  recordUrl: string;
+  unitContract?: boolean;
+}
+
 /** 落札列のノードが持つ落札の情報と、照合した RS の契約 */
 export interface UnifiedAward {
   caseNo: string;
   /** 落札決定日（YYYY-MM-DD） */
   date: string;
-  /** 落札価格（円。税抜） */
+  /** 落札価格（円。単価契約は総額とは限らない） */
   yen: number;
   ministry: string;
   method: string;
@@ -181,8 +196,16 @@ export interface UnifiedAward {
    * 帯の額は税込の落札価格で、contracts は手がかりにした前年度の契約（priorAmount がその金額）
    */
   basis?: 'prior-year';
+  /** 予算条件・履行期間で年度を推定したもの。RSと未照合なので contracts は空。 */
+  fiscalEvidence?: AwardFiscalEvidence;
   contracts: { projectId: number; recipientName: string; overview: string; amount: number; priorAmount?: number; tier: ProcurementMatchTier; rule: ProcurementMatchRule }[];
 }
+
+/** 年度の推定と、RSの事業・支払との対応付けを分ける。 */
+export type RequestAward = Omit<UnifiedAward, 'tier' | 'contracts' | 'basis' | 'fiscalEvidence'> & {
+  title: string;
+  fiscalEvidence: AwardFiscalEvidence;
+};
 
 export interface UnifiedEdge {
   source: string;
@@ -196,9 +219,10 @@ export interface UnifiedEdge {
   estimated?: boolean;
   /**
    * 推定の対応。note / amount+name / reviewed: RS 2-2 の項・目が空欄の行を、補足情報・金額と名前・確認済みの対応表で結びつけた。
+   * award-office: 発注所管と案件の対応のみ。値は掲載価格で、所管の歳出に加算しない
    * procurement: 支出先→落札で、件名が似ていて RS の金額が落札価格より小さい（金額では確かめられない）
    */
-  inferred?: 'note' | 'amount+name' | 'reviewed' | 'procurement';
+  inferred?: 'note' | 'amount+name' | 'reviewed' | 'procurement' | 'award-office';
 }
 
 /**
@@ -209,9 +233,9 @@ export interface UnifiedEdge {
  * - settlement: MOF 決算の支出済歳出額 / RS事業は執行額
  * 目の識別子が予算種別間で完全には一致しない（補正は「…外N目」に束ねられる）ため、基準をまたいだ合成はしない
  */
-export type UnifiedBasis = 'initial' | 'supplementary' | 'settlement' | 'ministry';
+export type UnifiedBasis = 'initial' | 'supplementary' | 'settlement' | 'ministry' | 'request';
 
-export const UNIFIED_BASES: readonly UnifiedBasis[] = ['initial', 'supplementary', 'settlement', 'ministry'];
+export const UNIFIED_BASES: readonly UnifiedBasis[] = ['initial', 'supplementary', 'settlement', 'ministry', 'request'];
 
 /**
  * 「府省庁」は予算の基準ではなく紐づけの基準: MOF 予算書（会計〜目）を使わず、旧 /sankey-svg と同じ
@@ -221,13 +245,15 @@ export const UNIFIED_BASES: readonly UnifiedBasis[] = ['initial', 'supplementary
 export const isRsMinistryBasis = (basis: UnifiedBasis): boolean => basis === 'ministry';
 
 /** 基準 → 読むファイルの基準（府省庁は当初予算ファイルの上に載せる） */
-export const unifiedFileBasis = (basis: UnifiedBasis): Exclude<UnifiedBasis, 'ministry'> => (basis === 'ministry' ? 'initial' : basis);
+export const unifiedFileBasis = (basis: UnifiedBasis, year?: number): Exclude<UnifiedBasis, 'ministry'> =>
+  basis !== 'ministry' ? basis : year !== undefined && UNIFIED_BASES_BY_YEAR[year]?.includes('request') ? 'request' : 'initial';
 
 export const UNIFIED_BASIS_LABELS: Record<UnifiedBasis, string> = {
   initial: '当初予算',
   supplementary: '補正予算',
   settlement: '決算',
   ministry: '府省庁',
+  request: '概算要求等',
 };
 
 /** 列見出しに添える MOF 側の測定量 */
@@ -236,6 +262,7 @@ export const UNIFIED_BASIS_MOF_MEASURE: Record<UnifiedBasis, string> = {
   supplementary: '補正後（改予算額）',
   settlement: '支出済額',
   ministry: '歳出予算現額',
+  request: '概算要求等',
 };
 
 /** 列見出しに添える RS事業側の測定量（執行年度） */
@@ -244,10 +271,11 @@ export const UNIFIED_BASIS_RS_MEASURE: Record<UnifiedBasis, string> = {
   supplementary: '当初＋補正',
   settlement: '執行額',
   ministry: '歳出予算現額',
+  request: '翌年度要求額',
 };
 
 /** 基準 → MOF 予算種別 */
-export const UNIFIED_BASIS_MOF_BUDGET_TYPE: Record<UnifiedBasis, MOFBudgetType> = {
+export const UNIFIED_BASIS_MOF_BUDGET_TYPE: Record<Exclude<UnifiedBasis, 'request'>, MOFBudgetType> = {
   initial: '当初予算',
   supplementary: '補正予算（第1号）',
   settlement: '決算',
@@ -260,9 +288,10 @@ export const UNIFIED_BASES_BY_YEAR: Record<number, readonly UnifiedBasis[]> = {
   2024: ['initial', 'supplementary', 'settlement', 'ministry'],
   2025: ['initial', 'supplementary', 'ministry'],
   2026: ['initial', 'supplementary', 'ministry'],
+  2027: ['request', 'ministry'],
 };
 
-export const unifiedGraphFileName = (budgetYear: number, basis: UnifiedBasis) => `unified-budget-${budgetYear}-${unifiedFileBasis(basis)}-graph.json`;
+export const unifiedGraphFileName = (budgetYear: number, basis: UnifiedBasis) => `unified-budget-${budgetYear}-${unifiedFileBasis(basis, budgetYear)}-graph.json`;
 
 /** 府省庁基準で使う列（予算総計 → RS府省庁 → 事業 → 事業(支出) → 支出先 → 落札。総計は会計列に置く） */
 export const UNIFIED_RS_MINISTRY_COLUMNS: readonly UnifiedColumn[] = ['account', 'ministry', 'program', 'program-spending', 'recipient', 'award'];
@@ -298,7 +327,7 @@ export interface UnifiedGraphMetadata {
   /** RS側金額の意味（'request' は翌年度要求額。要求→査定ビュー） */
   rsAmountKind: MofRsAmountKind;
   /** 会計〜目の流量の基準となるMOF予算種別 */
-  basisBudgetType: MOFBudgetType;
+  basisBudgetType: MOFBudgetType | '概算要求等';
   eraLabel: string;
   unit: 'yen';
   generatedAt: string;
@@ -308,9 +337,9 @@ export interface UnifiedGraphMetadata {
     /** 会計列の合計（一般＋特別。会計間の繰入を含む重複込み） */
     gross: number;
     /** 他会計へ繰入（使途別分類6）の合計 */
-    transfer: number;
+    transfer: number | null;
     /** gross − transfer */
-    net: number;
+    net: number | null;
     /** 事業列のうちRS事業ノードに流れた額（目→事業） */
     rsLinked: number;
     /** 描画用のRS事業ノードの流入合計。事業の金額合計には表示ノードを使う */

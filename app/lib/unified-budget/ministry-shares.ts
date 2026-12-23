@@ -61,7 +61,7 @@ export function ministryShares(
     const amounts = new Map<string, number>();
     const incoming = column === 'account';
     for (const link of links) {
-      if ((incoming ? link.target : link.source) !== id) continue;
+      if (link.inferred === 'award-office' || (incoming ? link.target : link.source) !== id) continue;
       const peer = incoming ? link.source : link.target;
       if (link.inferred || amounts.has(peer)) return;
       amounts.set(peer, link.value);

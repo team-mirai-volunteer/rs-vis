@@ -19,6 +19,9 @@ import LoadingSpinner from '@/client/components/LoadingSpinner';
 import { useDeferredValue, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { LATEST_ACTUAL_FISCAL_YEAR } from '@/app/lib/rs-fiscal-year';
+import { awardOffice } from '@/app/lib/unified-budget/request-awards';
+import { GENERAL_REQUEST, REQUEST_OFFICES, REQUEST_OVERVIEW_YEAR, requestAmount } from '@/app/lib/unified-budget/request-2027';
+import { SPECIAL_ACCOUNTS, SPECIAL_GROSS, specialAmount } from '@/app/lib/unified-budget/special-request-2027';
 import type { BrowserAmountStatus } from '@/app/lib/rs-amount-status';
 import { UNIFIED_BASES_BY_YEAR, UNIFIED_BASIS_LABELS, UNIFIED_BASIS_MOF_MEASURE, UNIFIED_RS_MINISTRY_MEASURE, isRsMinistryBasis, unifiedFileBasis, unifiedGraphFileName, type UnifiedBasis, type UnifiedColumn, type UnifiedGraph } from '@/types/unified-budget';
 import { UNIFIED_COLUMNS } from '@/types/unified-budget';
@@ -32,6 +35,7 @@ import {
   type UnifiedProgramSort,
   type UnifiedTopN,
   type UnifiedViewFilter,
+  type UnifiedViewNode,
   type UnifiedSearchHistory,
   type UnifiedSearchSnapshot,
 } from '@/types/unified-budget-view';
@@ -60,14 +64,14 @@ import { useAiResultHandler } from '@/client/lib/ai/result-handler';
 import type { SankeyChatResult } from '@/types/sankey-ai-chat';
 import { cn } from '@/lib/utils';
 import { FLOW_SCALE_BASE, FLOW_SCALE_DEFAULT, parseFlowScale } from '@/client/lib/unified-flow-scale';
-import { resolveSelection } from '@/app/lib/unified-budget/selection';
+import { matchBudgetLine, resolveSelection } from '@/app/lib/unified-budget/selection';
 
 const AVAILABLE_YEARS = Object.keys(UNIFIED_BASES_BY_YEAR).map(Number).sort((a, b) => b - a);
 const DEFAULT_BASIS: UnifiedBasis = 'settlement';
 const basesOf = (year: number): readonly UnifiedBasis[] => UNIFIED_BASES_BY_YEAR[year] ?? ['initial'];
-/** 実績を追える決算を優先。決算未収録の年度は当初予算に戻す。 */
+/** 実績を追える決算を優先。決算未収録の年度は最初に使える基準に戻す。 */
 const coerceBasis = (year: number, basis: UnifiedBasis | null | undefined): UnifiedBasis =>
-  basis && basesOf(year).includes(basis) ? basis : basesOf(year).includes(DEFAULT_BASIS) ? DEFAULT_BASIS : 'initial';
+  basis && basesOf(year).includes(basis) ? basis : basesOf(year).includes(DEFAULT_BASIS) ? DEFAULT_BASIS : basesOf(year)[0];
 /** 年度の指定がなければ支出実績がある最新年。決算を指定したリンクでは決算のある年を選ぶ。 */
 function yearFromParams(params: Pick<URLSearchParams, 'get'>): number {
   const year = Number(params.get('year') ?? params.get('fiscalYear'));
@@ -76,8 +80,8 @@ function yearFromParams(params: Pick<URLSearchParams, 'get'>): number {
   return AVAILABLE_YEARS.find(y => y <= LATEST_ACTUAL_FISCAL_YEAR && (!settlement || basesOf(y).includes('settlement')))
     ?? LATEST_ACTUAL_FISCAL_YEAR;
 }
-/** 読み込んだグラフのキー。府省庁基準は当初予算ファイルを共有する */
-const graphKey = (year: number, basis: UnifiedBasis) => `${year}-${unifiedFileBasis(basis)}`;
+/** 読み込んだグラフのキー。府省庁基準は同年度の当初予算または概算要求のファイルを共有する */
+const graphKey = (year: number, basis: UnifiedBasis) => `${year}-${unifiedFileBasis(basis, year)}`;
 
 // undefined は状態データを使わない年度、null は取得失敗。失敗時も正の金額と経路は表示できる。
 type GraphEntry = { graph: UnifiedGraph; status?: BrowserAmountStatus | null };
@@ -140,6 +144,12 @@ function parseColumns(raw: string | null): UnifiedColumn[] | null {
 }
 function columnsFromParams(params: Pick<URLSearchParams, 'get'>) {
   const columns = parseColumns(params.get('cols'));
+  // 以前のリンクから落札を開く場合も同じプリセットに必要な列だけを追加する。
+  if (yearFromParams(params) === REQUEST_OVERVIEW_YEAR &&
+      (params.get('sel')?.startsWith('aw-fy-') || params.get('faw') === 'awards')) {
+    const current = columns ?? UNIFIED_PRESET_COLUMNS.full;
+    return UNIFIED_COLUMNS.filter(c => current.includes(c) || c === 'ministry' || c === 'award');
+  }
   if (columns) return columns;
   const scope = params.get('faw');
   if (scope === 'awards' || scope === 'exact') {
@@ -176,6 +186,36 @@ function CenterMessage({ text, error }: { text: string; error?: boolean }) {
   );
 }
 
+// 初期の概算要求リンクも通常のノード選択と会計フィルターに読み替える。
+function selectedFromParams(params: Pick<URLSearchParams, 'get'>) {
+  const id = params.get('sel');
+  if (!id || yearFromParams(params) !== REQUEST_OVERVIEW_YEAR) return id;
+  if (params.get('account') === 'special') {
+    const a = SPECIAL_ACCOUNTS.find(account => account.id === id);
+    return a ? 'acct-sp-' + a.label : id;
+  }
+  if (id === 'total' || id === 'request') return 'acct-general';
+  if (id === 'investment' || id === 'demand') return 'request-' + id;
+  const office = REQUEST_OFFICES.find(o => o.id === id);
+  if (office?.id === 'debt') return 'sec-general|財務省|財務本省||080|国債費';
+  return office ? 'min-' + office.label : id;
+}
+
+function filterFromParams(params: URLSearchParams) {
+  const filter = parseFilter(params);
+  if (yearFromParams(params) === REQUEST_OVERVIEW_YEAR && filter.awardScope === 'awards') {
+    const kind = params.get('fevidence');
+    if (kind === 'period' || kind === 'budget' || kind === 'archive') filter.evidence = kind;
+    // 旧リンクでは調達ポータルの発注機関名で絞り込んでいた。
+    filter.ministries = [...new Set(filter.ministries.map(awardOffice))];
+  }
+  if (yearFromParams(params) === REQUEST_OVERVIEW_YEAR && params.get('account') === 'special') {
+    filter.accountTypes = ['special'];
+    filter.includeCollapsedAccounts = true;
+  }
+  return filter;
+}
+
 function UnifiedBudgetSankeyContent() {
   const searchParams = useSearchParams();
   const [year, setYear] = useState(() => yearFromParams(searchParams));
@@ -184,7 +224,9 @@ function UnifiedBudgetSankeyContent() {
   const [topN, setTopN] = useState<UnifiedTopN>(() => parsePerColumn(searchParams, 't'));
   const [offset, setOffset] = useState<UnifiedOffset>(() => parsePerColumn(searchParams, 'o'));
   const [programSort, setProgramSort] = useState<UnifiedProgramSort>(() => parseProgramSort(searchParams.get('sort')));
-  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('sel'));
+  // 要求書と予算書を往復するときだけ、移動先の読み込みまで選択元の項・目を参照する。
+  const [previousLines, setPreviousLines] = useState<readonly UnifiedViewNode[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => selectedFromParams(searchParams));
   const [searchHistory, setSearchHistory] = useState<UnifiedSearchHistory>(() => {
     // 事業者別からの「戻る」ではこのページが再度マウントされる。
     const state = typeof window !== 'undefined' ? window.history.state : null;
@@ -239,15 +281,25 @@ function UnifiedBudgetSankeyContent() {
   }, [measureControls, wideControls]);
   /** sm 未満で表示数・設定を開いているか */
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
-  const [filter, setFilter] = useState<UnifiedViewFilter>(() => {
-    const f = parseFilter(searchParams);
+  const [savedFilter, setFilter] = useState<UnifiedViewFilter>(() => {
+    const f = filterFromParams(searchParams);
     // URL に絞り込みの指定が無く「RSのみ」の列構成で開いたときは、非事業ノードを出さない（/sankey-svg と同じ見え方）
     if (searchParams.get('fnrs') === null && searchParams.get('cols') === serializeColumns(UNIFIED_PRESET_COLUMNS.rs)) f.showNonRs = false;
     return f;
   });
 
+  // 以前の年度で指定した支出やRS契約との一致のみの条件を、実績がない概算要求に適用しない。
+  // 年度を戻せば条件も戻る。事業名・所管・金額などの共通の条件はそのまま引き継ぐ。
+  const filter = useMemo<UnifiedViewFilter>(() => {
+    if (year !== REQUEST_OVERVIEW_YEAR) return savedFilter;
+    return { ...savedFilter,
+      ...(savedFilter.awardScope === 'exact' && { awardScope: 'all' as const, nameQuery: '' }),
+      spendingMin: '', spendingMax: '', recipientMin: '', recipientMax: '', recipientQuery: '',
+      recipientRegex: false, recipientIncludeSub: false, subcontract: 'any', subcontractMinDepth: 2 };
+  }, [savedFilter, year]);
+
   const [graphs, setGraphs] = useState<Map<string, GraphEntry>>(new Map());
-  // 年度を変えたとき、その年度に無い基準（2026 の決算など）は当初予算へ戻す
+  // 年度を変えたときはその年度で利用できる基準に戻す
   const effectiveBasis = coerceBasis(year, basis);
   useEffect(() => {
     if (effectiveBasis !== basis) setBasis(effectiveBasis);
@@ -286,7 +338,7 @@ function UnifiedBudgetSankeyContent() {
   const base = useMemo(() => {
     if (!graph) return null;
     const amountStatus = effectiveBasis === 'settlement' ? status?.execution
-      : effectiveBasis === 'ministry' ? undefined : status?.[effectiveBasis];
+      : effectiveBasis === 'ministry' || effectiveBasis === 'request' ? undefined : status?.[effectiveBasis];
     const view = toViewGraph(graph, { keepZeroPrograms: rsMinistryMode, amountStatus });
     return rsMinistryMode ? toRsMinistryGraph(view, status) : view;
   }, [graph, rsMinistryMode, effectiveBasis, status]);
@@ -341,10 +393,14 @@ function UnifiedBudgetSankeyContent() {
   );
   // 読み込み中は選択を維持し、読み込み後は移動先の年度・基準にあるノードへ解決する。
   // 子の選択解除から古い年度の URL を push しないよう、描画と URL 同期にも解決済み ID を使う。
-  const resolvedSelectedId = base ? resolveSelection(selectedId, [...base.nodes, ...(display?.nodes ?? [])]) : selectedId;
+  const resolvedSelectedId = base
+    ? resolveSelection(selectedId, [...base.nodes, ...(display?.nodes ?? [])])
+      ?? (previousLines && matchBudgetLine(selectedId, previousLines, base.nodes))
+    : selectedId;
   useEffect(() => {
     if (base && resolvedSelectedId !== selectedId) setSelectedId(resolvedSelectedId);
-  }, [base, resolvedSelectedId, selectedId]);
+    if (base && previousLines) setPreviousLines(null);
+  }, [base, resolvedSelectedId, selectedId, previousLines]);
 
   // 選択ノード（一覧のリンク・検索・URL から来る）が TopN の窓から溢れて図に無いときは、
   // その列の表示位置をノードが窓に入るところまで動かす。「図には出ていません」で止まらないようにする
@@ -376,6 +432,7 @@ function UnifiedBudgetSankeyContent() {
     if (flowScale !== FLOW_SCALE_DEFAULT) params.set('th', String(Number((flowScale * FLOW_SCALE_BASE).toFixed(8))));
     params.set('ld', labelDensity);
     serializeFilter(params, filter);
+    if (year === REQUEST_OVERVIEW_YEAR && filter.awardScope === 'awards' && filter.evidence) params.set('fevidence', filter.evidence);
     if (filterOpen) params.set('ffp', '1');
     rememberView?.('/budget-sankey', year, params.toString());
     const next = `?${params.toString()}`;
@@ -398,11 +455,11 @@ function UnifiedBudgetSankeyContent() {
       setTopN(parsePerColumn(params, 't'));
       setOffset(parsePerColumn(params, 'o'));
       setProgramSort(parseProgramSort(params.get('sort')));
-      setSelectedId(params.get('sel'));
+      setSelectedId(selectedFromParams(params));
       setFontPxOverride(Number(params.get('fs')) || null);
       setFlowScale(parseFlowScale(params.get('th')));
       setLabelDensity(params.get('ld') === 'major' ? 'major' : 'all');
-      setFilter(parseFilter(params));
+      setFilter(filterFromParams(params));
       setFilterOpen(params.get('ffp') === '1');
     };
     window.addEventListener('popstate', onPopState);
@@ -437,10 +494,13 @@ function UnifiedBudgetSankeyContent() {
   if (!graph || !display || !collapsed || !filtered) return <CenterMessage text="データを取得できませんでした" error />;
 
   const { metadata } = graph;
+  const isRequest = metadata.basis === 'request';
   const summary = rsMinistryMode
     ? `${metadata.budgetYear}年度 府省庁基準（RSシステムの府省庁 → 事業。予算書の会計〜目は使わない）。事業の値は${
         metadata.rsAmountKind === 'request' ? '翌年度要求額' : UNIFIED_RS_MINISTRY_MEASURE
       } / RSシート${metadata.rsSheetYear}`
+    : metadata.totals.net === null || metadata.totals.transfer === null
+    ? `${metadata.budgetYear}年度 概算要求等 / 一般会計 ${requestAmount(GENERAL_REQUEST.total)}（要望・投資枠を含む） / 特別会計14会計 約${specialAmount(SPECIAL_GROSS.total)}（繰入・借換えを含む） / RSシート${metadata.rsSheetYear}`
     : `${metadata.budgetYear}年度 ${metadata.basisBudgetType} / 純計 ${formatBudgetFromYen(metadata.totals.net)}（総計 ${formatBudgetFromYen(metadata.totals.gross)}・繰入 ${formatBudgetFromYen(metadata.totals.transfer)}） / RS事業 ${formatBudgetFromYen(rsProgramTotal)}${
     metadata.rsAmountKind === 'request' ? '（翌年度要求額）' : ''
   } / 給付・金融取引など ${formatBudgetFromYen(metadata.totals.byKind['non-program'] ?? 0)} / 未突合 ${formatBudgetFromYen(metadata.totals.byKind.unmatched)} / RSシート${metadata.rsSheetYear}`;
@@ -476,9 +536,10 @@ function UnifiedBudgetSankeyContent() {
   return (
     <>
     <AppHeader fiscalYear={year} position="fixed" current="/budget-sankey">
-      <UnifiedHelp sheetYear={graph?.metadata.rsSheetYear ?? year + 1} />
+      <UnifiedHelp sheetYear={metadata.rsSheetYear} isRequest={isRequest} />
       <UnifiedBasisSelect value={effectiveBasis} available={basesOf(year)} onChange={setBasis} />
       <UnifiedViewSelect
+        isRequest={isRequest}
         visibleColumns={effectiveColumns}
         availableColumns={availableColumns}
         onChange={(preset, columns) => {
@@ -487,9 +548,11 @@ function UnifiedBudgetSankeyContent() {
         }}
       />
       <YearSelect value={String(year)} onChange={y => {
-        setYear(Number(y));
+        const nextYear = Number(y);
+        setPreviousLines(selectedId && (isRequest || nextYear === REQUEST_OVERVIEW_YEAR) ? base?.nodes ?? null : null);
+        setYear(nextYear);
         setOffset({});
-      }} years={AVAILABLE_YEARS} />
+      }} years={AVAILABLE_YEARS} labelForYear={y => y === REQUEST_OVERVIEW_YEAR ? `${y}年度要求` : `${y}年度`} />
     </AppHeader>
     <h1 className="sr-only">国の予算と支出の流れ</h1>
     <div className="fixed inset-x-0 bottom-0 top-[var(--app-header-h)] overflow-hidden bg-background">
@@ -510,7 +573,7 @@ function UnifiedBudgetSankeyContent() {
         onFilterChange={next => {
           if (next.awardScope !== 'all' && filter.awardScope !== next.awardScope) {
             // 予算側の帯がない事業も追えるように、支出実績がある年度は事業(支出)も開く。
-            const source = metadata.hasSpending ? 'program-spending' : 'program';
+            const source = isRequest ? 'ministry' : metadata.hasSpending ? 'program-spending' : 'program';
             setVisibleColumns(prev => UNIFIED_COLUMNS.filter(c => prev.includes(c) || c === source || c === 'award'));
           }
           setFilter(next);
@@ -523,8 +586,8 @@ function UnifiedBudgetSankeyContent() {
         flowScale={flowScale}
         labelDensity={labelDensity}
         budgetYear={metadata.budgetYear}
-        basisMeasureLabel={UNIFIED_BASIS_MOF_MEASURE[effectiveBasis]}
-        rsMeasureLabel={rsMinistryMode ? UNIFIED_RS_MINISTRY_MEASURE : metadata.rsMeasureLabel}
+        basisMeasureLabel={isRequest && rsMinistryMode ? metadata.rsMeasureLabel : UNIFIED_BASIS_MOF_MEASURE[effectiveBasis]}
+        rsMeasureLabel={rsMinistryMode && !isRequest ? UNIFIED_RS_MINISTRY_MEASURE : metadata.rsMeasureLabel}
         basis={effectiveBasis}
         rsSheetYear={metadata.rsSheetYear}
         programSortLabel={programRanking ? UNIFIED_PROGRAM_SORT_SHORT[programSort] : undefined}
@@ -562,7 +625,7 @@ function UnifiedBudgetSankeyContent() {
           })}>再読み込み</button>
         </div>
       )}
-      {metadata.rsAmountKind === 'request' && (
+      {!isRequest && metadata.rsAmountKind === 'request' && (
         <div className="absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded bg-stance-neutral-badge-bg px-3 py-1 text-[11px] text-stance-neutral shadow-xs">
           {metadata.budgetYear}年度は「要求→査定」ビュー: RS事業の値は前年度シートの翌年度要求額、目の値はMOF{UNIFIED_BASIS_MOF_MEASURE[effectiveBasis]}{effectiveBasis === 'initial' ? '（査定後）' : ''}です
         </div>

@@ -7,7 +7,7 @@
  */
 
 import type { SankeyLink, SankeyNode } from './sankey';
-import type { UnifiedColumn, UnifiedNode, UnifiedProgramKind } from './unified-budget';
+import type { AwardFiscalEvidence, UnifiedColumn, UnifiedNode, UnifiedProgramKind } from './unified-budget';
 import type { OutcomeIndicatorCondition } from './sankey-query';
 
 /** 表示ノードに添える詳細。元ノードの属性をそのまま持ち、集約・畳み込みの情報を足す */
@@ -23,6 +23,8 @@ export interface UnifiedViewDetails extends Omit<UnifiedNode, 'id' | 'name' | 'v
   column: UnifiedColumn;
   /** TopN から溢れた分をまとめたノードか */
   aggregated?: boolean;
+  /** 個別価格に単価契約を含むため、集約時に合計金額を表示しない。 */
+  individualPrices?: boolean;
   /** まとめた元の件数（集約ノードのみ） */
   aggregatedCount?: number;
   /** まとめた中身の上位（集約ノードのみ・金額の大きい順） */
@@ -71,6 +73,8 @@ export interface UnifiedViewFilter {
   nameQuery: string;
   /** 「落札」から絞り込んだときだけ、照合した事業と契約に対象を限定する。 */
   awardScope: 'all' | 'awards' | 'exact';
+  /** 予算年度を推定した落札の根拠で絞り込む場合のみ。 */
+  evidence?: AwardFiscalEvidence['kind'];
 
   // ---- 以下は /sankey-svg から移植した絞り込み（RS事業・支出先が対象） ----
 

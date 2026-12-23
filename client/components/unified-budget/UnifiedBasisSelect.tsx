@@ -17,20 +17,26 @@ export function UnifiedBasisSelect({
   available: readonly UnifiedBasis[];
   onChange: (basis: UnifiedBasis) => void;
 }) {
+  const hasRequest = available.includes('request');
+  // 長い未収録ラベルでセレクトが広がり、年度を替えるだけで隣のメニューが隠れないようにする。
+  const label = (basis: UnifiedBasis) => {
+    const name = UNIFIED_BASIS_LABELS[basis];
+    if (available.includes(basis)) return name;
+    return (hasRequest ? name.replace(/予算$/, '') : name) + '（未収録）';
+  };
   return (
     <div className="relative shrink-0" data-pan-disabled="true">
       <select
         value={value}
         aria-label="基準"
-        title="会計〜目の流量と RS事業の値をどの基準で見るか（当初予算 / 補正予算の改予算額 / 決算の支出済額）。府省庁は予算書を使わず RS の府省庁 → 事業 で見る（旧サンキー図と同じ）"
+        title={hasRequest ? '概算要求等と行政事業レビューの府省庁別要求額を切り替えます' : "会計〜目の流量と RS事業の値をどの基準で見るか（当初予算 / 補正予算の改予算額 / 決算の支出済額）。府省庁は予算書を使わず RS の府省庁 → 事業 で見る（旧サンキー図と同じ）"}
         onChange={e => onChange(e.target.value as UnifiedBasis)}
         className="h-9 cursor-pointer appearance-none rounded-full border border-mirai-border bg-card pl-3 pr-8 text-xs font-bold text-mirai-text shadow-xs transition-colors hover:bg-mirai-surface focus-visible:ring-[3px] focus-visible:ring-primary/40 focus-visible:ring-offset-2"
       >
-        <optgroup label="予算書の基準">
-          {BUDGET_BASES.map(b => (
+        <optgroup label={hasRequest ? '概算要求の基準' : '予算書の基準'}>
+          {BUDGET_BASES.filter(b => b !== 'request' || available.includes(b)).map(b => (
             <option key={b} value={b} disabled={!available.includes(b)}>
-              {UNIFIED_BASIS_LABELS[b]}
-              {available.includes(b) ? '' : '（未収録）'}
+              {label(b)}
             </option>
           ))}
         </optgroup>

@@ -10,6 +10,7 @@
  * URL: ?view=kou|records|documents、?kou=<項の id>（項で見る）、q・ministry・status・kind・page（行・資料）
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { ChevronDown, ExternalLink, SlidersHorizontal, X } from 'lucide-react';
 import { AppHeader } from '@/components/navigation/AppHeader';
 import { HeaderHelp } from '@/client/components/HeaderHelp';
@@ -91,17 +92,22 @@ export default function BudgetRequestsView() {
 
   return (
     <div className={cn('flex flex-col bg-background text-mirai-text', view === 'kou' ? 'h-dvh' : 'min-h-dvh')}>
-      <AppHeader current="/budget-requests"><BudgetRequestsHelp /></AppHeader>
+      <AppHeader current="/budget-requests" fiscalYear={2027}><BudgetRequestsHelp /></AppHeader>
       <header className="shrink-0 px-3 pt-3 sm:px-4">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
             <h1 className="text-lg font-bold leading-tight">2027年度（令和9年度）概算要求</h1>
-            <p className="mt-1 text-xs text-mirai-text-secondary">各府省の要求額です。成立予算・執行額とは異なります。</p>
+            <p className="mt-1 text-xs leading-relaxed text-mirai-text-secondary">
+              収録した要求明細を集計しています。成立予算・執行額とは異なります。{' '}
+              <Link href="/budget-sankey?year=2027&b=request&fbig=1" className="inline-block text-primary-accent underline underline-offset-2">
+                要望・投資枠を含む全体をサンキー図で見る
+              </Link>
+            </p>
           </div>
           {list && (
             <dl className="flex flex-wrap gap-2 text-xs">
               <div className="rounded-lg border border-mirai-border bg-card px-3 py-1.5">
-                <dt className="text-[10px] text-mirai-text-muted" title="一般会計の項の要求額の合計（特別会計は会計間の繰入が重なるため含めない）">一般会計の要求額</dt>
+                <dt className="text-[10px] text-mirai-text-muted" title="一般会計の項の要求額の合計（特別会計は会計間の繰入が重なるため含めない）">一般会計の要求額（収録分）</dt>
                 <dd className="flex items-baseline gap-2"><span className="text-base font-bold tabular-nums">{formatYen(list.generalAccount.requestYen)}</span><span className={cn('tabular-nums', changeClass(generalRate))}>{rateText(generalRate)}</span></dd>
                 <dd className="text-[10px] tabular-nums text-mirai-text-muted">前年度予算 {formatYen(list.generalAccount.previousYen)}</dd>
               </div>
